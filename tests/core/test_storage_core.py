@@ -167,7 +167,7 @@ def test_storage_settings_come_from_the_configuration(tmp_path: Path) -> None:
 def test_newer_database_stops_the_start(tmp_path: Path) -> None:
     path = tmp_path / "azd.db"
     with sqlite3.connect(path) as db:
-        db.execute("PRAGMA user_version = 7")
+        db.execute("PRAGMA user_version = 99")
     core = _core(path, ManualClock(NOW))
     transport = _example()
     core.attach_transport(INSTANCE_ID, transport)
@@ -388,7 +388,7 @@ def test_background_open_holds_ingest_until_identities_are_restored(tmp_path: Pa
 def test_failed_background_open_keeps_live_data(tmp_path: Path) -> None:
     path = tmp_path / "azd.db"
     with sqlite3.connect(path) as db:
-        db.execute("PRAGMA user_version = 7")
+        db.execute("PRAGMA user_version = 99")
     before = path.read_bytes()
 
     async def main() -> tuple[dict[str, Any], list[Any], Any]:

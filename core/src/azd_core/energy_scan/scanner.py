@@ -1,4 +1,6 @@
-"""Energy scan as a task with journal and safe restart (docs/API.md "Energy Scan").
+"""Energy scan as a task with journal and safe restart.
+
+See docs/API.md, section "Energy scan and channel analysis".
 
 Flow of one scan (task type ``energy_scan``, impact ``disruptive``): hold the radio of
 the instance, read the service state, write the intervention to the journal
@@ -115,6 +117,27 @@ class EnergyScan:
         if self.store.interventions:
             self._spawn(self.recover())
 
+    def count_instance(self, instance_id: str) -> int:
+        """Saved scans of an instance."""
+        return len(self.store.of(instance_id))
+
+    def instance_ids(self) -> set[str]:
+        return {str(s["instance_id"]) for s in self.store.scans} | set(self.store.last_interruption)
+
+    async def remove_instance(self, instance_id: str) -> int:
+        """Delete the saved scans and the last interruption of a deleted instance.
+
+        An open intervention stays: it is how AZD knows to start Zigbee2MQTT again
+        should the instance come back.
+        """
+        removed = self.count_instance(instance_id)
+        known = removed or instance_id in self.store.last_interruption
+        self.store.scans = [s for s in self.store.scans if s["instance_id"] != instance_id]
+        self.store.last_interruption.pop(instance_id, None)
+        if known:
+            await self.store.save()
+        return removed
+
     async def close(self) -> None:
         for job in list(self._jobs):
             job.cancel()
@@ -227,6 +250,9 @@ class EnergyScan:
         """``("available" | "unavailable" | "unsupported", reason code)``."""
         if self._core.mode.value == "replay":
             return "unavailable", "replay"
+        if not self.backends:
+            # This installation has no way to stop Zigbee2MQTT (HA: no Supervisor).
+            return "unsupported", "no_way"
         setup = self._setup(instance_id)
         if setup is None:
             return "unavailable", "not_set_up"

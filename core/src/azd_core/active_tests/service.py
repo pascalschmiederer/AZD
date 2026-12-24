@@ -2,8 +2,10 @@
 
 Every test is a task of the operations framework: it runs in the core, shows
 progress and the reason it waits, can be cancelled, frees everything at its end and is
-kept in the history ("Verlauf"). Tests only read (``<device>/get``, or the basic read
-for a device without a readable value, see :mod:`.probe`);
+kept in the history ("Verlauf"). Tests only read: over the collector's read channel
+with a request id when the collector offers it, else as fallback ``<device>/get`` or
+the basic read for a device without a readable value (see :mod:`.probe`); the query
+kind is part of every result;
 they need ``write`` because they send radio traffic and are refused in
 replay.
 
@@ -52,9 +54,12 @@ from ..ports import SafetyError
 from ..profiles.model import instance_layers
 from .probe import (
     BASIC_READ,
+    CHANNEL_MARGIN_S,
+    COLLECTOR_READ,
     COLLECTOR_SETTLE_S,
     COORDINATOR_CODES,
     PROPERTY,
+    READ_CAPABILITY,
     Answer,
     Probe,
     Prober,
@@ -98,7 +103,20 @@ FIRST_SLOW_MIN_MS = 100.0
 COLLECTOR_BATCH_MS = 5 * 60_000
 #: Codes that are not the device's fault (never rated); the coordinator codes come from
 #: the collector's ``request_done`` (see ``COORDINATOR_CODES``).
-NOT_RATED = frozenset({"not_readable", "needs_collector", "not_sent"}) | COORDINATOR_CODES
+#: ``not_in_inventory``: Zigbee2MQTT does not know the device (any more), no radio failure.
+NOT_RATED = (
+    frozenset(
+        {
+            "not_readable",
+            "needs_collector",
+            "not_sent",
+            "not_in_inventory",
+            "channel_timeout",
+            "channel_error",
+        }
+    )
+    | COORDINATOR_CODES
+)
 
 
 def _main_reason(failures: list[Answer], reasons: Mapping[str, int]) -> dict[str, Any] | None:
@@ -159,6 +177,10 @@ class ActiveTests:
     def on_collector(self, observations: Any) -> None:
         self.prober.on_collector(observations)
 
+    def on_response(self, instance_id: str, message: Any) -> None:
+        """An answer on the collector's read channel (``bridge/azd/response``)."""
+        self.prober.on_response(instance_id, message)
+
     def last_e2e_result(self, instance_id: str) -> dict[str, Any] | None:
         """Last end-to-end test ``{at, ok, code}`` of an instance or ``None``."""
         last = self.last_e2e.get(instance_id)
@@ -198,16 +220,53 @@ class ActiveTests:
         caps = self.core._capabilities.get(instance_id)
         return caps is None or caps.state("round_trips") is not CapabilityState.UNSUPPORTED
 
+    def channel_ready(self, instance_id: str, capability: str = READ_CAPABILITY) -> bool:
+        """The running collector offers the read channel (or another part of the query
+        channel named by ``capability``, e.g. ``table_requests`` of the map scan).
+
+        A recent batch, and the capability reported ``available`` by the current
+        collector: its report must not be older than the one of ``frames``, which every
+        collector reports; so a stale entry of a newer collector replaced by an older one
+        (without the channel) does not count.
+        """
+        normalizer = self.core.normalizer(instance_id)
+        last = normalizer.stats.last_batch_at if normalizer is not None else None
+        if last is None or self.core.services.clock.now_ms() - last > COLLECTOR_BATCH_MS:
+            return False
+        caps = self.core._capabilities.get(instance_id)
+        if caps is None:
+            return False
+        items = {c.name: c for c in caps.all()}
+        channel = items.get(capability)
+        if channel is None or channel.state is not CapabilityState.AVAILABLE:
+            return False
+        frames = items.get("frames")
+        return frames is None or channel.detected_at >= frames.detected_at
+
     def probe_for(self, instance_id: str, mirror: BridgeMirror, ieee: str) -> Probe | None:
         """What a test asks this device, or ``None`` (``needs_collector``)."""
-        return choose_probe(mirror.readable_of(ieee), self.collector_ready(instance_id))
+        channel = self.channel_ready(instance_id)
+        collector = channel or self.collector_ready(instance_id)
+        return choose_probe(mirror.readable_of(ieee), collector, channel)
 
     def query_timeout_s(self, probe: Probe | None) -> float:
-        """Answer time limit of one query; the basic read waits for the next batch."""
+        """Answer time limit of one query; the basic read waits for the next batch, the
+        channel for the collector's answer after its own limit."""
         timeout_s = float(self.settings.test_answer_timeout_s)
         if probe is not None and probe.query == BASIC_READ:
             timeout_s += COLLECTOR_SETTLE_S
+        if probe is not None and probe.query == COLLECTOR_READ:
+            timeout_s += CHANNEL_MARGIN_S
         return timeout_s
+
+    def _fallback_probe(self, instance_id: str, mirror: BridgeMirror, ieee: str) -> Probe | None:
+        """What a test asks this device without the read channel."""
+        return choose_probe(mirror.readable_of(ieee), self.collector_ready(instance_id), False)
+
+    def late_s(self, probe: Probe | None) -> float:
+        """Late wait after the time limit: none over the channel, whose answers carry the
+        request id and so can never land on the next query."""
+        return 0.0 if probe is not None and probe.query == COLLECTOR_READ else LATE_DRAIN_S
 
     def wake_slots_used(self) -> int:
         """Wake-up tests plus battery reads waiting to wake up (shared limit)."""
@@ -260,7 +319,7 @@ class ActiveTests:
         self._live(instance_id)
         queries = self.settings.device_test_queries
         timeout_s = self.query_timeout_s(probe)
-        bound = queries * (timeout_s + LATE_DRAIN_S + QUERY_GAP_S) + RADIO_WAIT_S + 30
+        bound = queries * (timeout_s + self.late_s(probe) + QUERY_GAP_S) + RADIO_WAIT_S + 30
         plan = TaskPlan(
             type=TYPE_DEVICE_TEST,
             instance_id=instance_id,
@@ -337,6 +396,7 @@ class ActiveTests:
                 "selection": selection is not None,
                 "queries": queries,
                 "basic_read": sum(1 for p in probe_of.values() if p.query == BASIC_READ),
+                "collector_read": sum(1 for p in probe_of.values() if p.query == COLLECTOR_READ),
             },
             run=lambda ctx: self._run_devices(ctx, mirror, targets, probe_of=probe_of),
             key=f"{TYPE_NETWORK_TEST}:{instance_id}",
@@ -372,20 +432,23 @@ class ActiveTests:
         instance_id = ctx.task.instance_id
         queries = self.settings.device_test_queries
         started = ctx.now_ms()
-        # Reported offline before the start: asked once without the late wait after the
-        # time limit; without an answer no further query is sent (a late failure of
-        # Zigbee2MQTT could otherwise land on the next query to the same device).
+        # Reported offline before the start: asked once (see _ask_queries).
         offline_before = {i for i in targets if _offline(mirror, i)}
         rows: list[dict[str, Any]] = []
-        asked: list[tuple[str, Probe | None, list[Answer]]] = []
+        asked: list[tuple[str, Probe | None, list[Answer], bool]] = []
+        # After the first query the collector left unanswered, the rest of the run uses
+        # the fallback (a silent channel would otherwise cost every device its time limit).
+        channel_lost = False
         ctx.task.result = _summary(rows, queries, len(targets))
         async with ctx.radio():
             for index, ieee in enumerate(targets):
                 if index:
                     await asyncio.sleep(DEVICE_GAP_S * self.time_scale)
                 probe = probe_of.get(ieee)
-                timeout_s = self.query_timeout_s(probe)
-                late_s = 0.0 if ieee in offline_before else LATE_DRAIN_S
+                switched = False
+                if channel_lost and probe is not None and probe.query == COLLECTOR_READ:
+                    probe = self._fallback_probe(instance_id, mirror, ieee)
+                    switched = True
                 answers: list[Answer] = []
                 if probe is None:
                     # Nothing readable and no collector: only time limits could come back.
@@ -397,39 +460,82 @@ class ActiveTests:
                         )
                     ]
                 else:
-                    for query in range(queries):
-                        if query:
-                            await asyncio.sleep(QUERY_GAP_S * self.time_scale)
-                        ctx.progress(
-                            index,
-                            len(targets),
-                            ieee=ieee,
-                            query=query + 1,
-                            queries=queries,
-                            since=ctx.now_ms(),
-                            timeout_ms=int(timeout_s * 1000),
-                            late_ms=int(late_s * 1000),
-                        )
-                        answer = await self._ask(mirror, instance_id, ieee, probe, late_s=late_s)
-                        answers.append(answer)
-                        if not late_s:
-                            if not answer.ok:
-                                break
-                            late_s = LATE_DRAIN_S  # back online: ask as usual
-                asked.append((ieee, probe, answers))
-                rows.append(self._row(instance_id, ieee, probe, answers, started, wake=False))
+                    probe, answers, lost = await self._ask_queries(
+                        ctx, mirror, ieee, probe, (index, len(targets)), ieee in offline_before
+                    )
+                    if lost:
+                        channel_lost = switched = True
+                asked.append((ieee, probe, answers, switched))
+                rows.append(
+                    self._row(
+                        instance_id, ieee, probe, answers, started, wake=False, switched=switched
+                    )
+                )
                 ctx.task.result = _summary(rows, queries, len(targets))
                 ctx.progress(index + 1, len(targets), ieee=None)
         # Radio times of the collector arrive in batches; they correct answer times that
         # came from an unrelated message of the device (real test 2026-12-23).
         await self.prober.settle(instance_id, self.time_scale)
         rows = [
-            self._row(instance_id, ieee, probe, answers, started, wake=False)
-            for ieee, probe, answers in asked
+            self._row(instance_id, ieee, probe, answers, started, wake=False, switched=switched)
+            for ieee, probe, answers, switched in asked
         ]
         result = _summary(rows, queries, len(targets))
         ctx.set_times(**_times(rows))
         ctx.finish(TaskState.SUCCEEDED, result=result)
+
+    async def _ask_queries(
+        self,
+        ctx: TaskContext,
+        mirror: BridgeMirror,
+        ieee: str,
+        probe: Probe,
+        position: tuple[int, int],
+        once: bool,
+    ) -> tuple[Probe, list[Answer], bool]:
+        """``queries`` queries to one device: the probe asked last, the answers and whether
+        the read channel fell silent (then the remaining queries use the fallback).
+
+        ``once``: reported offline before the start: asked once without the late wait
+        after the time limit; without an answer no further query is sent (a late failure
+        of Zigbee2MQTT could otherwise land on the next query to the same device).
+        """
+        instance_id = ctx.task.instance_id
+        queries = self.settings.device_test_queries
+        timeout_s = self.query_timeout_s(probe)
+        late_s = 0.0 if once else self.late_s(probe)
+        answers: list[Answer] = []
+        lost = False
+        for query in range(queries):
+            if query:
+                await asyncio.sleep(QUERY_GAP_S * self.time_scale)
+            ctx.progress(
+                position[0],
+                position[1],
+                ieee=ieee,
+                query=query + 1,
+                queries=queries,
+                since=ctx.now_ms(),
+                timeout_ms=int(timeout_s * 1000),
+                late_ms=int(late_s * 1000),
+            )
+            answer = await self._ask(mirror, instance_id, ieee, probe, late_s=late_s)
+            answers.append(answer)
+            if _channel_silent(answer):
+                lost = True
+                fallback = self._fallback_probe(instance_id, mirror, ieee)
+                if fallback is None:
+                    break  # nothing to ask without the channel
+                probe = fallback
+                timeout_s = self.query_timeout_s(probe)
+                late_s = 0.0 if once else self.late_s(probe)
+                continue
+            if once:
+                if not answer.ok:
+                    break
+                once = False
+                late_s = self.late_s(probe)  # back online: ask as usual
+        return probe, answers, lost
 
     async def _ask(
         self,
@@ -438,9 +544,11 @@ class ActiveTests:
         ieee: str,
         probe: Probe,
         *,
-        late_s: float = LATE_DRAIN_S,
+        late_s: float | None = None,
     ) -> Answer:
         timeout_s = self.query_timeout_s(probe)
+        if late_s is None:
+            late_s = self.late_s(probe)
         try:
             return await self.prober.query(
                 mirror,
@@ -449,6 +557,7 @@ class ActiveTests:
                 probe,
                 timeout_s * self.time_scale,
                 drain_s=late_s * self.time_scale,
+                read_timeout_ms=int(self.settings.test_answer_timeout_s * 1000),
             )
         except (ApiUnavailableError, SafetyError) as err:
             _LOGGER.info("test query to %s not sent: %s", ieee, err)
@@ -467,8 +576,13 @@ class ActiveTests:
         started: int,
         *,
         wake: bool,
+        switched: bool = False,
     ) -> dict[str, Any]:
-        """Result of one device: every answer, counts, median, verdict, hints."""
+        """Result of one device: every answer, counts, median, verdict, hints.
+
+        ``switched``: the collector's read channel fell silent in this run, so this device
+        was (partly) asked over the fallback; every answer names its own query kind.
+        """
         times = [a.response_ms for a in answers if a.ok and a.response_ms is not None]
         failures = [a for a in answers if not a.ok and a.error]
         # Not the device's fault: nothing to read, no collector, not sent; for a sleeping
@@ -488,6 +602,9 @@ class ActiveTests:
             "ieee": ieee,
             "attribute": probe.attribute if probe else None,
             "query": probe.query if probe else None,
+            # Not over the collector's read channel: answers matched by time and content.
+            "fallback": probe.query != COLLECTOR_READ if probe else None,
+            "channel_lost": switched,
             "answers": [a.to_dict() for a in answers],
             "answered": len(times),
             "total": len(answers),
@@ -883,7 +1000,9 @@ class ActiveTests:
                 "wake_max_no_answer": s.wake_test_max_no_answer,
                 "network_lock_s": s.network_test_min_interval_s,
             },
-            "channel": "z2m_get",
+            # Query way of device, network test and background check: the collector's read
+            # channel, or the fallback over Zigbee2MQTT.
+            "channel": "collector" if self.channel_ready(instance_id) else "z2m_get",
             # Devices without a readable value are tested with the basic read.
             "collector": self.collector_ready(instance_id),
             "replay": self.core.mode.value == "replay",
@@ -947,6 +1066,11 @@ def _offline(mirror: BridgeMirror, ieee: str) -> bool:
     return availability is not None and availability[0] == "offline"
 
 
+def _channel_silent(answer: Answer) -> bool:
+    """The collector's read channel did not answer this query at all."""
+    return answer.query == COLLECTOR_READ and (answer.error or {}).get("code") == "channel_timeout"
+
+
 def _summary(rows: list[dict[str, Any]], queries: int, devices: int) -> dict[str, Any]:
     """Network or device test result: counts, median, slowest single answer."""
     times = [float(a["ms"]) for r in rows for a in r["answers"] if a["ok"] and a["ms"] is not None]
@@ -973,6 +1097,8 @@ def _summary(rows: list[dict[str, Any]], queries: int, devices: int) -> dict[str
         # Devices without any answer and why; "failed" marks the history entry.
         "failed": len(no_answer),
         "no_answer_reasons": reasons,
+        # The read channel fell silent and the rest of the run used the fallback.
+        "channel_lost": any(r.get("channel_lost") for r in rows),
         "rows": rows,
     }
 
@@ -998,12 +1124,13 @@ def _times(rows: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
     if radio is None:
         times["radio_reason"] = "no_collector_data"
         return times
-    # The basic read has no answer over MQTT (its time is the radio time): the share of
-    # Zigbee2MQTT and MQTT comes from the queries with a device message only.
+    # The basic read has no answer over MQTT (its time is the radio time) and the
+    # channel's answer comes from the collector, not Zigbee2MQTT: the share of Zigbee2MQTT
+    # and MQTT comes from the queries with a device message only.
     via_mqtt = [
         a
         for r in rows
-        if r.get("query") != BASIC_READ
+        if r.get("query") not in (BASIC_READ, COLLECTOR_READ)
         for a in r.get("answers") or ()
         if a.get("ok")
     ]

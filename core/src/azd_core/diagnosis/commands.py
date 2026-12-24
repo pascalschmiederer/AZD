@@ -1,4 +1,4 @@
-"""API commands of the diagnosis engine; docs/API.md, "Diagnose-Engine"."""
+"""API commands of the diagnosis engine; docs/API.md, "Diagnosis engine"."""
 
 from __future__ import annotations
 

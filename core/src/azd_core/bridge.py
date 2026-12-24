@@ -7,7 +7,7 @@ network key) and every sensor value, state or setting of a device are dropped ri
 after parsing and never stored, returned or logged (REQUIREMENTS, Geräteverwaltung).
 
 Everything lives in memory and is bounded; after a restart the retained messages
-fill it again. Contract: docs/API.md, "Bridge-Spiegel und Geräteverwaltung".
+fill it again. Contract: docs/API.md, "Bridge mirror and device management".
 """
 
 from __future__ import annotations
@@ -129,6 +129,22 @@ def parse_last_seen(value: object) -> int | None:
         except ValueError:
             return None
         return int(moment.timestamp() * 1000)
+    return None
+
+
+#: Version parts of the coordinator ``meta`` per stack: Z-Stack (and ZeroStack) report
+#: ``majorrel``/``minorrel``/``maintrel``, EmberZNet ``major``/``minor``/``patch``.
+_RELEASE_PARTS = (("majorrel", "minorrel", "maintrel"), ("major", "minor", "patch"))
+
+
+def coordinator_release(meta: Mapping[str, Any]) -> str | None:
+    """Release ``"1.0.4"`` from the coordinator ``meta`` of ``bridge/info`` (like
+    ``coordinator/info``: the third part may be missing); ``None`` without major and
+    minor part. The revision is kept apart."""
+    for keys in _RELEASE_PARTS:
+        major, minor, third = (_int(meta.get(key)) for key in keys)
+        if major is not None and minor is not None:
+            return f"{major}.{minor}" + (f".{third}" if third is not None else "")
     return None
 
 
@@ -302,6 +318,9 @@ class BridgeMirror:
         self.base_topic = base_topic
         self.info: dict[str, Any] | None = None
         self.info_at: int | None = None
+        #: Coordinator release from ``bridge/info`` (``coordinator_release``); kept apart
+        #: from ``info`` for the firmware tracker.
+        self.coordinator_release: str | None = None
         self.state: str | None = None
         self.state_at: int | None = None
         #: IEEE -> inventory record (positive list), in Zigbee2MQTT order.
@@ -352,9 +371,13 @@ class BridgeMirror:
             if not isinstance(data, Mapping):
                 return []
             info = self._parse_info(data)
+            coordinator = data.get("coordinator")
+            meta = coordinator.get("meta") if isinstance(coordinator, Mapping) else None
+            release = coordinator_release(meta) if isinstance(meta, Mapping) else None
             self.info_at = now
-            changed = info != self.info
+            changed = info != self.info or release != self.coordinator_release
             self.info = info
+            self.coordinator_release = release
             return [BridgeChange(part="info")] if changed else []
         if part == "state":
             data = _json(payload, MAX_SMALL_PAYLOAD)

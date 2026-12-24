@@ -1,5 +1,5 @@
 // Routing of the fake server: routing/routers and routing/device in the layout of
-// the core (docs/API.md "Routing-Analyse"). Invented values on the fixture devices (every
+// the core (docs/API.md "Routing analysis"). Invented values on the fixture devices (every
 // third device is a router). Device 4: full route record path with three chains and a
 // change; device 7: no route record (last hop only, parent unknown); device 10: parent
 // presumed from an estimated hop count; router 6: frequent changes (view jumps to 2 h)

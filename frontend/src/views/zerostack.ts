@@ -17,6 +17,29 @@ function deviceTelemetry(ctx: AppContext, instanceId: string, ieee: string): ZsD
     return state.data?.devices?.[ieee] ?? null;
 }
 
+/** Codes of the coordinator's own hints for a device (ZeroStack), empty without telemetry. */
+export function zerostackNoteCodes(ctx: AppContext, instanceId: string, ieee: string): string[] {
+    return deviceTelemetry(ctx, instanceId, ieee)?.notes ?? [];
+}
+
+/** Codes of the coordinator's hints per device of an instance (list rows). */
+export function zerostackNotesOf(ctx: AppContext, instanceId: string): Map<string, string[]> {
+    const state = watchWhileRendering(ctx.store.query<ZsDevices>("zerostack/devices", { instance_id: instanceId }));
+    const out = new Map<string, string[]>();
+    for (const [ieee, dev] of Object.entries(state.data?.devices ?? {})) if (dev.notes.length) out.set(ieee, dev.notes);
+    return out;
+}
+
+/** The coordinator's hints as chips with their source, for the device page. */
+export function zerostackNotes(ctx: AppContext, instanceId: string, ieee: string): TemplateResult | typeof nothing {
+    const codes = zerostackNoteCodes(ctx, instanceId, ieee);
+    if (!codes.length) return nothing;
+    return html`<p class="small" data-zs-notes-source><strong>${ctx.i18n.t("zs.source")}</strong></p>
+        <div class="chips" data-zs-notes>
+            ${codes.map((n) => html`<span class="chip warn">${codeText(ctx, "zs.note", n)}</span>`)}
+        </div>`;
+}
+
 export interface SafeRssi {
     rssi: number;
     /** When the coordinator's device table was read. */
@@ -158,7 +181,33 @@ export interface ZsRowActions {
     toggle(on: boolean): void;
 }
 
-/** State text with details (granted bits, nodes, topology, overflow, switched-off parts). */
+/** Why reading the device table or the duplicate counters failed, in words. */
+function readError(ctx: AppContext, code: string): string {
+    const status = /^status_(0x[0-9a-f]{2})$/.exec(code);
+    if (status) return ctx.i18n.t("sys.zerostack.read_error.status", { status: status[1] ?? "" });
+    return codeText(ctx, "sys.zerostack.read_error", code);
+}
+
+/**
+ * A reading that fails: paused with its next try (a collector that retries), only the
+ * last failure while it still runs, or off for the run (a collector before retries).
+ */
+function readingState(
+    ctx: AppContext,
+    which: "topo" | "dup",
+    off: boolean | null | undefined,
+    error: string | null | undefined,
+    retryAt: number | null | undefined,
+): string[] {
+    const { i18n } = ctx;
+    const reason = error ? readError(ctx, error) : "–";
+    if (off && retryAt) return [i18n.t(`sys.zerostack.${which}_paused`, { reason, time: i18n.dateTime(retryAt) })];
+    if (off) return [i18n.t(`sys.zerostack.${which}_off`)];
+    if (error) return [i18n.t(`sys.zerostack.${which}_failed`, { reason })];
+    return [];
+}
+
+/** State text with details (granted bits, nodes, topology, overflow, failing readings). */
 function stateDetails(ctx: AppContext, t: ZsTelemetry): string[] {
     const { i18n } = ctx;
     const out: string[] = [];
@@ -170,8 +219,8 @@ function stateDetails(ctx: AppContext, t: ZsTelemetry): string[] {
             out.push(i18n.t("sys.zerostack.nodes", { n: i18n.number(t.nodes) }));
         if (t.topo_at) out.push(i18n.t("sys.zerostack.topo", { time: i18n.dateTime(t.topo_at) }));
     }
-    if (t.topo_off) out.push(i18n.t("sys.zerostack.topo_off"));
-    if (t.dup_off) out.push(i18n.t("sys.zerostack.dup_off"));
+    out.push(...readingState(ctx, "topo", t.topo_off, t.topo_error, t.topo_retry_at));
+    out.push(...readingState(ctx, "dup", t.dup_off, t.dup_error, t.dup_retry_at));
     if (t.dup_overflow) out.push(i18n.t("sys.zerostack.overflow", { n: i18n.number(t.dup_overflow) }));
     return out;
 }

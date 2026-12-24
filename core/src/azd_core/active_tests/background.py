@@ -114,6 +114,23 @@ class BackgroundChecks:
         if known:
             self._save_soon()
 
+    def count_instance(self, instance_id: str) -> int:
+        """Kept results and last checks of an instance."""
+        results = len(self._results.get(instance_id) or ())
+        checks = sum(k[0] == instance_id for k in self._last_check)
+        return results + checks
+
+    def instance_ids(self) -> set[str]:
+        keys = set(self._last_ok) | set(self._last_check)
+        return set(self._results) | set(self._checks) | {k[0] for k in keys}
+
+    async def remove_instance(self, instance_id: str) -> int:
+        """:meth:`remove` and write the file now (deleting on request)."""
+        removed = self.count_instance(instance_id)
+        self.remove(instance_id)
+        await self.save()
+        return removed
+
     def keep_only(self, instance_ids: set[str]) -> None:
         """Drop kept results of instances deleted while AZD was not running."""
         known = set(self._results) | set(self._checks)

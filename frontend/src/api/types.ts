@@ -388,7 +388,7 @@ export interface SystemInfo {
     commands: CommandInfo[];
 }
 
-// -- Tasks (docs/API.md "Aufgaben") --------------------------------------------
+// -- Tasks (docs/API.md "Tasks and history") --------------------------------------------
 
 export type TaskState = "waiting" | "running" | "succeeded" | "failed" | "cancelled" | "timed_out";
 
@@ -406,7 +406,8 @@ export interface TaskInfo {
     wait:
         | ({ code: string; task_id?: string; type?: string; expires_at?: number | null } & Record<string, unknown>)
         | null;
-    progress: { done: number; total: number } | null;
+    /** ``mode`` "not_streamed": Zigbee2MQTT asks all routers itself and reports no progress meanwhile. */
+    progress: { done: number; total: number; mode?: string } | null;
     /** Time shares in ms; null = not measured. */
     times: {
         total_ms: number | null;

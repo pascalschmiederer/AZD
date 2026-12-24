@@ -10,7 +10,7 @@ import { css, html, nothing, type TemplateResult } from "lit";
 import { ApiCallError, type CollectorInstall, type CollectorOperation, type InstanceStatus } from "../api/types.ts";
 import { SafeElement } from "../components/safe-element.ts";
 import { facts } from "../components/ui.ts";
-import { COLLECTOR_DOC_URL } from "../context.ts";
+import { collectorDocUrl } from "../context.ts";
 import { shared } from "../styles.ts";
 import { actionButton, ask, askForm, callErrorText, writeState } from "./actions.ts";
 
@@ -152,7 +152,7 @@ export class AzdCollectorInstall extends SafeElement {
             ${i18n.t(i18n.has(key) ? key : "collector_install.blocked.other", {
                 version: this.instance?.bridge?.version ?? "",
             })}
-            <a href=${COLLECTOR_DOC_URL} target="_blank" rel="noreferrer">${i18n.t("collector_install.manual")}</a>
+            <a href=${collectorDocUrl(i18n)} target="_blank" rel="noreferrer">${i18n.t("collector_install.manual")}</a>
         </p>`;
     }
 
@@ -216,7 +216,7 @@ export class AzdCollectorInstall extends SafeElement {
             ${shown.text}
             ${
                 shown.manual
-                    ? html`<a href=${COLLECTOR_DOC_URL} target="_blank" rel="noreferrer"
+                    ? html`<a href=${collectorDocUrl(this.ctx.i18n)} target="_blank" rel="noreferrer"
                           >${this.ctx.i18n.t("collector_install.manual")}</a
                       >`
                     : nothing

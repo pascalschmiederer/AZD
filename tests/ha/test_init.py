@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Callable
 from typing import Any
 from unittest.mock import patch
 
@@ -48,6 +49,20 @@ async def _settle(hass: HomeAssistant) -> None:
     await hass.async_block_till_done()
 
 
+async def _until(hass: HomeAssistant, check: Callable[[], bool], timeout_s: float = 5.0) -> None:
+    """Wait until ``check`` holds or ``timeout_s`` passed.
+
+    For work that ``async_block_till_done`` does not cover: the ingest worker is a
+    background task and the storage reads in its own executor (e.g. the capability
+    baseline of an instance added after the start, read on its first batch).
+    """
+    deadline = asyncio.get_running_loop().time() + timeout_s
+    await _settle(hass)
+    while not check() and asyncio.get_running_loop().time() < deadline:
+        await asyncio.sleep(0.01)
+        await hass.async_block_till_done()
+
+
 async def test_setup_ingests_collector_batches(hass: HomeAssistant, mqtt: Any) -> None:
     entry = await _setup(hass)
     assert entry.state is ConfigEntryState.LOADED
@@ -72,7 +87,9 @@ async def test_two_entries_share_one_core_and_stay_separate(hass: HomeAssistant,
     second_id = "00000000-0000-4000-8000-0000000000a2"
     second = await _setup(hass, "lab", second_id)
     async_fire_mqtt_message(hass, "lab/bridge/azd/events", batch(0, {**FRAME, "t": now_ms()}))
-    await _settle(hass)
+    # The second instance was added after the start: its first batch reads the stored
+    # capability states in the storage executor before it is counted.
+    await _until(hass, lambda: _instance(hass, second_id)["ingest"]["batches_accepted"] >= 1)
     assert _instance(hass)["ingest"]["batches_accepted"] == 0
     assert _instance(hass, second_id)["ingest"]["batches_accepted"] == 1
     assert await hass.config_entries.async_unload(first.entry_id)

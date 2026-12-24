@@ -1,5 +1,5 @@
 // Energy scan of the fake server: energy_scan/* answered like the core
-// (docs/API.md "Energy Scan"), energy_scan_changed and task_changed pushed. ?radio=demo
+// (docs/API.md "Energy scan and channel analysis"), energy_scan_changed and task_changed pushed. ?radio=demo
 // seeds five scans (values of the draft funk-*), ?radio=unset has no management access,
 // ?radio=attention a Zigbee2MQTT that did not come back; without the parameter the
 // access is set up and no scan exists (overview card hidden).

@@ -15,6 +15,7 @@ from typing import Any
 from unittest.mock import patch
 
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers.hassio import is_hassio
 from pytest_homeassistant.common import async_fire_mqtt_message
 
 from azd_testing.znp_sim import SimulatedCoordinator
@@ -184,7 +185,54 @@ async def test_without_supervisor_no_way_is_offered(
     client = await hass_ws_client(hass)
     status = (await _command(client, "energy_scan/status"))["result"]
     assert status["ways"] == []
+    instance = status["instances"][0]
+    assert (instance["state"], instance["reason"]) == ("unsupported", "no_way")
     changed = await _command(client, "energy_scan/settings/update", recommend_min_scans=4)
     assert changed["ok"], changed
     assert hass_storage["azd.settings"]["data"]["energy_scan"]["recommend_min_scans"] == 4
+    await async_stop_hub(hass)
+
+
+async def test_every_supervisor_function_is_marked_without_supervisor(
+    hass: HomeAssistant, mqtt: Any, hass_ws_client: Any
+) -> None:
+    """HA without Supervisor (no hassio): each function that needs it says so.
+
+    Supervisor functions: add-on detection (capability ``management``), energy scan
+    (only way ``ha_supervisor``) and the disk wear of the host.
+    """
+    assert not is_hassio(hass)
+    await _setup(hass)
+    client = await hass_ws_client(hass)
+    system = (await _command(client, "system/status"))["result"]
+    instance = system["instances"][0]
+    caps = {c["name"]: c for c in instance["capabilities"]}
+    assert (caps["management"]["state"], caps["management"]["reason"]) == (
+        "unsupported",
+        "no Home Assistant Supervisor",
+    )
+    assert instance["self_diagnosis"]["interfaces"]["management"] == {
+        "state": "unsupported",
+        "reason": "no_way",
+    }
+    # Disk wear: no source; the system view says "not reported" for null.
+    assert system["self_diagnosis"]["disk_life"] is None
+    scan = (await _command(client, "energy_scan/status"))["result"]
+    assert scan["ways"] == []
+    assert scan["instances"][0]["state"] == "unsupported"
+    settings = (await _command(client, "energy_scan/settings"))["result"]
+    assert settings["candidates"] == {}
+    # Starting is refused before anything is touched.
+    await client.send_json_auto_id(
+        {
+            "type": "azd/command",
+            "command": "energy_scan/start",
+            "params": {"instance_id": INSTANCE_ID, "confirm": True},
+        }
+    )
+    message = await client.receive_json()
+    assert message["success"], message
+    assert message["result"]["ok"] is False
+    assert message["result"]["error"]["code"] == "unavailable"
+    assert "unsupported: no_way" in message["result"]["error"]["message"]
     await async_stop_hub(hass)

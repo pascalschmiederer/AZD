@@ -16,6 +16,7 @@ import {
 import type { MetricPeriod } from "../api/metrics-types.ts";
 import type { RoutersResult } from "../api/routing-types.ts";
 import type { InstanceStatus } from "../api/types.ts";
+import { backdropClose } from "../components/backdrop.ts";
 import { appLink, followLink, onPlainClick } from "../components/links.ts";
 import { SafeElement } from "../components/safe-element.ts";
 import { type AppContext, chosenInstances } from "../context.ts";
@@ -38,11 +39,14 @@ import { renderCoordinatorStop } from "./coordinator.ts";
 import { deviceName } from "./device-format.ts";
 import {
     addCounts,
+    beforeRestartText,
     categoryTone,
     type Group,
     groupOf,
+    hintTitles,
     keyValue,
     mainReason,
+    otherReasons,
     profileName,
     reasonSentence,
     reasonTitle,
@@ -51,7 +55,7 @@ import {
     verdict,
 } from "./diagnosis-format.ts";
 import { PERIOD_EVENT, storedPeriod } from "./metric-cards.ts";
-import { zerostackDevice } from "./zerostack.ts";
+import { zerostackDevice, zerostackNotes, zerostackNotesOf } from "./zerostack.ts";
 
 /** Rows shown per group before "Mehr anzeigen". */
 export const GROUP_LIMIT = 5;
@@ -151,6 +155,8 @@ export class AzdDiagnosis extends SafeElement {
     };
     route: Route = { view: "diagnosis", stop: "devices" };
     period: MetricPeriod = "24h";
+    /** Coordinator hints per "instance/ieee", read while rendering. */
+    private zsNotes = new Map<string, string[]>();
     private readonly onPeriod = (event: Event) => {
         const period = (event as CustomEvent<MetricPeriod>).detail;
         if (period !== this.period) this.period = period;
@@ -349,6 +355,12 @@ export class AzdDiagnosis extends SafeElement {
             state: this.watch(evaluationOf(this.ctx, instance.id, this.period)),
         }));
         const counts = addCounts(states.map((s) => s.state.data?.counts));
+        // The coordinator's own hints (ZeroStack) belong to the row as well as to the panel.
+        this.zsNotes = new Map(
+            instances.flatMap((instance) =>
+                [...zerostackNotesOf(this.ctx, instance.id)].map(([ieee, notes]) => [`${instance.id}/${ieee}`, notes]),
+            ),
+        );
         // Worst first across all instances; within a category the order of the core stays.
         const rows: Row[] = states
             .flatMap(({ instance, state }) => (state.data?.devices ?? []).map((device) => ({ instance, device })))
@@ -417,6 +429,7 @@ export class AzdDiagnosis extends SafeElement {
         const asOf = Math.max(0, ...states.map((s) => s.data?.generated_at ?? 0));
         const restart = states.map((s) => s.data?.restart).find(Boolean);
         const findings = states.reduce((total, s) => total + (s.data?.findings.length ?? 0), 0);
+        const before = states.reduce((total, s) => total + (s.data?.before_restart ?? 0), 0);
         const waitText = failed ? i18n.t("diag.load_failed") : i18n.t("state.loading");
         const line = !ready
             ? waitText
@@ -438,6 +451,7 @@ export class AzdDiagnosis extends SafeElement {
                     <p class="muted small">
                         ${this.periodText()}${asOf ? ` · ${i18n.t("state.as_of", { time: i18n.dateTime(asOf) })}` : ""}
                         ${restart ? html` · ${i18n.t("diag.restart", { time: i18n.dateTime(restart.at), cause: i18n.t(`diag.restart.${restart.cause}`) })}` : nothing}
+                        ${before > 0 ? html` · <span data-before-restart>${i18n.t("diag.before_restart.count", { count: i18n.number(before) })}</span>` : nothing}
                         ${findings > 0 ? html` · ${i18n.t("diag.findings", { count: i18n.number(findings) })}` : nothing}
                     </p>
                 </div>
@@ -638,6 +652,7 @@ export class AzdDiagnosis extends SafeElement {
                   ? reasonTitle(i18n, reason.code)
                   : i18n.t(`diag.category.${d.category}`);
         const value = d.category === "ok" ? "" : keyValue(i18n, reason);
+        const hints = hintTitles(i18n, d, this.zsNotes.get(key) ?? []);
         return html`<a
             class="row"
             data-key=${key}
@@ -653,7 +668,13 @@ export class AzdDiagnosis extends SafeElement {
         >
             <span class="name">${deviceName(i18n, d.name, d.ieee)}${many ? html` <span class="muted small">· ${r.instance.name}</span>` : nothing}</span>
             ${categoryChip(this.ctx, d.category)}
-            <span class="why">${title}${value ? ` · ${value}` : ""}</span>
+            <span class="why"
+                >${title}${value ? ` · ${value}` : ""}${
+                    d.before_restart
+                        ? html` · <span class="muted" data-before-restart>${i18n.t("diag.before_restart")}</span>`
+                        : nothing
+                }${hints.length ? html` · <span data-hints>${i18n.t("diag.hints_row", { list: hints.join(", ") })}</span>` : nothing}</span
+            >
         </a>`;
     }
 
@@ -669,7 +690,8 @@ export class AzdDiagnosis extends SafeElement {
 
 /**
  * Diagnosis of one device: wide a side panel, narrow a bottom sheet. A modal
- * <dialog>: keeps the focus, Esc closes; "back" closes it because it is a path of its own.
+ * <dialog>: keeps the focus, Esc or a click beside it closes; "back" closes it because it
+ * is a path of its own.
  */
 export class AzdDiagnosisSheet extends SafeElement {
     static override properties = {
@@ -800,12 +822,17 @@ export class AzdDiagnosisSheet extends SafeElement {
         this.dispatchEvent(new CustomEvent("sheet-close"));
     }
 
+    /** A click beside the panel closes it and chooses nothing behind it. */
+    private readonly beside = backdropClose(() => this.close());
+
     protected renderSafe(): TemplateResult {
         const { i18n } = this.ctx;
         const d = this.row?.device;
         const name = d ? deviceName(i18n, d.name, d.ieee) : this.ieee;
         return html`<dialog
             aria-labelledby="sheet-title"
+            @mousedown=${this.beside.mousedown}
+            @click=${this.beside.click}
             @cancel=${(e: Event) => {
                 e.preventDefault();
                 this.close();
@@ -832,9 +859,9 @@ export class AzdDiagnosisSheet extends SafeElement {
     private renderBody(d: DeviceRating): TemplateResult {
         const { i18n } = this.ctx;
         const now = Date.now();
-        const [main, ...rest] = d.reasons;
+        const main = mainReason(d);
         // A fine device may still carry hints: show them all below the sentence.
-        const others = d.category === "ok" ? d.reasons : rest;
+        const others = otherReasons(d);
         const instanceId = this.row?.instance.id ?? this.instanceId;
         const profiles = this.ctx.store.query<{ profiles: ProfileInfo[] }>("diagnostics/config", {
             instance_id: instanceId,
@@ -844,18 +871,20 @@ export class AzdDiagnosisSheet extends SafeElement {
             d.category === "ok"
                 ? i18n.t("diag.ok_sentence", { n: i18n.number(d.evidence.n) })
                 : main
-                  ? reasonSentence(i18n, main, this.periodText, now)
+                  ? reasonSentence(i18n, main, this.periodText, now, true)
                   : i18n.t(`diag.category.${d.category}`);
         const unrated = unratedText(i18n, d);
+        const before = beforeRestartText(i18n, d);
         const deviceRoute: Route = { view: "device", instanceId, ieee: d.ieee };
         const mode = d.profile.mode;
         return html`
             <div class="chips">${categoryChip(this.ctx, d.category)}</div>
+            ${before ? html`<p class="banner info" data-before-restart>${before}</p>` : nothing}
             <p class="cause" data-cause>${cause}</p>
             ${
                 others.length
                     ? html`<ul class="more">
-                          ${others.map((r) => html`<li>${reasonSentence(i18n, r, "", now)}</li>`)}
+                          ${others.map((r) => html`<li>${reasonSentence(i18n, r, "", now, true)}</li>`)}
                       </ul>`
                     : nothing
             }
@@ -925,8 +954,26 @@ export class AzdDiagnosisSummary extends SafeElement {
             p {
                 margin: 8px 0 0;
             }
+            ul.more {
+                margin: 8px 0 0;
+                padding-left: 18px;
+            }
+            ul.more li {
+                margin: 4px 0;
+            }
+            [data-zs-notes] {
+                margin-top: 4px;
+            }
         `,
     ];
+
+    /** Move the focus to the cause sentence (the status chip in the head leads here). */
+    async focusCause(): Promise<void> {
+        await this.updateComplete;
+        const cause = this.renderRoot.querySelector<HTMLElement>("[data-cause]") ?? this;
+        cause.scrollIntoView({ block: "center" });
+        cause.focus({ preventScroll: true });
+    }
 
     override connectedCallback(): void {
         super.connectedCallback();
@@ -960,22 +1007,37 @@ export class AzdDiagnosisSummary extends SafeElement {
         } else {
             const main = mainReason(d);
             const period = i18n.t("diag.period", { period: i18n.t(`metrics.period.short.${this.period}`) });
+            const before = beforeRestartText(i18n, d);
+            const now = Date.now();
+            // The same as the side panel: every further reason and hint, the coordinator's too.
+            const others = otherReasons(d);
             body = html`<div class="chips">${categoryChip(this.ctx, d.category)}</div>
-                <p data-cause>
+                ${before ? html`<p class="muted small" data-before-restart>${before}</p>` : nothing}
+                <p data-cause tabindex="-1">
                     ${
                         d.category === "ok"
                             ? i18n.t("diag.ok_sentence", { n: i18n.number(d.evidence.n) })
                             : main
-                              ? reasonSentence(i18n, main, period)
+                              ? reasonSentence(i18n, main, period, now)
                               : nothing
                     }
-                </p>`;
+                </p>
+                ${
+                    others.length
+                        ? html`<ul class="more" data-hints>
+                              ${others.map((r) => html`<li>${reasonSentence(i18n, r, "", now)}</li>`)}
+                          </ul>`
+                        : nothing
+                }
+                ${d.recommendations.map((rec) => html`<p class="banner info">${i18n.t(`diag.recommendation.${rec.code}`)}</p>`)}
+                ${zerostackNotes(this.ctx, this.instanceId, this.ieee)}`;
         }
         return html`<azd-card .heading=${i18n.t("diag.device_title")}>
             ${body}
             <p>
                 <a
                     class="link"
+                    data-sheet-link
                     href=${routePath(route, this.ctx.platform.basePath)}
                     @click=${(e: MouseEvent) => onPlainClick(e, () => (this.sheetOpen = true))}
                     >${i18n.t("diag.device_more")}</a
@@ -999,7 +1061,13 @@ export class AzdDiagnosisSummary extends SafeElement {
             .periodText=${period}
             .instanceId=${this.instanceId}
             .ieee=${this.ieee}
-            @sheet-close=${() => (this.sheetOpen = false)}
+            @sheet-close=${() => this.closeSheet()}
         ></azd-diagnosis-sheet>`;
+    }
+
+    /** Closed (Esc, close button, click beside it): the focus returns to the link that opened it. */
+    private closeSheet(): void {
+        this.sheetOpen = false;
+        void this.updateComplete.then(() => this.renderRoot.querySelector<HTMLElement>("a[data-sheet-link]")?.focus());
     }
 }

@@ -1,212 +1,216 @@
 # Installation in Home Assistant
 
-**Was:** Anleitung für die Installation und Einrichtung der Home-Assistant-Integration `azd`.
-**Warum:** Die Integration soll ohne Kenntnis des Quellcodes installierbar sein.
+**English** | [Deutsch](INSTALLATION_HA.de.md)
 
-**Stand:** in Entwicklung vor Version 1. Die Integration richtet Instanzen ein, verbindet sie mit dem Core und stellt die WebSocket-API, die Diagnose, die Verlaufsdatenbank und die Oberfläche in der Seitenleiste bereit. Was die Oberfläche im Einzelnen kann: [FUNKTIONEN.de.md](FUNKTIONEN.de.md). Diagnosedaten kommen erst an, wenn der Sammler `azd_collector` in Zigbee2MQTT installiert ist ([SAMMLER_INSTALLATION.md](SAMMLER_INSTALLATION.md)).
+**What:** Guide to installing and setting up the Home Assistant integration `azd`.
+**Why:** The integration should be installable without knowing the source code.
 
-## Voraussetzungen
+**Status:** in development before version 1. The integration sets up instances, connects them to the core and provides the WebSocket API, the diagnostics, the history database and the interface in the sidebar. What the interface does in detail: [FUNKTIONEN.md](FUNKTIONEN.md). Diagnostic data only arrives once the collector `azd_collector` is installed in Zigbee2MQTT ([SAMMLER_INSTALLATION.md](SAMMLER_INSTALLATION.md)).
 
-- Home Assistant 2026.11 oder neuer
-- eingerichtete MQTT-Integration von Home Assistant, verbunden mit dem Broker, an dem Zigbee2MQTT hängt
-- für HACS: HACS 2.x
+## Requirements
+
+- Home Assistant 2026.11 or newer
+- the MQTT integration of Home Assistant set up and connected to the broker Zigbee2MQTT uses. Zigbee2MQTT itself may run as an add-on, in Docker or on another machine. Home Assistant has exactly one broker; AZD reaches Zigbee2MQTT on another broker only through a broker bridge (see [KOMPATIBILITAET.md](KOMPATIBILITAET.md#installation-types)).
+- for HACS: HACS 2.x
 
 ## Installation
 
-### Über HACS
+### Via HACS
 
-HACS installiert das Release-ZIP `azd.zip` (`zip_release` in `hacs.json`). Es enthält die Integration, den Laufzeitteil des Core und den gebauten Sammler `azd_collector.cjs` für Zigbee2MQTT. Den Sammler installiert ein Administrator auf Klick aus der AZD-Oberfläche (**Einstellungen → Sammler**, mit Bestätigungsdialog; fehlt er, verlinkt ein Hinweis in der Übersicht dorthin) oder von Hand; siehe [SAMMLER_INSTALLATION.md](SAMMLER_INSTALLATION.md).
+HACS installs the release ZIP `azd.zip` (`zip_release` in `hacs.json`). It contains the integration, the runtime part of the core and the built collector `azd_collector.cjs` for Zigbee2MQTT. An administrator installs the collector with a click from the AZD interface (**Settings → Collector**, with a confirmation dialog; if it is missing, a notice in the overview links there) or by hand; see [SAMMLER_INSTALLATION.md](SAMMLER_INSTALLATION.md).
 
-1. In HACS das Repository `https://github.com/pascalschmiederer/AZD` als „Benutzerdefiniertes Repository“ vom Typ „Integration“ hinzufügen.
-2. „Advanced Zigbee Diagnostics“ herunterladen.
-3. Home Assistant neu starten.
+1. In HACS add the repository `https://github.com/pascalschmiederer/AZD` as a "Custom repository" of type "Integration".
+2. Download "Advanced Zigbee Diagnostics".
+3. Restart Home Assistant.
 
-Updates kommen danach ebenfalls über HACS. Dateien in `config/custom_components/azd/` nicht von Hand ändern: HACS überschreibt sie beim nächsten Update.
+Updates then also come through HACS. Do not edit files in `config/custom_components/azd/` by hand: HACS overwrites them with the next update.
 
-### Ohne HACS
+### Without HACS
 
-1. Das Release-ZIP `azd.zip` aus den [Releases auf GitHub](https://github.com/pascalschmiederer/AZD/releases) herunterladen (mit `SHA256SUMS` zum Prüfen) oder selbst bauen (der gebaute Sammler liegt versioniert unter `core/src/azd_core/bundles/`; `bash scripts/sammler-pruefen.sh` prüft ihn mit Docker gegen den Quelltext):
+1. Download the release ZIP `azd.zip` from the [releases on GitHub](https://github.com/pascalschmiederer/AZD/releases) (with `SHA256SUMS` for checking) or build it yourself (the built collector is versioned under `core/src/azd_core/bundles/`; `bash scripts/sammler-pruefen.sh` checks it against the source with Docker):
 
    ```bash
    python3 scripts/release-bauen.py
    ```
 
-   Das Ergebnis liegt in `tmp/release/azd.zip`.
-2. Den Inhalt des ZIP nach `config/custom_components/azd/` in Home Assistant entpacken. Die Datei `manifest.json` muss danach direkt in diesem Ordner liegen.
-3. Home Assistant neu starten.
+   The result is in `tmp/release/azd.zip`.
+2. Unpack the content of the ZIP into `config/custom_components/azd/` in Home Assistant. The file `manifest.json` must then sit directly in this folder.
+3. Restart Home Assistant.
 
-Wer später auf HACS umsteigt, lässt HACS den Ordner übernehmen.
+Anyone switching to HACS later lets HACS take over the folder.
 
-## Einrichtung
+## Setup
 
-Unter **Einstellungen → Geräte & Dienste → Integration hinzufügen → Advanced Zigbee Diagnostics**. Je Zigbee2MQTT-Instanz entsteht ein eigener Eintrag. Alle Einträge teilen sich einen Core.
+Under **Settings → Devices & services → Add integration → Advanced Zigbee Diagnostics**. Each Zigbee2MQTT instance gets its own entry. All entries share one core.
 
-- **Automatisch:** AZD nutzt die vorhandene MQTT-Verbindung von Home Assistant, ohne eigene Zugangsdaten. Es liest die gespeicherte Meldung `<basistopic>/bridge/info` jeder Instanz und schlägt alle gefundenen, noch nicht eingerichteten Instanzen vor. Mehrstufige Basistopics wie `haus/zigbee2mqtt` werden erkannt. Meldet sich keine Instanz, öffnet sich die manuelle Eingabe.
-- **Manuell:** Basistopic selbst eintragen (Standard: `zigbee2mqtt`, ist das Altprojekt eingerichtet, dessen Basistopic). Meldet sich auf diesem Topic keine Instanz, weist der Dialog darauf hin. Erneutes Absenden richtet es trotzdem ein, etwa wenn Zigbee2MQTT gerade nicht läuft.
-- **Gefunden:** Meldet sich eine neue Zigbee2MQTT-Instanz am Broker, schlägt Home Assistant sie unter „Entdeckt“ vor (Basistopics mit bis zu drei Ebenen).
+- **Automatic:** AZD uses the existing MQTT connection of Home Assistant, without credentials of its own. It reads the retained message `<base_topic>/bridge/info` of each instance and suggests all instances found that are not set up yet. Multi-level base topics such as `home/zigbee2mqtt` are recognised. If no instance answers, the manual input opens.
+- **Manual:** enter the base topic yourself (default: `zigbee2mqtt`, or the base topic of the former project if it is set up). If no instance answers on this topic, the dialog says so. Submitting again sets it up anyway, for example when Zigbee2MQTT is not running at the moment.
+- **Discovered:** When a new Zigbee2MQTT instance appears on the broker, Home Assistant suggests it under "Discovered" (base topics with up to three levels).
 
-Fehlt die MQTT-Integration, bricht die Einrichtung mit einem Hinweis ab. Eine bereits eingerichtete Instanz wird nicht doppelt angelegt.
+If the MQTT integration is missing, setup stops with a notice. An instance that is already set up is not created twice.
 
-**Aufbewahrung bei der ersten Einrichtung:** Liegt das Konfigurationsverzeichnis von Home Assistant auf einer SD-Karte, auf einem USB-Datenträger oder auf einem Speicher, der nicht sicher erkannt wurde, fragt die allererste Einrichtung zusätzlich, wie lange Rohdaten aufbewahrt werden (6, 12, 24 oder 48 Stunden, vorausgewählt 24 statt des Standards 48). Gefragt wird nur, solange noch kein AZD-Eintrag existiert und noch keine Speichereinstellungen gespeichert sind; auf einer sicher erkannten SSD, NVMe, eMMC oder Festplatte und bei weiteren Instanzen fragt der Dialog nichts. Der Wert landet in den Speichereinstellungen und lässt sich jederzeit unter Einstellungen → „Speicher“ ändern.
+**Retention at first setup:** If the configuration directory of Home Assistant is on an SD card, on a USB drive or on storage that was not recognised reliably, the very first setup also asks how long raw data is kept (6, 12, 24 or 48 hours, 24 preselected instead of the default 48). It only asks as long as no AZD entry exists and no storage settings are saved; on a reliably recognised SSD, NVMe, eMMC or hard disk and for further instances the dialog asks nothing. The value goes into the storage settings and can be changed at any time under Settings → "Storage".
 
-Nach der Einrichtung:
+After setup:
 
-- **Konfigurieren:** ein Menü mit drei Teilen, mit Einstellungen des Altprojekts ein vierter: **Aus dem Altprojekt übernehmen** ([MIGRATION_ALTPROJEKT.md](MIGRATION_ALTPROJEKT.md)). **Entitäten** und **Benachrichtigungen** stehen [unten](#entitäten-aktionen-und-benachrichtigungen). **Allgemein:** Anzeigenamen ändern, Eintrag in der Seitenleiste ein- oder ausblenden, optional das **Coordinator-Gerät** wählen: das HA-Gerät des Coordinator-Boards, etwa aus dessen eigener Integration. Im zweiten Schritt schlägt AZD je Rolle eine Entität vor (Verbindungsmodus, Laufzeit, Firmware, Firmware-Update), erkannt an Domäne, Geräteklasse und Schlüssel, nicht an festen Entitäts-IDs. Jede Zuordnung lässt sich ändern oder leeren; wählbar sind nur Sensoren, binäre Sensoren und Update-Entitäten, nie Schalter. Die Board-Temperatur wird nie vorgeschlagen und erscheint nur, wenn sie ausgewählt wird. Eine Umbenennung der zugeordneten Entität in Home Assistant hebt die Zuordnung nicht auf. Ein binärer Sensor für den Verbindungsmodus erscheint übersetzt (etwa „verbunden“), nicht als „on“/„off“. Die Werte zeigt der Diagnose-Stopp „Coordinator bis HA“ als Karte „Coordinator-Board“; ein leeres Gerätefeld entfernt die Karte.
-- **Neu konfigurieren:** Basistopic ändern. Die Instanz behält ihre Kennung und ihre Einstellungen.
-- **Neu laden, Deaktivieren, Löschen:** ohne Neustart von Home Assistant.
+- **Configure:** a menu with three parts, a fourth with settings of the former project: **Take over from the former project** ([MIGRATION_ALTPROJEKT.md](MIGRATION_ALTPROJEKT.md)). **Entities** and **Notifications** are described [below](#entities-actions-and-notifications). **General:** change the display name, show or hide the sidebar entry, optionally choose the **coordinator device**: the HA device of the coordinator board, for example from its own integration. In the second step AZD suggests one entity per role (connection mode, uptime, firmware, firmware update), recognised by domain, device class and key, not by fixed entity IDs. Every assignment can be changed or cleared; only sensors, binary sensors and update entities can be chosen, never switches. The board temperature is never suggested and only appears when it is selected. Renaming the assigned entity in Home Assistant does not remove the assignment. A binary sensor for the connection mode appears translated (for example "connected"), not as "on"/"off". The values are shown by the diagnosis stop "Coordinator to HA" as the card "Coordinator board"; an empty device field removes the card.
+- **Reconfigure:** change the base topic. The instance keeps its ID and its settings.
+- **Reload, disable, delete:** without restarting Home Assistant.
 
-Der Core läuft, solange Home Assistant läuft. Neu laden oder Entfernen eines Eintrags trennt nur dessen Instanz ab und schreibt den Puffer in die Datenbank.
+The core runs as long as Home Assistant runs. Reloading or removing an entry only detaches its instance and writes the buffer to the database.
 
-## Oberfläche
+## Interface
 
-Nach der Einrichtung erscheint in der Seitenleiste **Zigbee-Diagnose** (Symbol `mdi:graph-outline`, Adresse `/azd`). Der Titel richtet sich nach der Systemsprache von Home Assistant (**Einstellungen → System → Allgemein**) und wird beim Laden der Integration gesetzt: Deutsch ergibt „Zigbee-Diagnose“, jede andere Sprache „Zigbee Diagnostics“. Die Texte innerhalb der Seite folgen der Profilsprache des Benutzers. Es gibt ein Panel für alle Instanzen.
+After setup, **Zigbee Diagnostics** appears in the sidebar (icon `mdi:graph-outline`, address `/azd`). The title follows the system language of Home Assistant (**Settings → System → General**) and is set when the integration loads: German gives "Zigbee-Diagnose", any other language "Zigbee Diagnostics". The texts within the page follow the profile language of the user. There is one panel for all instances.
 
-- **Übersicht:** Statusband, Kennzahlkarten mit Antwortzeitdiagramm und Zustand von MQTT, Zigbee2MQTT, Datenerfassung (Sammler) und Datenbank je Instanz. Der Zeitraum (1 h, 24 h, 7 oder 14 Tage) wird in der Kopfzeile gewählt und gilt auch für Diagnose und Gerätedetail. Die Übersicht löst nichts aus; fehlt der Sammler oder ist eine Aktualisierung verfügbar, verlinkt ein Hinweis in **Einstellungen → Sammler**.
-- **Einstellungen → Info:** alle ermittelbaren Versionen (AZD, Home Assistant, Python, SQLite, Zigbee2MQTT, zigbee-herdsman, Coordinator, Sammler) und die Fähigkeiten je Instanz.
-- **Geräte:** Liste mit Suche, Filtern (Verfügbarkeit, Typ, Bereich aus der HA-Geräteverwaltung) und Sortierung (Standard: nach der Diagnose; „Signal (LQI)“ und „Zuletzt gesehen“ sind wählbare Spalten, standardmäßig ausgeblendet); Reiter Gruppen und Bindings. Das Gerätedetail hat zwei Reiter: „Diagnose“ mit Urteil, Kennzahlen und Antwortzeitdiagramm, bei schwacher Batterie mit Warnhinweis; „Verwaltung“ mit Bindings und Reporting, den Inventarfeldern samt installierter Firmware-Version, Adressen und Gruppen. Firmware-Stände und -Updates bleiben in Zigbee2MQTT.
-- **Aktionen (nur mit Schreibrecht):** im Gerätedetail, Reiter „Verwaltung“: „Vom Gerät abrufen“ (fragt das Gerät nur auf Klick; Batteriegeräte beim nächsten Aufwachen innerhalb von 10 Minuten) und „Test starten“ (siehe [FUNKTIONEN.de.md](FUNKTIONEN.de.md#tests)); im Einstellungsreiter „Zigbee2MQTT“ Log-Level und Neustart von Zigbee2MQTT. Jede Aktion zeigt ihre Wirkung („ohne Funkverkehr“, „aktiv“, „unterbrechend“); folgenreiche Aktionen fragen vorher in einem eigenen Dialog nach, Abbrechen oder Esc sendet nichts. Danach zeigt AZD „läuft“, dann „bestätigt“ oder „abgelehnt“ mit dem Text von Zigbee2MQTT. Änderungen erscheinen erst, wenn Zigbee2MQTT sie bestätigt hat. Bindings, Reporting und Gruppen zeigt AZD nur an. Umbenennen, Entfernen, Neu konfigurieren, Neu interviewen, Bindings, Reporting, Gruppen und das Anlernen neuer Geräte erledigt man in der Oberfläche von Zigbee2MQTT; ebenso Steuerung, Messwerte, Geräteeinstellungen und Firmware-Updates. AZD sendet über die MQTT-Integration von Home Assistant an `<Basistopic>/bridge/request/…` und `<Basistopic>/<Gerät>/get`; der MQTT-Benutzer von Home Assistant braucht dort Schreibrecht, falls der Broker eine ACL nutzt.
-- **Z2M-Log (nur mit Schreibrecht):** eigener Navigationspunkt mit den letzten 1.000 Zeilen des Zigbee2MQTT-Logs je Instanz (nur im Speicher, nach Neuladen der Seite wieder da). Mindestlevel und Textfilter wirken nur auf die Anzeige; Hochscrollen pausiert das Mitlaufen, „Zum neuesten“ setzt es fort. Leser sehen das Log nicht, weil es MQTT-Nutzdaten enthält.
-- **Funkanalyse (Energy Scan):** misst die Belegung der Zigbee-Kanäle 11–26 (relativ 0–100 %), zeigt den Betriebskanal hervorgehoben, die Lage der WLAN-Kanäle 1, 6 und 11 (nicht gemessen), gespeicherte Messungen zum Vergleichen, Umbenennen und Löschen und erst ab mehreren Messungen zu verschiedenen Tageszeiten eine Kanalempfehlung. Den Kanal wechselt AZD nie. Für den Scan stoppt AZD Zigbee2MQTT (rund 30 s ohne Zigbee-Steuerung) und startet es danach wieder, auch bei Fehler oder Abbruch; vorher fragt ein Dialog mit der zuletzt gemessenen Dauer. Voraussetzungen: Zigbee2MQTT als Add-on, Z-Stack-Coordinator, Management-Schnittstelle eingerichtet (siehe [Energy Scan einrichten](#energy-scan-einrichten)). Die Übersicht zeigt die Karte „Funkkanäle“, sobald eine Messung gespeichert ist.
-- **Netzwerkkarte:** Coordinator (Quadrat), Router (Kreis) und Endgeräte (Raute) mit Verbindungen aus Nachbartabellen, beobachteten Wegen und früheren Routen; Legende nur mit sichtbaren Arten und Zählern, „schwach“ gestrichelt, „nicht gemessen“ gepunktet. Suche (Name, Hersteller, Modell, mit „1/N“), Filter nach Rolle, Diagnose, Router, Signal und HA-Bereich, Nachbarzahl je Router (Standard 3). Ein gewähltes Gerät zeigt seinen Weg zum Coordinator, Diagnose, Geräteseite und „In Home Assistant öffnen“; Esc hebt die Auswahl auf. Öffnen sendet nie etwas. Nur Administratoren: Knoten ziehen (bleibt gepinnt), „Neu anordnen“ und „Aktualisieren“ (fragt die Nachbartabellen aller Router nacheinander ab, etwa 2 min bei 50 Routern, mit „Routen mit auslesen“ etwa 6 min; frühestens 10 min nach dem letzten Scan; läuft als Aufgabe und lässt sich abbrechen). Ohne gestreamten Abfragekanal des Sammlers fragt Zigbee2MQTT selbst ab („nicht gestreamt“, die Karte erscheint erst am Ende).
-- **Ereignisse:** Ereignisverlauf, filterbar nach Zeitraum, Art, Instanz und Gerät; zusammenhängende Ereignisse einer Störung stehen als Gruppe, „beobachtet“ und „vermutet“ sind getrennt gekennzeichnet.
-- **Diagnose → Coordinator bis HA:** Weg Funk → Coordinator → Zigbee2MQTT → MQTT → AZD → Home Assistant mit typischer und schlechtester Dauer je Abschnitt, netzweite Hinweise, offene Infrastrukturprobleme, Kanal, PAN ID, Coordinator-Typ, Firmware und Betriebsmodus (nie der Netzwerkschlüssel). Nur mit Schreibrecht: Zustand von Zigbee2MQTT (`bridge/health`), „Jetzt prüfen“ (fragt Zigbee2MQTT, ob es antwortet) und „Fehlende Router laut Coordinator“ (rund 45 s, belegt den Funk, mit Rückfrage).
-- **Einstellungen → System:** Eigendiagnose je Instanz und von AZD (Speichermedium der Datenbank mit Schreibmenge pro Tag, bei SD-Karte oder unsicherer Erkennung ein Hinweis zur Aufbewahrung der Rohdaten; geändert wird nichts automatisch) sowie die Schwellen der Infrastrukturregeln. Zeile **ZeroStack-Telemetrie** (nur mit Schreibrecht bedienbar): „Auf ZeroStack prüfen“ fragt einen Z-Stack-Coordinator einmal, ob seine Firmware ZeroStack kann (seriell, kein Funkverkehr; braucht einen aktuellen Sammler). Erst bei „bestätigt“ erscheint der Schalter „Telemetrie“, standardmäßig aus. Eingeschaltet erscheinen Wiederholungen und Signal beim ersten Funksprung, die Sicht der Gerätetabelle des Coordinators und verworfene Duplikate mit der Quelle „Coordinator (ZeroStack)“ in der Gerätediagnose, bei den Routern und unter „Weg zum Coordinator“. Die Wahl gilt nach einem Neustart von Zigbee2MQTT wieder. Der Sammler hört dafür auf `<Basistopic>/bridge/azd/config`; dorthin schreibt AZD über die MQTT-Integration.
-- **Einstellungen → Diagnoseprofile, Zigbee2MQTT, Sammler:** Profile und Grenzwerte; Log-Level und Neustart von Zigbee2MQTT; Installation des Sammlers (siehe oben und [FUNKTIONEN.de.md](FUNKTIONEN.de.md#einstellungen)).
-- **Einstellungen → Instanzen, Speicher, Export und Aufzeichnung:** Instanzen (Ansicht; Anlegen und Ändern weiter über **Geräte & Dienste**), Speicher (Aufbewahrung, Größengrenze; ändern nur Administratoren), pseudonymisierter Export und Vollaufzeichnung.
-- **In der Seitenleiste anzeigen:** unter **Konfigurieren** eines beliebigen AZD-Eintrags abschaltbar; die Einstellung gilt für alle Einträge, ohne Neustart. Das Panel bleibt unter `/azd` erreichbar.
+- **Overview:** status band, metric cards with response time chart and the state of MQTT, Zigbee2MQTT, data collection (collector) and database per instance. The period (1 h, 24 h, 7 or 14 days) is chosen in the header and also applies to diagnosis and device detail. The overview triggers nothing; if the collector is missing or an update is available, a notice links to **Settings → Collector**.
+- **Settings → Info:** all versions that can be determined (AZD, Home Assistant, Python, SQLite, Zigbee2MQTT, zigbee-herdsman, coordinator, collector) and the capabilities per instance.
+- **Devices:** list with search, filters (availability, type, area from the HA device registry) and sorting (default: by diagnosis; "Signal (LQI)" and "Last seen" are optional columns, hidden by default); tabs for groups and bindings. The device detail has two tabs: "Diagnosis" with verdict, metrics and response time chart, with a warning on low battery; "Management" with bindings and reporting, the inventory fields including the installed firmware version, addresses and groups. Firmware versions and updates stay in Zigbee2MQTT.
+- **Actions (write permission only):** in the device detail, tab "Management": "Read from device" (asks the device only on click; battery devices at their next wake-up within 10 minutes) and "Start test" (see [FUNKTIONEN.md](FUNKTIONEN.md#tests)); in the settings tab "Zigbee2MQTT" log level and restart of Zigbee2MQTT. Every action shows its impact ("no radio traffic", "active", "disruptive"); consequential actions ask first in a dedicated dialog, Cancel or Esc sends nothing. AZD then shows "running", then "confirmed" or "rejected" with the text of Zigbee2MQTT. Changes only appear once Zigbee2MQTT has confirmed them. AZD only displays bindings, reporting and groups. Renaming, removing, reconfiguring, re-interviewing, bindings, reporting, groups and pairing new devices are done in the Zigbee2MQTT interface; likewise control, sensor values, device settings and firmware updates. AZD sends via the MQTT integration of Home Assistant to `<base_topic>/bridge/request/…` and `<base_topic>/<device>/get`; the MQTT user of Home Assistant needs write permission there if the broker uses an ACL.
+- **Z2M log (write permission only):** separate navigation item with the last 1,000 lines of the Zigbee2MQTT log per instance (in memory only, still there after reloading the page). Minimum level and text filter only affect the display; scrolling up pauses following, "Jump to latest" resumes it. Readers do not see the log because it contains MQTT payloads.
+- **Radio analysis (energy scan):** measures the occupancy of Zigbee channels 11–26 (relative 0–100 %), highlights the operating channel, shows the position of Wi-Fi channels 1, 6 and 11 (not measured), saved measurements for comparing, renaming and deleting, and a channel recommendation only once there are several measurements at different times of day. AZD never changes the channel. For the scan AZD stops Zigbee2MQTT (about 30 s without Zigbee control) and starts it again afterwards, also on error or cancellation; a dialog with the last measured duration asks first. Requirements: Zigbee2MQTT as an add-on, Z-Stack coordinator, management interface set up (see [Setting up the energy scan](#setting-up-the-energy-scan)). The overview shows the card "Radio channels" once a measurement is saved.
+- **Network map:** coordinator (square), routers (circle) and end devices (diamond) with links from neighbour tables, observed paths and earlier routes; legend only with the visible kinds and counts, "weak" dashed, "not measured" dotted. Search (name, manufacturer, model, with "1/N"), filters by role, diagnosis, router, signal and HA area, number of neighbours per router (default 3). A selected device shows its path to the coordinator, diagnosis, device page and "Open in Home Assistant"; Esc clears the selection. Opening never sends anything. Administrators only: drag nodes (stays pinned), "Rearrange" and "Refresh" (queries the neighbour tables of all routers one after another, about 2 min for 50 routers, with "Read routes as well" about 6 min; at the earliest 10 min after the last scan; runs as a task and can be cancelled). Without the streamed request channel of the collector, Zigbee2MQTT queries itself ("not streamed", the map only appears at the end).
+- **Events:** event history, filterable by period, kind, instance and device; related events of one incident are shown as a group, "observed" and "suspected" are marked separately.
+- **Diagnosis → Coordinator to HA:** path radio → coordinator → Zigbee2MQTT → MQTT → AZD → Home Assistant with typical and worst duration per section, network-wide hints, open infrastructure problems, channel, PAN ID, coordinator type, firmware and operating mode (never the network key). Write permission only: state of Zigbee2MQTT (`bridge/health`), "Check now" (asks Zigbee2MQTT whether it answers) and "Routers missing at the coordinator" (about 45 s, occupies the radio, asks first).
+- **Settings → System:** self-diagnosis per instance and of AZD (storage medium of the database with write volume per day, a hint on raw data retention for an SD card or uncertain detection; nothing is changed automatically) and the thresholds of the infrastructure rules. Row **ZeroStack telemetry** (operable with write permission only): "Check for ZeroStack" asks a Z-Stack coordinator once whether its firmware supports ZeroStack (serial, no radio traffic; needs a current collector). Only on "confirmed" does the switch "Telemetry" appear, off by default. When switched on, retries and signal at the first radio hop, the view of the coordinator's device table and discarded duplicates appear with the source "Coordinator (ZeroStack)" in the device diagnosis, at the routers and under "Path to the coordinator". The choice applies again after a restart of Zigbee2MQTT. For this the collector listens on `<base_topic>/bridge/azd/config`; AZD writes there via the MQTT integration.
+- **Settings → Diagnosis profiles, Zigbee2MQTT, Collector:** profiles and limits; log level and restart of Zigbee2MQTT; installation of the collector (see above and [FUNKTIONEN.md](FUNKTIONEN.md#settings)).
+- **Settings → Instances, Storage, Export and Capture:** instances (view; adding and changing still via **Devices & services**), storage (retention, size limit; only administrators change it), pseudonymised export and capture.
+- **Show in sidebar:** can be switched off under **Configure** of any AZD entry; the setting applies to all entries, without a restart. The panel stays reachable under `/azd`.
 
-Alle angemeldeten Benutzer sehen das Panel; Benutzer ohne Administratorrecht sehen keine Schaltflächen zum Ändern, und der Server lehnt ändernde Befehle für sie ab.
+All logged-in users see the panel; users without administrator rights see no buttons for changes, and the server refuses changing commands for them.
 
-## Verlaufsdatenbank
+## History database
 
-- **Speicherort:** `/config/azd/azd.db` (SQLite mit WAL, unabhängig vom Recorder von Home Assistant). Aufbau, Verdichtung und Aufräumen: [DATENMODELL.md](DATENMODELL.md#persistenter-speicher-azd_corestorage).
-- **Start:** Die Datei wird im Hintergrund geöffnet und geprüft, damit die Integritätsprüfung auf einer SD-Karte die Einrichtung nicht verzögert. Bis dahin warten eingehende Sammler-Nachrichten in der Warteschlange (höchstens 10 000 je Instanz), Verlaufsabfragen melden `unavailable`. Was darüber hinaus ankommt, verwirft die Warteschlange und zählt es (`mqtt_queue_dropped` in der Diagnose); im Verlauf erscheint das nicht als Datenlücke.
-- **Schreiben und Beenden:** AZD sammelt die Messwerte und schreibt sie einmal pro Minute in die Datei (bei sehr großen Netzen früher, sobald 5 000 Messwerte gepuffert sind). Beim Stoppen oder Neustarten von Home Assistant, beim Neuladen oder Entfernen eines Eintrags und am Ende einer Backup-Pause schreibt AZD den Puffer sofort; beim Stoppen wird die Datei danach geschlossen. Bei einem harten Abbruch (Prozess wird beendet, ohne dass Home Assistant herunterfährt) können die Messwerte der letzten Minute fehlen, bei Stromausfall auch etwas mehr (noch nicht vom Betriebssystem auf den Datenträger geschriebene Daten, meist rund 30 s); die Datei bleibt dabei konsistent. Die 5-Minuten- und Stundenwerte des laufenden Intervalls hält AZD im Arbeitsspeicher und schreibt sie erst nach Ende des Intervalls (schont den Datenträger); nach einem harten Abbruch berechnet AZD sie beim nächsten Start aus den gespeicherten Messwerten neu (Warnung im Log „history was not closed properly“). Ältere Installationen mit dem früheren Standard von 5 s werden beim Start auf eine Minute umgestellt.
-- **Aufbewahrung:** Standard 48 Stunden Rohmessungen, 14 Tage 5-Minuten-Werte, 90 Tage Stundenwerte, 90 Tage Ereignisse, höchstens 1 GB. Neben der Datei liegt das WAL (`azd.db-wal`, meist rund 40 MB, bis rund 66 MB), das nicht zur Grenze zählt. Wird die Grenze erreicht, kürzt AZD zuerst Rohmessungen, behält davon aber mindestens 6 Stunden und kürzt vorher die ältesten verdichteten Werte; die tatsächlich erreichte Aufbewahrung meldet `storage/settings` als `effective_retention`. In großen Netzen reicht 1 GB nicht für 48 Stunden Rohmessungen (siehe [Lastziel](ARCHITEKTUR.md#lastziel)). Ändern lässt sie sich in der Oberfläche unter **Zigbee-Diagnose → Einstellungen → Speicher** oder über den WebSocket-Befehl `azd/command` mit `storage/settings/update` (Administratoren, [API.md](API.md)). Die Einstellungen liegen in `/config/.storage/azd.settings`.
-- **Backup:** AZD meldet sich bei der Backup-Funktion von Home Assistant an. Vor dem Backup schreibt AZD den Puffer, überträgt das WAL in die Hauptdatei und pausiert das Schreiben; danach geht es weiter. Home Assistant meldet das Ende auch nach einem fehlgeschlagenen Backup. Weil ein Supervisor-Backup Beginn und Ende getrennt meldet, endet die Pause spätestens nach 30 Minuten von selbst (`BACKUP_PAUSE_LIMIT_S`, mit Warnung im Log). Länger zu pausieren hilft nicht, weil der Puffer (Standard 50 000 Beobachtungen) sonst ohnehin Daten verwerfen würde. Daten, die während der Pause ankommen, werden gesammelt und danach geschrieben.
-- **Grenze der Backup-Pause:** Dauert ein Backup länger als 30 Minuten, oder ist die Datenbank beim Beginn nach 5 Minuten noch nicht geöffnet (dann wird gar nicht pausiert), kann die Kopie von `azd.db` inkonsistent sein. Genauer: Neue Daten landen zunächst nur im WAL (`azd.db-wal`); ein unvollständig kopiertes WAL verwirft SQLite beim Öffnen bis zur letzten vollständigen Transaktion, das ist unkritisch. Inkonsistent wird die Kopie erst, wenn ein Checkpoint (automatisch ab rund 10 000 Seiten, also etwa 40 MB im WAL) die Hauptdatei ändert, während das Backup sie liest. Nach einer Wiederherstellung prüft AZD die Datei beim Start (`quick_check`); erkennt die Prüfung den Schaden, wird die Datei beiseitegelegt und als Reparaturen-Hinweis gemeldet, AZD beginnt mit einer leeren Datenbank. In einem Versuch mit 40 künstlich aus zwei Ständen zusammengesetzten Dateien erkannte die Prüfung alle. Garantiert ist das nicht: Betrifft der Unterschied nur Datenseiten ohne Strukturänderung, kann eine solche Kopie die Prüfung bestehen und Werte aus zwei Zeitpunkten mischen. Beide Fälle meldet AZD beim Auftreten mit einer Warnung im Log.
-- **Wiederherstellen, Aktualisieren, Zurückgehen:** siehe [Sichern und Wiederherstellen](#sichern-und-wiederherstellen) und [Aktualisieren und Zurückgehen](#aktualisieren-und-zurückgehen).
+- **Location:** `/config/azd/azd.db` (SQLite with WAL, independent of the Home Assistant recorder). Structure, rollup and cleanup: [DATENMODELL.md](DATENMODELL.md#persistent-storage-azd_corestorage).
+- **Start:** The file is opened and checked in the background so that the integrity check on an SD card does not delay setup. Until then incoming collector messages wait in the queue (at most 10,000 per instance), history queries report `unavailable`. Whatever arrives beyond that is discarded and counted by the queue (`mqtt_queue_dropped` in the diagnostics); it does not appear as a data gap in the history.
+- **Writing and shutdown:** AZD collects the measurements and writes them to the file once per minute (earlier in very large networks, as soon as 5,000 measurements are buffered). When Home Assistant stops or restarts, when an entry is reloaded or removed and at the end of a backup pause, AZD writes the buffer immediately; on stop the file is closed afterwards. After a hard abort (the process is killed without Home Assistant shutting down) the measurements of the last minute may be missing, after a power failure a little more (data not yet written to disk by the operating system, usually about 30 s); the file stays consistent. AZD keeps the 5-minute and hourly values of the current interval in memory and only writes them after the interval ends (spares the storage medium); after a hard abort AZD recalculates them at the next start from the stored measurements (warning in the log "history was not closed properly"). Older installations with the earlier default of 5 s are switched to one minute at start.
+- **Retention:** default 48 hours of raw measurements, 14 days of 5-minute values, 90 days of hourly values, 90 days of events, at most 1 GB. Next to the file is the WAL (`azd.db-wal`, usually about 40 MB, up to about 66 MB), which does not count towards the limit. When the limit is reached, AZD first shortens raw measurements, but keeps at least 6 hours of them and shortens the oldest rolled-up values before that; the retention actually reached is reported by `storage/settings` as `effective_retention`. In large networks 1 GB is not enough for 48 hours of raw measurements (see [load target](ARCHITEKTUR.md#load-target)). It can be changed in the interface under **Zigbee Diagnostics → Settings → Storage** or with the WebSocket command `azd/command` with `storage/settings/update` (administrators, [API.md](API.md)). The settings are stored in `/config/.storage/azd.settings`.
+- **Backup:** AZD registers with the backup function of Home Assistant. Before the backup AZD writes the buffer, transfers the WAL into the main file and pauses writing; afterwards it continues. Home Assistant also reports the end after a failed backup. Because a Supervisor backup reports start and end separately, the pause ends by itself after 30 minutes at the latest (`BACKUP_PAUSE_LIMIT_S`, with a warning in the log). Pausing longer does not help, because the buffer (default 50,000 observations) would discard data anyway. Data arriving during the pause is collected and written afterwards.
+- **Limit of the backup pause:** If a backup takes longer than 30 minutes, or if the database is still not open 5 minutes after the start (then there is no pause at all), the copy of `azd.db` can be inconsistent. More precisely: new data first lands only in the WAL (`azd.db-wal`); SQLite discards an incompletely copied WAL on opening back to the last complete transaction, which is harmless. The copy only becomes inconsistent when a checkpoint (automatic from about 10,000 pages, i.e. about 40 MB in the WAL) changes the main file while the backup reads it. After a restore AZD checks the file at start (`quick_check`); if the check detects the damage, the file is set aside and reported as a repairs notice, and AZD starts with an empty database. In a trial with 40 files artificially assembled from two states, the check detected all of them. This is not guaranteed: if the difference only affects data pages without a structural change, such a copy can pass the check and mix values from two points in time. AZD reports both cases with a warning in the log when they occur.
+- **Restoring, updating, rolling back:** see [Backup and restore](#backup-and-restore) and [Updating and rolling back](#updating-and-rolling-back).
 
-## Was AZD wo speichert
+## What AZD stores where
 
-| Ort unter `/config` | Inhalt |
+| Location under `/config` | Content |
 |---|---|
-| `.storage/core.config_entries` | Instanzen (Basistopic, Kennung) und ihre Optionen (Name, Seitenleiste, Coordinator-Gerät, Entitäten, Benachrichtigungen); verwaltet von Home Assistant |
-| `.storage/azd.settings` | Einstellungen: Speicher, Kennzahlen, Aufgaben, Diagnoseprofile mit Grenzwerten, Zuordnungen und Ausschlüssen, Energy-Scan-Einrichtung |
-| `.storage/azd.notifications` | letzter Versand je Ereignistyp und Instanz, damit die Ruhezeit der Benachrichtigungen einen Neustart übersteht |
-| `azd/azd.db` (mit `azd.db-wal`, `azd.db-shm`) | Verlauf: Messwerte, verdichtete Werte, Ereignisse, Geräte und Adressen |
-| `azd/azd-*.json` | gespeicherte Energy Scans, Netzwerkkarte samt Layout und Nachbartabellen, Routing-Verlauf, offene Infrastrukturprobleme, Aufgabenjournal, Ergebnisse der Hintergrundprüfungen, Stand der Diagnose-Bewertung (gemeldete und wartende Stufen), Merkdatei der Aufzeichnung |
-| `azd/exports/` | Exporte der Aktion `azd.export` |
+| `.storage/core.config_entries` | instances (base topic, ID) and their options (name, sidebar, coordinator device, entities, notifications); managed by Home Assistant |
+| `.storage/azd.settings` | settings: storage, metrics, tasks, diagnosis profiles with limits, assignments and exclusions, energy scan setup |
+| `.storage/azd.notifications` | last notification per event type and instance, so that the quiet time of notifications survives a restart |
+| `azd/azd.db` (with `azd.db-wal`, `azd.db-shm`) | history: measurements, rolled-up values, events, devices and addresses |
+| `azd/azd-*.json` | saved energy scans, network map with layout and neighbour tables, routing history, open infrastructure problems, task journal, results of the background checks, state of the diagnosis rating (reported and pending levels), marker file of the recording |
+| `azd/exports/` | exports of the action `azd.export` |
 
-HACS ersetzt bei einem Update nur `custom_components/azd/`; alles oben bleibt.
+Removing an AZD entry leaves all of this in place; see [Removal](#removal) for deleting the data of one instance or all data.
 
-## Sichern und Wiederherstellen
+With an update HACS only replaces `custom_components/azd/`; everything above stays.
 
-- **Mit dem Backup von Home Assistant (empfohlen):** **Einstellungen → System → Sicherungen**. Das Backup enthält den ganzen Konfigurationsordner, also alle Orte oben. Die Option „Datenbank einschließen“ betrifft nur die Datenbank des Recorders von Home Assistant, nicht `azd/azd.db`; die AZD-Datenbank ist immer enthalten. Das Backup von Home Assistant ohne Supervisor lässt `*.db-shm` nur direkt im Konfigurationsordner weg; `azd/azd.db-shm` landet mit im Backup, ist aber harmlos, weil SQLite diese Hilfsdatei beim Öffnen neu aufbaut (für Supervisor-Backups nicht geprüft).
-- **Konsistent im laufenden Betrieb:** Vor dem Backup schreibt AZD den Puffer, überträgt das WAL in `azd.db` und pausiert das Schreiben bis zum Ende (siehe „Backup“ und „Grenze der Backup-Pause“ oben). Die Datei `azd.db` im Backup ist damit für sich allein vollständig. Ein Test erstellt ein echtes Backup mit dem Backup-Modul von Home Assistant, während ungeschriebene Daten nur im WAL stehen, und spielt es wieder ein (`tests/ha/test_backup.py`).
-- **Wiederherstellen:** Das Backup in Home Assistant wiederherstellen. Beim Start prüft AZD die Datei (`quick_check`) und hebt einen älteren Stand automatisch an (siehe unten). Daten nach dem Zeitpunkt des Backups fehlen.
-- **Eigene Kopie ohne Backup von Home Assistant:** `azd.db` nie mit `cp` kopieren, solange Home Assistant läuft: Die neuesten Daten stehen dann nur im WAL, und eine Kopie während eines Checkpoints ist inkonsistent. Entweder Home Assistant vorher stoppen und den Ordner `azd/` kopieren, oder im laufenden Betrieb die Sicherungsfunktion von SQLite verwenden, die auch das WAL berücksichtigt. Mit dem Programm `sqlite3` (nicht in jeder Umgebung vorhanden):
+## Backup and restore
 
-  ```bash
-  sqlite3 /config/azd/azd.db ".backup '/backup/azd-kopie.db'"
-  ```
-
-  Ohne `sqlite3`, mit Python:
+- **With the Home Assistant backup (recommended):** **Settings → System → Backups**. The backup contains the whole configuration folder, so all locations above. The option "Include database" only concerns the database of the Home Assistant recorder, not `azd/azd.db`; the AZD database is always included. The Home Assistant backup without Supervisor only leaves out `*.db-shm` directly in the configuration folder; `azd/azd.db-shm` ends up in the backup, but is harmless because SQLite rebuilds this helper file on opening (not checked for Supervisor backups).
+- **Consistent during operation:** Before the backup AZD writes the buffer, transfers the WAL into `azd.db` and pauses writing until the end (see "Backup" and "Limit of the backup pause" above). The file `azd.db` in the backup is thus complete on its own. A test creates a real backup with the backup module of Home Assistant while unwritten data is only in the WAL, and restores it (`tests/ha/test_backup.py`).
+- **Restoring:** Restore the backup in Home Assistant. At start AZD checks the file (`quick_check`) and upgrades an older state automatically (see below). Data after the time of the backup is missing.
+- **Own copy without the Home Assistant backup:** never copy `azd.db` with `cp` while Home Assistant is running: the newest data is then only in the WAL, and a copy during a checkpoint is inconsistent. Either stop Home Assistant first and copy the folder `azd/`, or during operation use the backup function of SQLite, which also takes the WAL into account. With the program `sqlite3` (not available in every environment):
 
   ```bash
-  python3 -c "import sqlite3; s=sqlite3.connect('/config/azd/azd.db'); d=sqlite3.connect('/backup/azd-kopie.db'); s.backup(d); d.close(); s.close()"
+  sqlite3 /config/azd/azd.db ".backup '/backup/azd-copy.db'"
   ```
 
-  Zum Zurückspielen Home Assistant stoppen, die Kopie als `azd/azd.db` ablegen und die alten Dateien `azd/azd.db-wal` und `azd/azd.db-shm` entfernen (sie gehören zur alten Datei), dann starten. Für die Einstellungen zusätzlich `.storage/azd.settings` sichern.
+  Without `sqlite3`, with Python:
 
-## Aktualisieren und Zurückgehen
+  ```bash
+  python3 -c "import sqlite3; s=sqlite3.connect('/config/azd/azd.db'); d=sqlite3.connect('/backup/azd-copy.db'); s.backup(d); d.close(); s.close()"
+  ```
 
-- **Vor einem Update** ein Backup von Home Assistant erstellen. Es ist der Rückweg.
-- **Beim ersten Start nach dem Update** hebt AZD die Datenbank Stufe für Stufe auf das aktuelle Schema (`PRAGMA user_version`, jede Stufe in einer eigenen Transaktion; scheitert eine Stufe, bleibt der vorherige Stand vollständig erhalten). Veraltete Werte in den Einstellungen werden beim Laden angepasst; ein ungültiger Abschnitt fällt auf den Standard zurück und bleibt unverändert unter `rejected` in `.storage/azd.settings` erhalten. Profile, Einstellungen, Verlauf, gespeicherte Scans und Ereignisse bleiben. Geprüft wird das mit den gespeicherten Daten älterer Versionen (0.0.50 mit Schema 3, 0.0.60 mit Schema 4), die deren eigener Code erzeugt hat (`tests/ha/test_migration.py`, Daten in `tests/ha/daten_migration/`). Die Stufe auf Schema 5 baut den Index der Rohmessungen neu auf: bei einer Datei von 1 GB rund 20 s auf einer NVMe-SSD, auf einer SD-Karte länger, und vorübergehend rund 250 MB freier Platz. Home Assistant startet währenddessen normal, der Verlauf steht erst danach bereit.
-- **Zurückgehen:** Das vor dem Update erstellte Backup wiederherstellen; es enthält auch `custom_components/azd/` in der alten Version. Das ist der einzige vollständige Rückweg. Ohne dieses Backup in HACS „Erneut herunterladen“ wählen, die ältere Version auswählen und Home Assistant neu starten. Dann gilt: Hat das Update das Datenbankschema angehoben, lehnt die ältere Version `azd/azd.db` ab, ändert die Datei nicht und meldet das unter **Reparaturen** („Verlaufsdatenbank stammt aus einer neueren Version“); Live-Daten funktionieren weiter, nur ohne gespeicherten Verlauf. Nach erneutem Update auf die neuere Version ist der Verlauf wieder da. Einen Einstellungsabschnitt, den die ältere Version nicht annimmt, legt sie (ab 0.0.60) unter `rejected` ab, statt ihn zu löschen, und arbeitet für ihn mit Standardwerten; auch nach erneutem Update bleibt er dort und muss von Hand zurückgeholt werden. Ein Herunterstufen der Datenbank selbst gibt es nicht.
-- **Vom Altprojekt (`z2m`):** [MIGRATION_ALTPROJEKT.md](MIGRATION_ALTPROJEKT.md).
+  To restore, stop Home Assistant, put the copy in place as `azd/azd.db` and remove the old files `azd/azd.db-wal` and `azd/azd.db-shm` (they belong to the old file), then start. For the settings, also back up `.storage/azd.settings`.
 
-## Ressourcenbedarf
+## Updating and rolling back
 
-Gemessen als Zusatzlast gegenüber derselben Home-Assistant-Instanz ohne AZD (je 30 Minuten ohne und mit AZD, Messskript `scripts/lastmessung.py`): im Netz des Entwicklers (live, nur lesend gespiegelt) und am Lastziel mit einem erzeugten Testdatensatz in Echtzeit. Gemessen wurde auf einem Desktop-Prozessor; die Werte für Pi und Mini-PC sind daraus über die Einkernleistung hochgerechnet (Annahme, grobe Faktoren: Raspberry Pi 4 ≈ 8, Raspberry Pi 5 ≈ 3, Mini-PC mit Intel N100 ≈ 1,8).
+- **Before an update** create a Home Assistant backup. It is the way back.
+- **At the first start after the update** AZD upgrades the database step by step to the current schema (`PRAGMA user_version`, each step in its own transaction; if a step fails, the previous state stays fully intact). Outdated values in the settings are adjusted on loading; an invalid section falls back to the default and is kept unchanged under `rejected` in `.storage/azd.settings`. Profiles, settings, history, saved scans and events are kept. This is tested with the stored data of older versions (development versions 0.0.50 with schema 3 and 0.0.60 with schema 4, from before the first public release), produced by their own code (`tests/ha/test_migration.py`, data in `tests/ha/daten_migration/`). The step to schema 5 rebuilds the index of the raw measurements: about 20 s for a 1 GB file on an NVMe SSD, longer on an SD card, and temporarily about 250 MB of free space. Home Assistant starts normally meanwhile; the history is only available afterwards.
+- **Rolling back:** Restore the backup created before the update; it also contains `custom_components/azd/` in the old version. This is the only complete way back. Without this backup, choose "Redownload" in HACS, select the older version and restart Home Assistant. Then: if the update raised the database schema, the older version rejects `azd/azd.db`, does not change the file and reports this under **Repairs** ("History database is from a newer version"); live data keeps working, only without stored history. After updating to the newer version again, the history is back. A settings section the older version does not accept is put under `rejected` instead of being deleted (every published version does this; internally since development version 0.0.60), and the older version works with default values for it; it stays there even after updating again and has to be restored by hand. There is no downgrade of the database itself.
+- **From the former project (`z2m`):** [MIGRATION_ALTPROJEKT.md](MIGRATION_ALTPROJEKT.md).
 
-| Netz | CPU (Mittel, Anteil eines Kerns) | Arbeitsspeicher | Schreiblast der Verlaufsdatenbank |
+## Resource requirements
+
+Measured as additional load compared with the same Home Assistant instance without AZD (30 minutes each without and with AZD, measurement script `scripts/lastmessung.py`): in the developer's network (live, mirrored read-only) and at the load target with a generated test data set in real time. Measured on a desktop processor; the values for Pi and mini PC are extrapolated from it via single-core performance (assumption, rough factors: Raspberry Pi 4 ≈ 8, Raspberry Pi 5 ≈ 3, mini PC with Intel N100 ≈ 1.8).
+
+| Network | CPU (mean, share of one core) | Memory | Write load of the history database |
 |---|---|---|---|
-| rund 70–90 Geräte mit Sammler (gemessen am Netz des Entwicklers) | Pi 4 unter 1 %, Pi 5 und Mini-PC unter 0,5 % | +25–50 MiB | rund 0,3 GB/Tag |
-| rund 500 Geräte | Pi 4 rund 5 %, Pi 5 rund 2 %, Mini-PC rund 1 % | +50 MiB | rund 1,2 GB/Tag |
-| Lastziel 3 × 500 Geräte | Pi 4 rund 15 % (Spitzen um 30 %), Pi 5 rund 5–6 %, Mini-PC rund 3 % | +70–85 MiB | rund 4,6 GB/Tag |
+| about 70–90 devices with collector (measured on the developer's network) | Pi 4 below 1 %, Pi 5 and mini PC below 0.5 % | +25–50 MiB | about 0.3 GB/day |
+| about 500 devices | Pi 4 about 5 %, Pi 5 about 2 %, mini PC about 1 % | +50 MiB | about 1.2 GB/day |
+| load target 3 × 500 devices | Pi 4 about 15 % (peaks around 30 %), Pi 5 about 5–6 %, mini PC about 3 % | +70–85 MiB | about 4.6 GB/day |
 
-- AZD sendet im Normalbetrieb keine MQTT-Nachrichten. Der Sammler kostet Zigbee2MQTT unter 0,1 % eines Kerns und höchstens rund 10 MiB; er sendet 12 Pakete je Minute.
-- Die Schreiblast gilt für eine neue Datei in den ersten 30 Minuten, gemessen auf btrfs. Seit 0.1.0 schreibt AZD standardmäßig alle 120 s statt alle 60 s; das spart im Heimnetz rund ein Drittel der Datenbank-Schreiblast, die Tabelle oben ist noch mit 60 s gemessen. Bei einem harten Absturz fehlen bis zu 2 Minuten Daten; die Anzeige bleibt aktuell, weil Abfragen den Puffer vorher schreiben. Höhere Werte (bis 300 s) senken die Schreiblast weiter. Mit wachsender Datei und an der Größengrenze steigt sie (im Zeitraffer am Lastziel an der Grenze gut doppelt so viel je Messwert wie in den ersten Stunden).
-- Home Assistant stockt kurz, wenn die Speicherbereinigung von Python läuft; mit AZD kommt das öfter vor. Am Lastziel blieben die Verzögerungen unter 50 ms (auf einem Pi 4 hochgerechnet bis rund 0,4 s), bis 500 Geräte deutlich darunter.
-- Die Aufbewahrung begrenzt die Größe der Datei (höchstens 1 GB), kaum die Schreibmenge je Stunde. Auf einer SD-Karte bei großen Netzen besser eine SSD verwenden; für das Lastziel ist ein Raspberry Pi 4 mit SD-Karte nicht zu empfehlen.
+- In normal operation AZD sends no MQTT messages. The collector costs Zigbee2MQTT less than 0.1 % of one core and at most about 10 MiB; it sends 12 packets per minute.
+- The write load applies to a new file in the first 30 minutes, measured on btrfs. AZD writes every 120 s instead of every 60 s by default (since internal version 0.1.0, before the first public release); in the home network this saves about a third of the database write load, the table above was still measured with 60 s. After a hard crash up to 2 minutes of data are missing; the display stays current because queries write the buffer first. Higher values (up to 300 s) reduce the write load further. It rises with a growing file and at the size limit (in fast-forward at the load target at the limit a good twice as much per measurement as in the first hours).
+- Home Assistant stalls briefly when Python's garbage collection runs; with AZD this happens more often. At the load target the delays stayed below 50 ms (extrapolated to a Pi 4 up to about 0.4 s), well below that up to 500 devices.
+- The retention limits the size of the file (at most 1 GB), hardly the write volume per hour. On an SD card with large networks better use an SSD; for the load target a Raspberry Pi 4 with an SD card is not recommended.
 
-## Was AZD in Home Assistant prüft
+## What AZD checks in Home Assistant
 
-- **Zigbee2MQTT-Add-on:** Läuft Home Assistant mit Supervisor, erkennt AZD ein installiertes Zigbee2MQTT-Add-on und meldet die Fähigkeit „Management verfügbar“. Die Erkennung wird alle fünf Minuten wiederholt. Gesteuert wird das Add-on nur für den Energy Scan und nur, nachdem es unter **Funkanalyse → Einrichten** ausgewählt wurde. Ohne Supervisor oder ohne Add-on heißt die Fähigkeit „nicht unterstützt“; alles andere läuft weiter.
-- **Sammler-Daten:** Kommen 15 Minuten lang keine neuen Daten auf `<basistopic>/bridge/azd/events` an, nach der Einrichtung oder später im Betrieb, erscheint unter **Einstellungen → Reparaturen** der Hinweis „Keine Sammler-Daten“. Er verschwindet, sobald Daten eintreffen.
-- **Verlaufsdatenbank nicht nutzbar** (gesperrt, Ordner nicht beschreibbar): Reparaturen-Hinweis „Verlaufsdatenbank nicht nutzbar“ mit Pfad und Grund. Die Integration läuft mit Live-Daten weiter; der Verlauf liegt bis zum Neustart nur im Arbeitsspeicher. Der Hinweis verschwindet beim nächsten Start, an dem die Datei wieder nutzbar ist.
-- **Verlaufsdatenbank aus einer neueren Version:** eigener Hinweis; die Datei bleibt unverändert, AZD läuft ohne gespeicherten Verlauf weiter. Abhilfe: Integration wieder aktualisieren oder eine Sicherung aus dieser Version einspielen.
-- **Beschädigte Verlaufsdatenbank:** Sie wird als `azd.db.corrupt-<Zeit>` beiseitegelegt (nie gelöscht) und durch eine leere ersetzt. Der Hinweis nennt den Dateinamen und bleibt, bis er ignoriert wird.
+- **Zigbee2MQTT add-on:** If Home Assistant runs with Supervisor, AZD recognises an installed Zigbee2MQTT add-on and reports the capability "management available". The detection is repeated every five minutes. The add-on is only controlled for the energy scan and only after it has been selected under **Radio analysis → Set up**. Without Supervisor or without the add-on the capability is "not supported"; everything else keeps running.
+- **Collector data:** If no new data arrives on `<base_topic>/bridge/azd/events` for 15 minutes, after setup or later in operation, the notice "No collector data" appears under **Settings → Repairs**. It disappears as soon as data arrives.
+- **History database cannot be used** (locked, folder not writable): repairs notice "History database cannot be used" with path and reason. The integration keeps running with live data; until the restart the history is only kept in memory. The notice disappears at the next start at which the file is usable again.
+- **History database from a newer version:** a notice of its own; the file stays unchanged, AZD keeps running without stored history. Remedy: update the integration again or restore a backup from this version.
+- **Damaged history database:** It is set aside as `azd.db.corrupt-<time>` (never deleted) and replaced with an empty one. The notice names the file name and stays until it is ignored.
 
-## Energy Scan einrichten
+## Setting up the energy scan
 
-Der Energy Scan braucht eine ausdrücklich gewählte Management-Schnittstelle; ohne sie ist er „nicht verfügbar“ und alles andere läuft weiter.
+The energy scan needs an explicitly chosen management interface; without it, it is "not available" and everything else keeps running. Without Supervisor (Home Assistant Container or Core, Zigbee2MQTT in Docker or on another machine) there is no method; the energy scan is then "not supported".
 
-1. **Zigbee-Diagnose → Funkanalyse → Einrichten** (nur Administratoren).
-2. **Weg:** „Home Assistant Supervisor (Add-on)“. Der Weg erscheint nur mit Supervisor (Home Assistant OS oder Supervised).
-3. **Zigbee2MQTT-Add-on:** aus der Liste wählen (AZD bietet die installierten Add-ons an, deren Name oder Kennung Zigbee2MQTT enthält). Bei mehreren Instanzen je Instanz das passende Add-on.
-4. **Adresse des Coordinators** (optional): leer lassen, wenn Zigbee2MQTT einen Netzwerk-Coordinator nutzt (`tcp://…` in `serial.port`); AZD liest sie dann aus `bridge/info`. Bei einem USB-Coordinator muss AZD das Gerät selbst öffnen können; das geht in Home Assistant OS meist nicht, weil der Stick dem Add-on zugeordnet ist ([HW]-Prüfung offen).
-5. Speichern. Der Knopf **Energy Scan starten** wird aktiv, sobald Zigbee2MQTT einen Z-Stack-Coordinator meldet.
+1. **Zigbee Diagnostics → Radio analysis → Set up** (administrators only).
+2. **Method:** "Home Assistant Supervisor (add-on)". The method only appears with Supervisor (Home Assistant OS or Supervised).
+3. **Zigbee2MQTT add-on:** choose from the list (AZD offers the installed add-ons whose name or ID contains Zigbee2MQTT). With several instances, the matching add-on per instance.
+4. **Address of the coordinator** (optional): leave empty if Zigbee2MQTT uses a network coordinator (`tcp://…` in `serial.port`); AZD then reads it from `bridge/info`. With a USB coordinator AZD must be able to open the device itself; in Home Assistant OS this usually does not work because the stick is assigned to the add-on ([HW] check pending).
+5. Save. The button **Start energy scan** becomes active as soon as Zigbee2MQTT reports a Z-Stack coordinator.
 
-Ablauf und Sicherheit: Vor dem Stopp merkt sich AZD in `/config/azd/azd-energy-scan.json` den Zustand des Add-ons. Wird Home Assistant oder der Eintrag während des Scans neu gestartet, startet AZD das Add-on beim nächsten Start wieder (war es vorher gestoppt, bleibt es gestoppt). Kommt Zigbee2MQTT nicht zurück, zeigt die Funkanalyse einen Hinweis mit den manuellen Schritten (Add-on unter **Einstellungen → Add-ons** starten). Gespeichert werden höchstens 50 Messungen (einstellbar); benannte werden nie automatisch entfernt. Es gibt keine HA-Aktion und keinen Zeitplan, die einen Scan starten.
+Procedure and safety: Before stopping, AZD records the state of the add-on in `/config/azd/azd-energy-scan.json`. If Home Assistant or the entry is restarted during the scan, AZD starts the add-on again at the next start (if it was stopped before, it stays stopped). If Zigbee2MQTT does not come back, the radio analysis shows a notice with the manual steps (start the add-on under **Settings → Add-ons**). At most 50 measurements are kept (adjustable); named ones are never removed automatically. There is no HA action and no schedule that starts a scan.
 
-## Lovelace-Karte „Zigbee-Netzwerkkarte“
+## Lovelace card "Zigbee network map"
 
-AZD bringt eine Dashboard-Karte mit; eine Ressource muss nicht angelegt werden. Solange mindestens ein AZD-Eintrag geladen ist, lädt Home Assistant das Modul `/azd_frontend/azd-card.js` automatisch; mit dem letzten Eintrag verschwindet es wieder. Im Dashboard-Editor erscheint die Karte unter **Karte hinzufügen** als „AZD Netzwerkkarte / network map“ (nach dem ersten Laden der Integration einmal die Seite neu laden).
+AZD ships a dashboard card; no resource needs to be added. As long as at least one AZD entry is loaded, Home Assistant loads the module `/azd_frontend/azd-card.js` automatically; with the last entry it disappears again. In the dashboard editor the card appears under **Add card** as "AZD Netzwerkkarte / network map" (reload the page once after the integration has loaded for the first time).
 
 ```yaml
 type: custom:azd-network-map-card
-instance_id: 0b6f…   # optional, sonst die erste Instanz
-neighbors: 3          # optional, 1–20 oder all
+instance_id: 0b6f…   # optional, otherwise the first instance
+neighbors: 3          # optional, 1–20 or all
 height: 420           # optional, 200–1200 px
-title: Zigbee-Netz    # optional
+title: Zigbee network # optional
 ```
 
-Die Karte zeigt die zuletzt gespeicherte Topologie, löst nie einen Scan aus und ist für alle Benutzer lesbar. Änderungen (neuer Scan, Diagnoseprofile) erscheinen ohne Neuladen; ein angetipptes Gerät verlinkt in die AZD-Karte und auf die HA-Geräteseite.
+The card shows the last stored topology, never triggers a scan and is readable for all users. Changes (new scan, diagnosis profiles) appear without reloading; a tapped device links into the AZD map and to the HA device page.
 
-## Entitäten, Aktionen und Benachrichtigungen
+## Entities, actions and notifications
 
-Andere Systeme erreichen dieselben Werte über die WebSocket-API ([API.md](API.md)). Alle Werte sind Diagnosewerte, nie Messwerte der Geräte.
+Other systems reach the same values via the WebSocket API ([API.md](API.md)). All values are diagnostic values, never sensor readings of the devices.
 
-**Netzweite Entitäten** je Eintrag, am Dienstgerät „AZD <Name>“:
+**Network-wide entities** per entry, on the service device "AZD <name>":
 
-| Entität | Standard | Wert | Zeitraum |
+| Entity | Default | Value | Period |
 |---|---|---|---|
-| Netzzustand | an | `ok`, `watch` (Beobachten), `warning`, `critical`: schlechteste Kategorie der letzten Bewertung, `critical` bei offenem Infrastrukturproblem | Bewertungszeitraum der Diagnose (Standard 24 h) |
-| Coordinator erreichbar (binärer Sensor) | an | an: Coordinator reicht Frames weiter; aus: hängt, obwohl erreichbar; unbekannt: Zigbee2MQTT offline, Erfassung gestört oder noch kein Frame | aktuell |
-| Auffällige Geräte | an | Anzahl Geräte in „Warnung“ oder „kritisch“ | wie Netzzustand |
-| Antwortzeit (Median) | an | `response_time.p50` in ms | 1 h |
-| Unbeantwortete Anfragen | an | `unanswered_requests.share` in % (keine Paketverluste) | 1 h |
-| Wiederholungen je Anfrage | aus | `retries.rate`, nur Z-Stack | 1 h |
-| Engpass-Router | aus | Anzahl Router, von denen mehr als die Engpass-Grenze der Geräte abhängt | 1 h |
+| Network state | on | `ok`, `watch`, `warning`, `critical`: worst category of the last rating, `critical` with an open infrastructure problem | rating period of the diagnosis (default 24 h) |
+| Coordinator reachable (binary sensor) | on | on: coordinator passes frames on; off: hangs although reachable; unknown: Zigbee2MQTT offline, data collection disturbed or no frame yet | current |
+| Conspicuous devices | on | number of devices in "warning" or "critical" | like network state |
+| Response time (median) | on | `response_time.p50` in ms | 1 h |
+| Unanswered requests | on | `unanswered_requests.share` in % (not packet loss) | 1 h |
+| Retries per request | off | `retries.rate`, Z-Stack only | 1 h |
+| Bottleneck routers | off | number of routers on which more devices depend than the bottleneck limit | 1 h |
 
-**Warum diese Auswahl:** Die fünf aktiven Entitäten beantworten die Fragen, auf die eine Automation reagiert (Netz gestört? Coordinator weg? wie viele Geräte betroffen? Netz langsam oder unzuverlässig?). „Wiederholungen“ gibt es nur mit Z-Stack und ist eher eine Detailgröße; „Engpass-Router“ braucht bei jeder Aktualisierung die Routing-Analyse. Beide lassen sich in der Entitätsliste einschalten.
+**Why this selection:** The five active entities answer the questions an automation reacts to (network disturbed? coordinator gone? how many devices affected? network slow or unreliable?). "Retries" only exists with Z-Stack and is more of a detail figure; "Bottleneck routers" needs the routing analysis on every update. Both can be enabled in the entity list.
 
-**Geräte-Entitäten:** Unter **Konfigurieren → Entitäten** höchstens 20 Geräte wählen. Jedes erhält AZD-Kategorie (`ok`, `watch`, `warning`, `critical`, `insufficient`), AZD-Antwortzeit (Median, 1 h) und AZD unbeantwortete Anfragen (1 h), Router zusätzlich „AZD abhängige Geräte“ (Router-Nutzung, 1 h). Die Entitäten hängen am Gerät, das Zigbee2MQTT in Home Assistant angelegt hat (Kategorie „Diagnose“), sonst an einem eigenen Gerät unter dem Dienstgerät. Ein solches eigenes Gerät übernimmt eine Umbenennung in Zigbee2MQTT; legt Zigbee2MQTT das Gerät später in Home Assistant an, wechseln die Entitäten ohne Neuladen dorthin und das eigene Gerät entfällt. Nicht gewählte Geräte erhalten keine Entität, auch keine deaktivierte, damit große Netze die Entitätstabelle nicht füllen. Abwählen entfernt die Entitäten des Geräts und ein eigenes AZD-Gerät dazu; der Core wird dafür nicht neu geladen. Ein eigenes Gerät eines nicht mehr gewählten Geräts lässt sich auch in der Geräteansicht löschen.
+**Device entities:** Under **Configure → Entities** choose at most 20 devices. Each gets AZD category (`ok`, `watch`, `warning`, `critical`, `insufficient`), AZD response time (median, 1 h) and AZD unanswered requests (1 h), routers additionally "AZD dependent devices" (router usage, 1 h). The entities are attached to the device Zigbee2MQTT created in Home Assistant (category "Diagnostic"), otherwise to a device of their own under the service device. Such an own device takes over a rename in Zigbee2MQTT; if Zigbee2MQTT later creates the device in Home Assistant, the entities move there without reloading and the own device is dropped. Devices not chosen get no entity, not even a disabled one, so that large networks do not fill the entity table. Deselecting removes the entities of the device and any own AZD device; the core is not reloaded for this. An own device of a device that is no longer chosen can also be deleted in the device view.
 
-**Fehlende Werte** sind `unbekannt`, nie 0. Jede Entität nennt als Attribute `period`, `provenance` (Herkunft), `observed_at`, `period_start`, `period_end` und ohne Wert `data_state` und `reason` (z. B. „too few values (3 of 5)“). Die Werte werden alle 5 Minuten und kurz nach jeder Diagnose-Bewertung neu gelesen; deaktivierte Entitäten kosten keine Rechenzeit. Nach dem Start sind Netzzustand und Coordinator sofort da; Werte aus dem Verlauf (etwa Antwortzeit) zeigen `unbekannt` mit dem Grund „storage is not ready yet“, bis die AZD-Datenbank geöffnet ist, und folgen unmittelbar danach. Eindeutige Kennungen bestehen aus Instanzkennung und IEEE-Adresse: Umbenennen und Adresswechsel ändern sie nicht, zwei Instanzen mit gleichen Gerätenamen erhalten getrennte Entitäten.
+**Missing values** are `unknown`, never 0. Every entity names as attributes `period`, `provenance`, `observed_at`, `period_start`, `period_end` and, without a value, `data_state` and `reason` (e.g. "too few values (3 of 5)"). The values are read again every 5 minutes and shortly after every diagnosis rating; disabled entities cost no computing time. After the start, network state and coordinator are there immediately; values from the history (such as response time) show `unknown` with the reason "storage is not ready yet" until the AZD database is open, and follow right after. Unique IDs consist of instance ID and IEEE address: renaming and address changes do not change them, two instances with the same device names get separate entities.
 
-**Aktionen** (für Automationen und Skripte, Antwortdaten über `response_variable`):
+**Actions** (for automations and scripts, response data via `response_variable`):
 
-| Aktion | Wirkung | Recht | Felder | Antwort |
+| Action | Impact | Permission | Fields | Response |
 |---|---|---|---|---|
-| `azd.test_device` | aktiv (sendet Abfragen) | Administrator oder Automation | `device_id` (Zigbee2MQTT-Gerät) oder `ieee`; `config_entry_id` nur bei mehreren Instanzen nötig; `wait` (Standard an), `timeout` (5–900 s, Standard 120) | `started`, `reason`, `retry_at`, `task_id`, `task` (mit `wait` die beendete Aufgabe samt `result`, siehe [Aktive Tests in API.md](API.md#aktive-tests); nach Ablauf von `timeout` der Zwischenstand mit `wait_timed_out`) |
-| `azd.test_network` | aktiv | Administrator oder Automation | `config_entry_id`, `wait`, `timeout` | wie oben |
-| `azd.evaluate` | keine | jeder angemeldete Benutzer | `config_entry_id`; optional `device_id` oder `ieee`, `period` (`1h`, `24h`, `7d`, `14d`) | `network_state`, `counts`, `incidents`, `devices` (ohne Gerät: alle in `critical`, `warning`, `watch`, höchstens 100), Zeitraum |
-| `azd.export` | keine | Administrator oder Automation | `config_entry_id`, `period` (Standard 24 h) | `path` der Datei unter `/config/azd/exports/` (pseudonymisierter Export als `.json.gz`), `size`, `sha256` |
+| `azd.test_device` | active (sends queries) | administrator or automation | `device_id` (Zigbee2MQTT device) or `ieee`; `config_entry_id` only needed with several instances; `wait` (default on), `timeout` (5–900 s, default 120) | `started`, `reason`, `retry_at`, `task_id`, `task` (with `wait` the finished task including `result`, see [active tests in API.md](API.md#active-tests); after `timeout` has passed, the intermediate state with `wait_timed_out`) |
+| `azd.test_network` | active | administrator or automation | `config_entry_id`, `wait`, `timeout` | as above |
+| `azd.evaluate` | none | every logged-in user | `config_entry_id`; optional `device_id` or `ieee`, `period` (`1h`, `24h`, `7d`, `14d`) | `network_state`, `counts`, `incidents`, `devices` (without a device: all in `critical`, `warning`, `watch`, at most 100), period |
+| `azd.export` | none | administrator or automation | `config_entry_id`, `period` (default 24 h) | `path` of the file under `/config/azd/exports/` (pseudonymised export as `.json.gz`), `size`, `sha256` |
 
-Eine Automation ohne auslösenden Benutzer gilt als berechtigt, weil sie ein Administrator angelegt hat. Startet ein Benutzer ohne Administratorrecht ein Skript mit Test oder Export, lehnt Home Assistant ab. Löst er dagegen eine Automation manuell aus (etwa „Ausführen“ oder `automation.trigger`), läuft sie ohne auslösenden Benutzer und damit auch mit Test oder Export; das entspricht den Admin-Aktionen von Home Assistant. Wer das nicht will, gibt Benutzern ohne Administratorrecht keinen Zugriff auf solche Automationen. `azd.export` legt bei jedem Aufruf eine neue Datei an und löscht keine alten; bei regelmäßigem Export alte Dateien selbst entfernen (sie landen auch in Backups). Energy Scan und Neustart von Zigbee2MQTT gibt es nicht als Aktion, weil sie Zigbee2MQTT unterbrechen. Beispiel:
+An automation without a triggering user counts as authorised, because an administrator created it. If a user without administrator rights starts a script with a test or export, Home Assistant refuses. If, however, they trigger an automation manually (for example "Run" or `automation.trigger`), it runs without a triggering user and thus also with a test or export; this matches the admin actions of Home Assistant. Anyone who does not want this gives users without administrator rights no access to such automations. `azd.export` creates a new file on every call and deletes no old ones; with regular exports remove old files yourself (they also end up in backups). Energy scan and restarting Zigbee2MQTT are not available as actions because they interrupt Zigbee2MQTT. Example:
 
 ```yaml
 triggers:
@@ -215,34 +219,41 @@ triggers:
 actions:
   - action: azd.test_network
     data:
-      config_entry_id: 0123456789abcdef   # AZD-Eintrag
+      config_entry_id: 0123456789abcdef   # AZD entry
       timeout: 600
     response_variable: test
-  - if: "{{ (test.task.result.failed | default(0)) > 0 }}"   # ohne Ergebnis (wait_timed_out) kein Fehlalarm
+  - if: "{{ (test.task.result.failed | default(0)) > 0 }}"   # no result (wait_timed_out) means no false alarm
     then:
-      - action: notify.mobile_app_telefon
+      - action: notify.mobile_app_phone
         data:
-          message: "Routertest: {{ test.task.result.failed }} Router ohne Antwort"
+          message: "Router test: {{ test.task.result.failed }} routers without answer"
 ```
 
-**Ereignisse und Benachrichtigungen:**
+**Events and notifications:**
 
-- Jedes Diagnoseereignis erscheint auf dem Ereignisbus als `azd_event` (Felder wie im [Ereignisverlauf](API.md#registrierte-befehle), dazu `config_entry_id` und `instance_name`), ungefiltert.
-- Wichtige Ereignisse stehen zusätzlich im HA-Logbuch unter „AZD <Instanz>“, in der Sprache von Home Assistant: Infrastrukturproblem, Massenausfall, Kommunikation unterbrochen, Zigbee2MQTT neu gestartet, stabilisiert, Datenlücke, Sammler neu gestartet, Coordinator-Neustart, Aufzeichnung gestoppt, Transportfehler, geplante Unterbrechung, Erfassung gestört und Wiederherstellungsmaßnahme. Häufige Ereignisse einzelner Geräte (Bewertung, Test, Fähigkeit) stehen nur im Ereignisverlauf von AZD.
-- Benachrichtigungen fassen Ereignisse zusammen: Ereignisse mit gleicher Korrelation (eine Störung) ergeben eine Meldung, andere werden je Typ im **Zusammenfassungsfenster** (Standard 60 s) gesammelt. Je Ereignistyp kommt höchstens eine Meldung je **Ruhezeit** (Standard 15 min); was in die Ruhezeit fällt, wird gesammelt und danach in einer Meldung nachgereicht, auch wenn es mehrere getrennte Störungen sind. Innerhalb einer schon gemeldeten Störung zählen Wiederholungen eines gemeldeten Typs und das Ende des Problems nicht neu; ein neues Problem in derselben Störung (etwa der Coordinator hängt während einer Hoststörung) ergibt eine Folgemeldung. Die Ruhezeit gilt auch über einen Neustart von Home Assistant oder ein Neuladen des Eintrags hinweg (gespeichert in `.storage/azd.notifications`). Höchstens 200 Gruppen warten gleichzeitig; Wartendes verfällt beim Entladen oder Neuladen des Eintrags (Eintrag im Log). Jede Meldung erscheint als `azd_notification` (`type`, `severity`, `count`, `devices`, `device_names`, `summaries`, `event_ids`, `first_at`, `last_at`) und, wenn eingeschaltet, als Benachrichtigung in Home Assistant (eine je Instanz und Typ, eine neuere ersetzt die ältere). Deren Text steht in der Sprache von Home Assistant (Deutsch oder Englisch); `summaries` im Ereignis bleiben englisch.
-- **Konfigurieren → Benachrichtigungen:** ein/aus, Benachrichtigung in Home Assistant ein/aus, Ereignistypen, Mindestkategorie (`info`, `warning`, `critical`; Standard `warning`), Ruhezeit (0–1440 min), Zusammenfassungsfenster (0–3600 s). Standardmäßig an sind nur Netzprobleme: Bewertung geändert, Massenausfall, Infrastrukturproblem, Kommunikation unterbrochen, Coordinator neu gestartet, Coordinator-Verbindung, Stack-Status, Test fehlgeschlagen, Kopplung gescheitert. Ruhezeiten gelten bis zum Neustart von Home Assistant.
-- **Reparaturen:** Solange ein Infrastrukturproblem offen ist (Coordinator hängt, Massenausfall, Verbindung zum Coordinator gestört, Zigbee2MQTT offline), steht ein Hinweis unter **Einstellungen → Reparaturen**; er verschwindet mit dem Ende des Problems von selbst.
+- Every diagnosis event appears on the event bus as `azd_event` (fields as in the [event history](API.md#registered-commands), plus `config_entry_id` and `instance_name`), unfiltered.
+- Important events are also in the HA logbook under "AZD <instance>", in the language of Home Assistant: infrastructure problem, mass outage, communication interrupted, Zigbee2MQTT restarted, stabilised, data gap, collector restarted, coordinator restart, recording stopped, transport error, planned interruption, data collection disturbed and recovery action. Frequent events of single devices (rating, test, capability) are only in the AZD event history.
+- Notifications combine events: events with the same correlation (one incident) result in one message, others are collected per type in the **summary window** (default 60 s). Per event type at most one message comes per **quiet time** (default 15 min); whatever falls into the quiet time is collected and delivered afterwards in one message, even if it is several separate incidents. Within an incident already reported, repetitions of a reported type and the end of the problem do not count again; a new problem in the same incident (for example the coordinator hangs during a host disturbance) results in a follow-up message. The quiet time also applies across a restart of Home Assistant or a reload of the entry (stored in `.storage/azd.notifications`). At most 200 groups wait at the same time; whatever is waiting expires when the entry is unloaded or reloaded (entry in the log). Every message appears as `azd_notification` (`type`, `severity`, `count`, `devices`, `device_names`, `summaries`, `event_ids`, `first_at`, `last_at`) and, if switched on, as a notification in Home Assistant (one per instance and type, a newer one replaces the older). Its text is in the language of Home Assistant (German or English); `summaries` in the event stay English.
+- **Configure → Notifications:** on/off, notification in Home Assistant on/off, event types, minimum category (`info`, `warning`, `critical`; default `warning`), quiet time (0–1440 min), summary window (0–3600 s). Only network problems are on by default: rating changed, mass outage, infrastructure problem, communication interrupted, coordinator restarted, coordinator connection, stack status, test failed, pairing failed. Quiet times apply until Home Assistant restarts.
+- **Repairs:** As long as an infrastructure problem is open (coordinator hangs, mass outage, connection to the coordinator disturbed, Zigbee2MQTT offline), a notice is shown under **Settings → Repairs**; it disappears by itself when the problem ends.
 
-## Rechte
+## Permissions
 
-- Lesende WebSocket-Befehle dürfen alle angemeldeten Benutzer ausführen.
-- Ändernde Befehle dürfen nur Administratoren ausführen. Home Assistant prüft das serverseitig. Das gilt auch für „Vom Gerät abrufen“, Log-Level und Neustart von Zigbee2MQTT und für Energy Scan und dessen Einrichtung.
-- Aktionen: `azd.evaluate` darf jeder angemeldete Benutzer; Tests und Export nur Administratoren und Automationen ohne auslösenden Benutzer (siehe oben).
+- Reading WebSocket commands may be run by all logged-in users.
+- Changing commands may only be run by administrators. Home Assistant checks this on the server side. This also applies to "Read from device", log level and restart of Zigbee2MQTT and to the energy scan and its setup.
+- Actions: `azd.evaluate` may be used by every logged-in user; tests and export only by administrators and automations without a triggering user (see above).
 
-## Diagnose
+## Diagnostics
 
-**Einstellungen → Geräte & Dienste → Advanced Zigbee Diagnostics → ⋮ → Diagnose herunterladen** liefert Version, Instanzkonfiguration, Verbindungs- und Erfassungsstatus, die Fähigkeiten und den Zustand der Verlaufsdatenbank (Pfad unter `/config`, Größe, Einträge, Fehler). Passwörter und andere Geheimnisse sind darin geschwärzt.
+**Settings → Devices & services → Advanced Zigbee Diagnostics → ⋮ → Download diagnostics** provides version, instance configuration, connection and data collection status, the capabilities and the state of the history database (path under `/config`, size, entries, errors). Passwords and other secrets are redacted.
 
-## Entfernen
+## Removal
 
-Den Eintrag unter **Geräte & Dienste** löschen. Danach in HACS „Entfernen“ wählen bzw. den Ordner `config/custom_components/azd/` löschen und Home Assistant neu starten. Die Daten unter `/config/azd/` sowie `.storage/azd.settings` und `.storage/azd.notifications` bleiben liegen (siehe [Was AZD wo speichert](#was-azd-wo-speichert)) und können bei Bedarf von Hand gelöscht werden.
+Delete the entry under **Devices & services**. The data under `/config/azd/` as well as `.storage/azd.settings` and `.storage/azd.notifications` is always kept (see [What AZD stores where](#what-azd-stores-where)).
+
+- **Deleting the data as well:** After removing the **last** entry, the notice "Advanced Zigbee Diagnostics data left after removal" appears under **Settings → Repairs** with folder, size and file list. It offers **Keep the data** or **Delete the data…**; deleting needs a second step that shows size and content once more. The default is keeping: anyone who ignores the notice or restarts Home Assistant first (the notice does not survive a restart) keeps everything. If AZD is set up again afterwards, it uses the kept data.
+- **What is deleted:** only files AZD creates itself, according to a fixed list of names: `azd.db` with `-wal`/`-shm`, set-aside `azd.db.corrupt-…`, the `azd-*.json` of AZD including `.tmp`/`.broken`, in `exports/` the files `azd-export-<random>.json.gz`, plus `.storage/azd.settings` and `.storage/azd.notifications` (via the storage interface of Home Assistant). Other files stay, as does their folder; `exports/` and `azd/` only disappear if they are empty afterwards. Symbolic links are not followed; if `azd/` itself is a link, AZD deletes nothing.
+- **When nothing is deleted:** while a backup is running (notice "A backup is running", try again later) and as soon as an AZD entry exists again. Before deleting, AZD writes the buffer and closes the history database; meanwhile no instance can start. If a file cannot be deleted, AZD still tries the others, removes the settings and names the remaining files.
+- **Removing a single instance** (others stay): quiet times of the notifications and results of the background checks of this instance go immediately. Its history in the database and its entries in the `azd-*.json` (routing history, network map, diagnosis rating, firmware state, ZeroStack wish, task journal, energy scans, recording) stay; reloading an entry keeps them as well. If the instance has left data behind, the notice "Data of the removed Zigbee2MQTT instance … left" appears under **Settings → Repairs** with name, ID and extent (devices, events, about this many measurements, entries in the state files). It offers **Keep the data** (default) or **Delete the data of this instance…** with a confirmation step. Only the rows of this instance in `azd.db` (in one transaction) and its entries in the `azd-*.json` are deleted; no files are deleted, other instances stay unchanged. An open energy scan intervention stays so that AZD can start Zigbee2MQTT again if the instance comes back. Nothing is deleted during a backup or as soon as an entry with the same instance ID is set up again; the notice then disappears. The notice is not persistent: after every restart of Home Assistant AZD offers the data of every removed instance without an entry again (then with the instance ID instead of the name); "Keep the data" thus only hides the notice until the next restart. If the database is not yet open at removal, the notice only appears after the next restart; removal never waits for it. The space of the deleted rows is freed gradually (see [History database](#history-database)). If an entry is reconfigured to a different base topic (a different network), routing history, network map and firmware state of this instance start anew.
+
+Then choose "Remove" in HACS or delete the folder `config/custom_components/azd/` and restart Home Assistant. Anyone who only wants to get rid of the data after a restart deletes the files named above by hand while Home Assistant is stopped.

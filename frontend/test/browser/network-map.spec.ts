@@ -257,8 +257,12 @@ test("scan: progress, current query, last answer, end and lock time (A9.13-A9.15
     await page.goto("/azd/map?mode=ha&map=fastscan");
     const start = view(page).getByRole("button", { name: /Aktualisieren/ });
     await expect(view(page).locator(".scanbar .impact")).toBeVisible();
+    // The hint names the routers asked and the bound the scan waits for (from the core).
+    const hint = view(page).locator("[data-scan-hint]");
+    await expect(hint).toContainText(/von \d+ Routern nacheinander/);
+    await expect(hint).toContainText(/AZD wartet höchstens \d+ min/);
     await view(page).getByLabel("Routen mit auslesen").check();
-    await expect(view(page).getByText(/etwa 6 statt 2 Minuten/)).toBeVisible();
+    await expect(hint).toContainText(/auch die Routing-Tabelle gelesen.*höchstens \d+ min/);
     await start.click();
     await expect(
         view(page)
@@ -302,7 +306,8 @@ async function startHeldScan(page: Page, map: string): Promise<void> {
     await view(page)
         .getByRole("button", { name: /Aktualisieren/ })
         .click();
-    await expect(view(page).getByText(/Router 0 von 4/)).toBeVisible();
+    // Through Zigbee2MQTT itself there is no count: said so instead of "0 of 4".
+    await expect(view(page).getByText(map ? /Zigbee2MQTT fragt 4 Router ab/ : /Router 0 von 4/)).toBeVisible();
     await expect(chip(page)).toBeVisible();
 }
 
@@ -349,6 +354,75 @@ test("T-052: a lost end of the scan heals without reload (map and task list read
     await expect(view(page).locator(".scanbar")).toContainText(/Scan über Zigbee2MQTT/, { timeout: 15_000 });
     await expect(view(page).locator("progress")).toHaveCount(0);
     await expect(chip(page)).toHaveCount(0, { timeout: 20_000 });
+});
+
+test("over the collector's table queries the counter moves per router, on the map and in the tasks", async ({
+    page,
+}) => {
+    await page.goto("/azd/map?mode=ha");
+    await expect(canvas(page).locator("g.node").first()).toBeVisible();
+    await view(page)
+        .getByRole("button", { name: /Aktualisieren/ })
+        .click();
+    const bar = view(page).locator(".scanbar");
+    await expect(bar.getByText(/Router [1-3] von 4/)).toBeVisible();
+    await expect(bar.locator("[data-no-progress]")).toHaveCount(0);
+    await expect(chip(page)).toContainText(/[1-3]\/4/);
+    await expect(bar.getByText(/Router 3 von 4/)).toBeVisible();
+});
+
+test("a scan through Zigbee2MQTT says it reports no progress per router, on the map and in the tasks", async ({
+    page,
+}) => {
+    await startHeldScan(page, "z2m");
+    const bar = view(page).locator(".scanbar");
+    await expect(bar.locator("[data-no-progress]")).toHaveText(
+        "Zigbee2MQTT fragt 4 Router ab und meldet dabei keinen Zwischenstand; die Karte kommt am Ende auf einmal.",
+    );
+    await expect(bar).not.toContainText("Router 0 von 4");
+    await expect(bar.locator("progress")).not.toHaveAttribute("value");
+    // Task chip and task list: no "0/4" that never moves.
+    await expect(chip(page)).not.toContainText("0/4");
+    await chip(page).click();
+    await expect(page.getByText("4 Router, kein Zwischenstand von Zigbee2MQTT")).toBeVisible();
+    await expect(page.locator("azd-tasks progress")).toHaveCount(0);
+    await page.evaluate(() => (window as unknown as { azdTest: HeldMap }).azdTest.server.map.end("succeeded"));
+});
+
+test("a click on the empty map clears the selection; dragging the map keeps it", async ({ page }) => {
+    await page.goto(`/azd/map/${HOME}/${ieee(4)}?mode=ha`);
+    const detail = view(page).locator(".detail h2");
+    await expect(detail).not.toHaveText("Übersicht");
+    await atRest(page);
+    const stage = await view(page).locator(".stage").boundingBox();
+    if (!stage) throw new Error("no stage");
+    // Top left corner of the stage: no node there (the zoom buttons are on the right).
+    const x = stage.x + 12;
+    const y = stage.y + 12;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + 60, y + 40, { steps: 5 });
+    await page.mouse.up();
+    await expect(detail).not.toHaveText("Übersicht");
+    await page.mouse.click(x, y);
+    await expect(detail).toHaveText("Übersicht");
+});
+
+test("the legend lies below the map and covers no node, on wide and narrow screens", async ({ page }) => {
+    for (const width of [1280, 390]) {
+        await page.setViewportSize({ width, height: 800 });
+        await page.goto("/azd/map?mode=ha&map=real");
+        await expect(canvas(page).locator("g.node").first()).toBeVisible();
+        await atRest(page);
+        await view(page).getByRole("button", { name: "Einpassen" }).click();
+        const legend = await view(page).locator(".under").boundingBox();
+        const area = await canvas(page).boundingBox();
+        if (!legend || !area) throw new Error("no box");
+        expect(legend.y).toBeGreaterThanOrEqual(area.y + area.height - 1);
+        const coordinator = await canvas(page).locator("g.node.coordinator").boundingBox();
+        if (!coordinator) throw new Error("no coordinator");
+        expect(coordinator.y + coordinator.height).toBeLessThanOrEqual(legend.y);
+    }
 });
 
 test("readers and replay cannot scan or move nodes (A9.13)", async ({ page }) => {

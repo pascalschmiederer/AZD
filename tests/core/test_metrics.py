@@ -25,7 +25,7 @@ from azd_core.config import (
     parse_config,
 )
 from azd_core.metrics.catalog import CATALOG
-from azd_core.metrics.compute import stable_since, summarize
+from azd_core.metrics.compute import Disturbance, stable_since, summarize
 from azd_core.metrics.histogram import BOUNDS, class_index, class_range, percentile
 from azd_core.model import (
     Certainty,
@@ -549,6 +549,48 @@ def test_stable_since() -> None:
     ongoing = stable_since(history_start=T0, disturbances=[(T0 + HOUR, None)], gaps=[], **common)
     assert ongoing["stable"] is False
     assert ongoing["since"] is None
+    # Without a known source it is still disturbed, but nothing can be named.
+    assert (ongoing["open"], ongoing["disturbed_since"]) == ([], T0 + HOUR)
+
+
+def test_stable_since_names_the_open_disturbances() -> None:
+    now = T0 + 10 * HOUR
+    out = stable_since(
+        now=now,
+        min_history_ms=HOUR,
+        history_start=T0,
+        disturbances=[
+            Disturbance(T0 + HOUR, T0 + 2 * HOUR, "0xb"),  # closed: not listed
+            Disturbance(T0 + 5 * HOUR, None, "0xb", "warning"),
+            Disturbance(T0 + 3 * HOUR, None, "0xa", "warning"),
+            Disturbance(T0 + 4 * HOUR, None, "0xc", "critical"),
+            Disturbance(T0 + 6 * HOUR, None, kind="z2m_offline"),
+            Disturbance(T0 + 2 * HOUR, None, kind="coordinator_unresponsive"),
+            Disturbance(T0 + 7 * HOUR, None, kind="coordinator_unresponsive"),
+        ],
+        gaps=[(T0 + 8 * HOUR, None)],  # an open disturbance outweighs an open gap
+    )
+    assert (out["state"], out["stable"], out["since"]) == ("ok", False, None)
+    assert out["disturbed_since"] == T0 + 2 * HOUR
+    assert out["open"] == [
+        {
+            "type": "device_rating",
+            "since": T0 + 3 * HOUR,
+            "counts": {"warning": 2, "critical": 1},
+            "devices": {"warning": ["0xa", "0xb"], "critical": ["0xc"]},
+        },
+        {"type": "infrastructure", "kind": "coordinator_unresponsive", "since": T0 + 2 * HOUR},
+        {"type": "infrastructure", "kind": "z2m_offline", "since": T0 + 6 * HOUR},
+    ]
+    # Stable again: nothing open.
+    calm = stable_since(
+        now=now,
+        min_history_ms=HOUR,
+        history_start=T0,
+        disturbances=[Disturbance(T0 + HOUR, T0 + 2 * HOUR, kind="z2m_offline")],
+        gaps=[],
+    )
+    assert (calm["stable"], calm["open"], calm["disturbed_since"]) == (True, [], None)
 
 
 def test_network_stable_since_waits_for_the_diagnosis_engine() -> None:
@@ -631,15 +673,48 @@ def test_known_devices_without_data_are_listed_with_no_data(make_core: CoreFacto
 # -- catalog and documentation -----------------------------------------------------
 
 
-def _documented_metrics() -> set[str]:
-    text = (ROOT / "docs" / "DATENMODELL.md").read_text(encoding="utf-8")
-    section = text.split("\n## Kennzahlen", 1)[1].split("\n## ", 1)[0]
-    table = section.split("### Katalog", 1)[1].split("\n### ", 1)[0]
-    return set(re.findall(r"^\| `([a-z_]+)` \|", table, flags=re.MULTILINE))
+#: The metric catalog in English and German: file, section, table, first column and the
+#: other required columns.
+CATALOG_DOCS = (
+    (
+        "DATENMODELL.md",
+        "Metrics",
+        "Catalog",
+        "Metric",
+        ("Source", "Method", "Reference", "Period", "Unit", "Minimum", "Meaning"),
+    ),
+    (
+        "DATENMODELL.de.md",
+        "Kennzahlen",
+        "Katalog",
+        "Kennzahl",
+        (
+            "Quelle",
+            "Methode",
+            "Bezugsgröße",
+            "Zeitraum",
+            "Einheit",
+            "Mindestmenge",
+            "Aussagekraft",
+        ),
+    ),
+)
+
+
+def _catalog_table(file: str, title: str, table: str) -> str:
+    text = (ROOT / "docs" / file).read_text(encoding="utf-8")
+    section = text.split(f"\n## {title}", 1)[1].split("\n## ", 1)[0]
+    return section.split(f"### {table}", 1)[1].split("\n### ", 1)[0]
+
+
+def _documented_metrics(file: str, title: str, table: str) -> set[str]:
+    text = _catalog_table(file, title, table)
+    return set(re.findall(r"^\| `([a-z_]+)` \|", text, flags=re.MULTILINE))
 
 
 def test_catalog_equals_the_documented_metrics_and_covers_the_output() -> None:
-    assert _documented_metrics() == set(CATALOG)
+    for file, title, table, *_ in CATALOG_DOCS:
+        assert _documented_metrics(file, title, table) == set(CATALOG), file
     summary = summarize(
         _memory_result([_rtt(T0, 1.0)], T0, T0 + HOUR),
         settings=MetricsSettings(),
@@ -652,20 +727,13 @@ def test_catalog_equals_the_documented_metrics_and_covers_the_output() -> None:
     assert returned == set(CATALOG)
 
 
-def test_documented_entries_have_every_required_column() -> None:
-    text = (ROOT / "docs" / "DATENMODELL.md").read_text(encoding="utf-8")
-    section = text.split("\n## Kennzahlen", 1)[1].split("\n## ", 1)[0]
-    table = section.split("### Katalog", 1)[1].split("\n### ", 1)[0]
-    header = next(line for line in table.splitlines() if line.startswith("| Kennzahl"))
-    for column in (
-        "Quelle",
-        "Methode",
-        "Bezugsgröße",
-        "Zeitraum",
-        "Einheit",
-        "Mindestmenge",
-        "Aussagekraft",
-    ):
+@pytest.mark.parametrize(("file", "title", "name", "first", "columns"), CATALOG_DOCS)
+def test_documented_entries_have_every_required_column(
+    file: str, title: str, name: str, first: str, columns: tuple[str, ...]
+) -> None:
+    table = _catalog_table(file, title, name)
+    header = next(line for line in table.splitlines() if line.startswith(f"| {first}"))
+    for column in columns:
         assert column in header
     for line in table.splitlines():
         if line.startswith("| `"):
@@ -716,7 +784,7 @@ def test_older_rollups_without_histogram_are_marked_incomplete(tmp_path: Path) -
             await storage.close()
 
     result = asyncio.run(work())
-    assert storage.migrated_to == [4, 5]
+    assert storage.migrated_to == [4, 5, 6, 7]
     metric = _metrics(result)["response_time"]
     assert metric["n"] == 26
     assert metric["histogram_count"] == 6
@@ -995,7 +1063,7 @@ def test_migration_fills_histograms_from_the_raw_values(tmp_path: Path) -> None:
             "92.0, 12, 40)",
             (resolution, T0),
         )
-    assert migrate(db) == [4, 5]
+    assert migrate(db) == [4, 5, 6, 7]
     rows = sorted(db.execute("SELECT resolution, class, count FROM rollup_hist").fetchall())
     db.close()
     assert rows == [(300_000, 2, 1), (300_000, 4, 2), (3_600_000, 2, 1), (3_600_000, 4, 2)]

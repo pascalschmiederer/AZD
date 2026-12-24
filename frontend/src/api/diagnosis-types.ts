@@ -43,6 +43,8 @@ export interface DeviceRating {
     recommendations: Array<{ code: string; basis: Record<string, unknown>; start: number; end: number }>;
     evidence: { n: number; min_samples: number };
     settling: { since: number; cause: string; remaining_ms: number; samples: number; min_samples: number } | null;
+    /** Set while settling after a restart: the rating shown is the one from before it. */
+    before_restart?: { restart_at: number; cause: string; start: number; end: number } | null;
     certainty: { observed: string[]; suspected: string[] };
     start: number;
     end: number;
@@ -64,6 +66,8 @@ export interface Evaluation {
     generated_at: number;
     counts: Counts;
     restart: { at: number; cause: string } | null;
+    /** Devices shown with their rating from before the restart. */
+    before_restart?: number;
     findings: Array<{ ieee: string; at: number; left_after_s: number }>;
     devices: DeviceRating[] | null;
 }

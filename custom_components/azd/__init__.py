@@ -7,6 +7,8 @@ until Home Assistant stops; entries only attach and detach their instance.
 
 from __future__ import annotations
 
+import logging
+
 from homeassistant.components import mqtt
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
@@ -28,13 +30,18 @@ from .const import (
     DOMAIN,
     ISSUE_INCIDENT,
 )
+from .data_removal import ISSUE_DATA_LEFT, DataRemovalError, async_inventory, format_size
 from .entity import OwnDevices
 from .hub import HUB_KEY, async_get_hub, instance_name
+from .instance_removal import async_offer_removed as async_offer_instance_data_removal
+from .instance_removal import async_withdraw as async_withdraw_instance_data_removal
 from .notifications import REPAIR_KINDS, EntryNotifications
 from .services import async_register_services
 from .supervisor import management_capability
 from .values import AzdValues, entity_devices
 from .websocket_api import async_register
+
+_LOGGER = logging.getLogger(__name__)
 
 #: Diagnostic entities; the values come from ``values.AzdValues``.
 PLATFORMS = (Platform.BINARY_SENSOR, Platform.SENSOR)
@@ -69,6 +76,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: AzdConfigEntry) -> bool:
     state, reason = management_capability(hass)
     await hub.core.set_capability(instance.id, CAPABILITY_MANAGEMENT, state, reason)
     entry.runtime_data = instance.id
+    # The data is in use again: no more offer to delete it.
+    ir.async_delete_issue(hass, DOMAIN, ISSUE_DATA_LEFT)
+    async_withdraw_instance_data_removal(hass, instance.id)
     # Before the update listener exists: storing by registry id reloads nothing.
     coordinator_entities.migrate(hass, entry)
     hub.attach(entry)
@@ -219,7 +229,11 @@ async def _async_detach(hass: HomeAssistant, entry: AzdConfigEntry) -> None:
 
 async def async_remove_entry(hass: HomeAssistant, entry: AzdConfigEntry) -> None:
     """Entry deleted: its Repairs issues of open infrastructure problems go too, and
-    so do its kept notification cool-downs and background check results."""
+    so do its kept notification cool-downs and background check results.
+
+    The data stays. After the last entry a Repairs issue offers to delete all of it;
+    while other entries remain, one offers to delete the data of this instance.
+    """
     for kind in REPAIR_KINDS:
         ir.async_delete_issue(hass, DOMAIN, f"{ISSUE_INCIDENT}_{entry.entry_id}_{kind}")
     hub = hass.data.get(HUB_KEY)
@@ -227,3 +241,33 @@ async def async_remove_entry(hass: HomeAssistant, entry: AzdConfigEntry) -> None
         hub.cooldowns.forget(entry.entry_id)
     if hub is not None:
         hub.core.active_tests.background.remove(entry.data[CONF_INSTANCE_ID])
+    # Ignored discoveries hold no data.
+    if not hass.config_entries.async_entries(DOMAIN, include_ignore=False):
+        await _async_offer_data_removal(hass)
+    else:
+        async_offer_instance_data_removal(hass, entry, instance_name(entry))
+
+
+async def _async_offer_data_removal(hass: HomeAssistant) -> None:
+    """Repairs issue with size and content of the data left (not kept across restarts)."""
+    try:
+        inventory = await async_inventory(hass)
+    except (DataRemovalError, OSError) as err:
+        _LOGGER.warning("AZD data left in place; it cannot be offered for deletion: %s", err)
+        return
+    if inventory.empty:
+        return
+    ir.async_create_issue(
+        hass,
+        DOMAIN,
+        ISSUE_DATA_LEFT,
+        is_fixable=True,
+        is_persistent=False,
+        severity=ir.IssueSeverity.WARNING,
+        translation_key=ISSUE_DATA_LEFT,
+        translation_placeholders={
+            "path": str(inventory.base),
+            "size": format_size(inventory.size),
+            "content": inventory.describe(),
+        },
+    )

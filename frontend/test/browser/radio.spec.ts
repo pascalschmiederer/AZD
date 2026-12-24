@@ -47,14 +47,14 @@ test("start asks first, shows the stage of the backend and then the scan; the ov
     await expect(page).toHaveURL(/\/azd\/radio(\?|$)/);
     const v = view(page);
     await expect(v.getByText("Noch keine Messung gespeichert.").first()).toBeVisible();
-    await expect(v.getByText(/Für den Scan wird Zigbee2MQTT gestoppt/)).toBeVisible();
+    await expect(v.getByText(/Für den Scan ist Zigbee2MQTT kurz aus/)).toBeVisible();
     const start = v.getByRole("button", { name: /Energy Scan starten/ });
     await expect(start).toContainText("unterbrechend");
     // cancel and Esc stop nothing.
     await start.click();
     await expect(dialog(page).getByRole("heading", { name: "Energy Scan starten?" })).toBeVisible();
     await expect(dialog(page)).toContainText("Automationen reagieren nicht");
-    await expect(dialog(page)).toContainText("auch bei Fehler, Zeitüberschreitung oder Abbruch");
+    await expect(dialog(page)).toContainText("auch nach Fehler oder Abbruch");
     await expect(dialog(page)).toContainText("Funk frei");
     await dialog(page).getByRole("button", { name: "Abbrechen" }).click();
     await start.click();
@@ -82,8 +82,8 @@ test("start asks first, shows the stage of the backend and then the scan; the ov
     await expect(v.getByText(/„Mittag“/).first()).toBeVisible();
     await expect(v.getByText(/Messung: „Mittag“ · .* · Energie je Kanal, relativ 0–100 %/).first()).toBeVisible();
     await expect(v.getByText(/1 von 3 Messungen/).first()).toBeVisible();
-    await expect(v.getByText("Ein Kanalwechsel erfolgt nie automatisch.", { exact: false }).first()).toBeVisible();
-    await expect(v.getByText(/Letzte Messung: 27,1 s ohne Zigbee2MQTT/)).toBeVisible();
+    await expect(v.getByText("Den Kanal wechselt AZD nie von selbst.", { exact: false }).first()).toBeVisible();
+    await expect(v.getByText(/beim letzten Mal 27,1 s/).first()).toBeVisible();
     // The task leads back here.
     await page
         .locator("aside")
@@ -120,8 +120,8 @@ test("operating channel, Wi-Fi position, missing channel, meaning; compare, rena
     await expect(v.getByText(/„Nacht, vor Kartenscan“/).first()).toBeVisible();
     const chart = v.locator("azd-energy-chart").first();
     await expect(chart).toContainText("in Betrieb");
-    await expect(chart).toContainText("Betriebskanal 11 (enthält eigenen Zigbee-Verkehr)");
-    await expect(chart).toContainText("WLAN-Kanal überlappt (Frequenzlage, nicht gemessen)");
+    await expect(chart).toContainText("Betriebskanal 11 (mit eigenem Zigbee-Verkehr)");
+    await expect(chart).toContainText("Überlappt mit WLAN-Kanal (nach Frequenz, nicht gemessen)");
     for (const term of ["Messgröße", "Grenzen", "Betriebskanal", "Nachher"])
         await expect(v.getByRole("term").filter({ hasText: term })).toBeVisible();
     // Keyboard: show "Abend" (channel 14 not measured) with Enter.
@@ -180,7 +180,7 @@ test("without management access: not available with reason; an admin sets it up"
 test("Zigbee2MQTT not back: alert with manual steps; readers and replay cannot start", async ({ page }) => {
     await page.goto("/azd/radio?mode=ha&radio=attention");
     await expect(view(page).getByRole("alert")).toContainText("läuft nach dem Energy Scan nicht wieder");
-    await expect(view(page).getByRole("alert")).toContainText("von Hand starten");
+    await expect(view(page).getByRole("alert")).toContainText("von Hand");
     await page.goto("/azd/radio?mode=ha&radio=demo&write=0");
     await expect(
         view(page)

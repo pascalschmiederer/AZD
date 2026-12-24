@@ -1,10 +1,12 @@
 // Diagnosis engine and diagnostic profiles of the fake server: answers in the
-// layout of the core (docs/API.md "Diagnoseprofile", "Diagnose-Engine"). Field list,
+// layout of the core (docs/API.md "Diagnosis profiles", "Diagnosis engine"). Field list,
 // warnings and built-in profiles are copied from the core; the ratings are fixed per
 // device and only follow the effective limits where a test needs it (device 3: answers
 // in 300 ms, "watch" with the default limits, fine with the thermostat profile).
 // &diag=empty: no device has enough values; &diag=slow: evaluations take 600 ms;
-// &diag=hold: evaluations wait for `releaseEvaluations()` (ratings after the list).
+// &diag=hold: evaluations wait for `releaseEvaluations()` (ratings after the list);
+// &diag=restart: Zigbee2MQTT restarted 5 min ago, the rated devices settle and show
+// their rating from before the restart.
 
 import { ApiCallError, type ApiEvent, type DeviceEntry } from "../../src/api/types.ts";
 import { HOME } from "./fixtures.ts";
@@ -361,6 +363,17 @@ export class FakeDiagnosis {
                 ];
             } else if (i === 10 || i === 11) {
                 n = 2;
+                // Too few values, yet a hint (the case of the real test: "Zu wenig Daten" with
+                // "Schwaches Signal" beside it).
+                if (i === 10)
+                    reasons = [
+                        reason(
+                            "weak_signal",
+                            "info",
+                            { lqi_mean: 41, rssi_mean: -89, n: 2, transmits_reliably: false },
+                            { min_lqi: v("min_lqi"), min_rssi: v("min_rssi") },
+                        ),
+                    ];
             }
             const kept = reasons.filter((r) => !excluded.includes(r.exclusion));
             const dropped = reasons
@@ -380,6 +393,21 @@ export class FakeDiagnosis {
                 kept.unshift(
                     reason("insufficient_data", "info", { n, min_samples: 5 }, { min_samples: 5 }, { exclusion: null }),
                 );
+            const restartAt = now - 5 * 60_000;
+            const settling =
+                this.mode === "restart" && category !== "insufficient"
+                    ? { since: restartAt, cause: "z2m_online", remaining_ms: 10 * 60_000, samples: 1, min_samples: 5 }
+                    : null;
+            if (settling)
+                kept.push(
+                    reason(
+                        "settling",
+                        "info",
+                        { since: restartAt, remaining_ms: settling.remaining_ms, samples_since: 1, min_samples: 5 },
+                        { settle_min: 15, min_samples: 5 },
+                        { exclusion: null },
+                    ),
+                );
             return {
                 ieee: d.ieee,
                 name: d.name,
@@ -395,7 +423,8 @@ export class FakeDiagnosis {
                 unrated: i === 7 ? [{ aspect: "signal", reason: "signal_unrated" }] : [],
                 recommendations: [],
                 evidence: { n, min_samples: 5 },
-                settling: null,
+                settling,
+                before_restart: settling ? { restart_at: restartAt, cause: "z2m_online", start, end: restartAt } : null,
                 certainty: { observed: kept.map((r) => r.code), suspected: [] },
                 start,
                 end,
@@ -421,7 +450,8 @@ export class FakeDiagnosis {
             live: true,
             generated_at: now,
             counts,
-            restart: null,
+            restart: this.mode === "restart" ? { at: now - 5 * 60_000, cause: "z2m_online" } : null,
+            before_restart: rated.filter((r) => r.before_restart).length,
             findings: [],
             settings: {},
             devices: params.include_devices === false ? null : chosen,

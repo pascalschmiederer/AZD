@@ -22,12 +22,14 @@ from typing import Any
 import jsonschema
 import pytest
 
+from azd_core.adapters.replay import load_replay
 from azd_core.api import ApiRequest
 from azd_core.export import builder as export_builder
 from azd_core.export.__main__ import main as export_main
 from azd_core.export.__main__ import read_recording
 from azd_core.export.builder import ExportOptions, ExportSource
 from azd_core.export.presence import is_presence_sensitive
+from azd_core.ingest.contract import RouteRecord, parse_batch
 from azd_core.model import Certainty, DiagnosticEvent, EventType
 from azd_core.ports import InboundMessage
 from azd_core.runtime import Core
@@ -232,7 +234,14 @@ def _messages(t: int) -> list[InboundMessage]:
             "retries": 2,
         },
         {"type": "request_done", "t": t + 500, "ieee": ROUTER, "outcome": "timeout"},
-        {"type": "route_record", "t": t + 600, "nwk": NWK[SENSOR], "relays": [NWK[ROUTER]]},
+        {
+            "type": "route_record",
+            "t": t + 600,
+            "nwk": NWK[SENSOR],
+            "relays": [NWK[ROUTER]],
+            "last_hop_lqi": 87,
+            "last_hop_rssi": -71,
+        },
         {
             "type": "capabilities",
             "t": t + 700,
@@ -521,6 +530,7 @@ def test_relations_stay_consistent(make_core: CoreFactory) -> None:
     assert [f["last_hop"] for f in frames if "last_hop" in f] == [router_nwk]
     route = next(e for b in batches for e in b["events"] if e["type"] == "route_record")
     assert route["relays"] == [router_nwk]
+    assert (route["last_hop_lqi"], route["last_hop_rssi"]) == (87, -71)
     inventory = next(m for m in items if m["topic"].endswith("bridge/devices"))
     by_name = {d["friendly_name"]: d for d in inventory["payload"]}
     assert by_name[router]["network_address"] == router_nwk
@@ -747,6 +757,49 @@ def test_real_recording_export_via_command_line(tmp_path: Path) -> None:
     assert doc["selection"]["origin"] == "recording"
     # Refuses to overwrite.
     assert export_main(["--recording", str(RECORDING), "--output", str(out)]) == 2
+
+
+def test_route_record_link_values_survive_a_replay(make_core: CoreFactory, tmp_path: Path) -> None:
+    """A replayed export hands the core the same last-hop values of the route record."""
+    _doc, _start, mapping = _export(make_core)
+    path = tmp_path / "export.json"
+    path.write_text(json.dumps(mapping["doc"]))
+    messages, _info = load_replay(path)
+    routes = [
+        event
+        for m in messages
+        if m.topic.endswith("azd/events")
+        for event in parse_batch(m.payload).events
+        if isinstance(event, RouteRecord)
+    ]
+    assert [(r.last_hop_lqi, r.last_hop_rssi) for r in routes] == [(87, -71)]
+    # A second export of the replayed stream carries the values unchanged.
+    out = tmp_path / "second.json"
+    lines = [
+        json.dumps(
+            {
+                "topic": m.topic,
+                "received_at": m.received_at,
+                "retained": m.retained,
+                "payload": json.loads(m.payload),
+            }
+        )
+        for m in messages
+    ]
+    recording = tmp_path / "replay.jsonl"
+    recording.write_text("\n".join(lines))
+    args = ["--recording", str(recording), "--output", str(out), "--format", "json"]
+    assert export_main([*args, "--include-switching"]) == 0
+    second = json.loads(out.read_text())
+    jsonschema.validate(second, SCHEMA)
+    again = [
+        e
+        for m in second["messages"]["items"]
+        if m["topic"].endswith("azd/events")
+        for e in m["payload"]["events"]
+        if e["type"] == "route_record"
+    ]
+    assert [(e["last_hop_lqi"], e["last_hop_rssi"]) for e in again] == [(87, -71)]
 
 
 @needs_recording

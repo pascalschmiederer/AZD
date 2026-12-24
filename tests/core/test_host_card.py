@@ -254,15 +254,20 @@ _NOT_MEASURES = (
 def test_every_numeric_infrastructure_value_belongs_to_a_documented_measure(
     make_core: CoreFactory,
 ) -> None:
-    text = (Path(__file__).resolve().parents[2] / "docs" / "DATENMODELL.md").read_text("utf-8")
-    table = text.split("### Infrastruktur-Kennzahlen", 1)[1].split("\n### ", 1)[0]
-    rows = re.findall(r"^\| `([a-z0-9_]+)` \|(.*)\|$", table, flags=re.MULTILINE)
-    assert {name for name, _ in rows} == set(INFRA_METRICS)
-    for name, rest in rows:
-        cells = [c.strip() for c in rest.split("|")]
-        # Source, method, reference, period, unit, minimum, meaning.
-        assert len(cells) == 7, name
-        assert all(cells), name
+    docs = Path(__file__).resolve().parents[2] / "docs"
+    for file, title in (
+        ("DATENMODELL.md", "Infrastructure metrics"),
+        ("DATENMODELL.de.md", "Infrastruktur-Kennzahlen"),
+    ):
+        text = (docs / file).read_text("utf-8")
+        table = text.split(f"### {title}", 1)[1].split("\n### ", 1)[0]
+        rows = re.findall(r"^\| `([a-z0-9_]+)` \|(.*)\|$", table, flags=re.MULTILINE)
+        assert {name for name, _ in rows} == set(INFRA_METRICS), file
+        for name, rest in rows:
+            cells = [c.strip() for c in rest.split("|")]
+            # Source, method, reference, period, unit, minimum, meaning.
+            assert len(cells) == 7, (file, name)
+            assert all(cells), (file, name)
     assert set(NUMERIC_FIELDS.values()) <= set(INFRA_METRICS)
 
     async def body(h: Harness) -> None:

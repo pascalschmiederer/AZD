@@ -240,9 +240,15 @@ def test_way_not_offered_and_unsupported_coordinator() -> None:
         await h.info(port="mdns://slzb")
         status = (await h.ok("energy_scan/status"))["instances"][0]
         assert status["reason"] == "coordinator_address_unknown"
+        # Another way than the one set up: this way is not offered here.
         h.core.energy_scan.backends.clear()
+        h.core.energy_scan.register_backend(Backend("other", lambda _s: h.service))
         status = (await h.ok("energy_scan/status"))["instances"][0]
         assert status["reason"] == "way_not_offered"
+        # No way at all (HA without Supervisor): not supported, nothing can be set up.
+        h.core.energy_scan.backends.clear()
+        status = (await h.ok("energy_scan/status"))["instances"][0]
+        assert (status["state"], status["reason"]) == ("unsupported", "no_way")
 
     _run(body)
 

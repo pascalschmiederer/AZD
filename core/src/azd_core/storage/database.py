@@ -36,6 +36,7 @@ from ..model import (
     event_cursor,
     parse_event_cursor,
 )
+from ..zerostack.history import ZsBucket
 from .aggregate import (
     ANSWER_KIND,
     BUCKET_LIMIT,
@@ -53,7 +54,9 @@ from .aggregate import (
     series_cursor,
     slice_ms,
 )
+from .instance_db import InstanceTables
 from .schema import DB_SCHEMA_VERSION, RAW_SLICE_MS, StorageError, check_version, migrate
+from .zerostack_db import PURGED_ZS, ZeroStackTables
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -72,13 +75,16 @@ _HOUR_MS = 3_600_000
 #: then rollups beyond their own minimum (24 hours of 5-minute values for the 24-hour
 #: view, 7 days of hourly values for the 7-day view), then the rest of the rollups and
 #: the events. Only if all that is not enough, the last 6 hours of raw data are cut
-#: (the limit always holds).
+#: (the limit always holds). The ZeroStack history (``zs``) keeps its last 24 hours as
+#: long as rollups beyond their minimum can go, and goes before the events.
 SHRINK_ORDER: tuple[tuple[str, int], ...] = (
     ("raw", 6 * _HOUR_MS),
     ("5m", 24 * _HOUR_MS),
     ("1h", 7 * 24 * _HOUR_MS),
+    ("zs", 24 * _HOUR_MS),
     ("5m", 0),
     ("1h", 0),
+    ("zs", 0),
     ("events", 0),
     ("raw", 0),
 )
@@ -273,7 +279,7 @@ def _is_corruption(err: sqlite3.DatabaseError) -> bool:
     return (code & 0xFF) in _CORRUPT_CODES
 
 
-class Database:
+class Database(ZeroStackTables, InstanceTables):
     """One SQLite file with WAL, transactions and the AZD schema."""
 
     def __init__(self, path: Path) -> None:
@@ -532,6 +538,7 @@ class Database:
         events: Sequence[DiagnosticEvent],
         devices: Sequence[DeviceSnapshot],
         now: EpochMs | None = None,
+        zerostack: Sequence[ZsBucket] = (),
     ) -> dict[str, Any]:
         """Store one batch in a single transaction.
 
@@ -541,6 +548,9 @@ class Database:
         due ones once the oldest has waited ``ROLLUP_CLOSE_BATCH_MS``. Values for an interval
         that is already written, or that lies in the future, are added to its row right
         away. Without ``now`` nothing is kept open (everything is written).
+
+        Closed ZeroStack buckets go into the same transaction: one commit instead of two
+        (measured: about 5.5 KB less WAL per closed bucket of 100 devices, DATENMODELL.md).
         """
         db = self._conn()
         db.execute("BEGIN IMMEDIATE")
@@ -552,6 +562,8 @@ class Database:
             new_rollups = self._write_rollups(plan.write)
             self._write_markers(plan.markers)
             new_events = self._write_events(events)
+            if zerostack:
+                self._write_zerostack(zerostack, now)
             db.execute("COMMIT")
         except BaseException:
             db.execute("ROLLBACK")
@@ -737,6 +749,16 @@ class Database:
     def _clear_open(self) -> None:
         self._open = {r.bucket_ms: {} for r in _ROLLUPS}
         self._open_count = 0
+
+    def _drop_open_devices(self, device_ids: set[int]) -> None:
+        """Forget the open intervals of deleted devices (their rows are gone)."""
+        for by_bucket in self._open.values():
+            for bucket in list(by_bucket):
+                by_device = by_bucket[bucket]
+                for device_id in device_ids & by_device.keys():
+                    self._open_count -= len(by_device.pop(device_id))
+                if not by_device:
+                    del by_bucket[bucket]
 
     def _write_markers(self, markers: dict[Resolution, int | None]) -> None:
         """Store changed markers of the oldest open interval (inside the transaction)."""
@@ -1118,6 +1140,8 @@ class Database:
                 (limit, *keep_args, chunk),
             ).fetchone()
             return 0 if row[0] is None else self._delete_raw_up_to(int(row[0]))
+        if data == "zs":
+            return self.delete_zerostack_before(limit)
         if data == "events":
             oldest_event = db.execute("SELECT min(at) FROM events").fetchone()[0]
             if oldest_event is None or oldest_event >= limit:
@@ -1250,13 +1274,14 @@ class Database:
             "size_bytes": size,
             "used_bytes": self.used_bytes(),
             "rows": counts,
-            "oldest": {"raw": oldest_raw, "events": oldest_event},
+            "oldest": {"raw": oldest_raw, "events": oldest_event, "zs": self.oldest_zerostack()},
             "open_rollups": self.open_rollups(),
             "purged_before": {
                 "raw": self._purged.get("purged_raw", 0),
                 "5m": self._purged.get("purged_5m", 0),
                 "1h": self._purged.get("purged_1h", 0),
                 "events": self._purged.get("purged_events", 0),
+                "zs": self._purged.get(PURGED_ZS, 0),
             },
         }
 

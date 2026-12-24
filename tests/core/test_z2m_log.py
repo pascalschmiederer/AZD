@@ -1,4 +1,4 @@
-"""The Zigbee2MQTT log buffer (docs/API.md, "Z2M-Log").
+"""The Zigbee2MQTT log buffer (docs/API.md, "Z2M log").
 
 Everything runs against a simulated Zigbee2MQTT (test transport); nothing reaches a
 network. Pairing was removed: its commands are unknown.

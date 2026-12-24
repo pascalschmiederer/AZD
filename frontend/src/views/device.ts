@@ -1,6 +1,8 @@
 // Device page. The head names the device with
 // the chips that carry the diagnosis (availability, type, power source, battery low).
-// Tab "Diagnose": verdict and key metrics with the response time chart. Tab "Verwaltung":
+// A chip names the diagnosis when it is not unremarkable and leads to its reason.
+// Tab "Diagnose": verdict and key metrics with the response time chart. Tab "Verlauf":
+// what happened to the device in the period (device-history.ts). Tab "Verwaltung":
 // further chips, the device actions (ask the device, device tests), bindings and reporting
 // (display only; changing them is left to Zigbee2MQTT), details with origin
 // (installed firmware included), addresses and groups. Firmware state and updates stay
@@ -9,13 +11,26 @@
 // writers, never in replay.
 
 import { css, html, nothing, type TemplateResult } from "lit";
+import type { Evaluation } from "../api/diagnosis-types.ts";
+import type { MetricPeriod } from "../api/metrics-types.ts";
 import type { BindingTarget, DeviceBindings, DeviceDetail, InstanceStatus } from "../api/types.ts";
-import { appLink, subtabs } from "../components/links.ts";
+import { appLink, onPlainClick, subtabs } from "../components/links.ts";
 import { SafeElement } from "../components/safe-element.ts";
 import { banner } from "../components/ui.ts";
 import type { SourceState } from "../data/source.ts";
-import { mdiAlert, mdiBattery, mdiBatteryAlert, mdiCogOutline, mdiPowerPlug, mdiStethoscope } from "../icons.ts";
-import type { DeviceTab, Route } from "../router.ts";
+import {
+    mdiAlert,
+    mdiAlertCircle,
+    mdiBattery,
+    mdiBatteryAlert,
+    mdiCogOutline,
+    mdiEyeOutline,
+    mdiHistory,
+    mdiInformationOutline,
+    mdiPowerPlug,
+    mdiStethoscope,
+} from "../icons.ts";
+import { type DeviceTab, type Route, routePath } from "../router.ts";
 import { shared } from "../styles.ts";
 import { loadingLine } from "./actions.ts";
 import {
@@ -31,6 +46,17 @@ import {
     TRUNCATE_AT,
     typeText,
 } from "./device-format.ts";
+import type { AzdDiagnosisSummary } from "./diagnosis.ts";
+import { type DeviceStatus, deviceStatus } from "./diagnosis-format.ts";
+import { PERIOD_EVENT, storedPeriod } from "./metric-cards.ts";
+import { zerostackNoteCodes } from "./zerostack.ts";
+
+const STATUS_CHIP: Record<DeviceStatus, { tone: "bad" | "warn" | "info"; icon: string }> = {
+    critical: { tone: "bad", icon: mdiAlertCircle },
+    warning: { tone: "warn", icon: mdiAlert },
+    watch: { tone: "warn", icon: mdiEyeOutline },
+    hint: { tone: "info", icon: mdiInformationOutline },
+};
 
 /** Fields of the details card, in this order. */
 const FIELDS = [
@@ -57,10 +83,18 @@ export class AzdDevice extends SafeElement {
         instanceId: { type: String },
         ieee: { type: String },
         tab: { type: String },
+        period: { state: true },
     };
     instanceId = "";
     ieee = "";
     tab: DeviceTab = "diagnosis";
+    /** The page's period: the status chip shows the same rating as the diagnosis card. */
+    period: MetricPeriod = "24h";
+    /** The status chip was used: the cause gets the focus once the diagnosis tab is shown. */
+    private jumpPending = false;
+    private readonly onPeriod = (event: Event) => {
+        this.period = (event as CustomEvent<MetricPeriod>).detail;
+    };
 
     static override styles = [
         shared,
@@ -79,6 +113,19 @@ export class AzdDevice extends SafeElement {
             }
             .head .sub {
                 margin: 0;
+            }
+            a.status-chip {
+                color: inherit;
+                text-decoration: none;
+                cursor: pointer;
+                --azd-icon-size: 18px;
+            }
+            a.status-chip:hover {
+                text-decoration: underline;
+            }
+            a.status-chip:focus-visible {
+                outline: 2px solid var(--primary-color, #03a9f4);
+                outline-offset: 2px;
             }
             .grid {
                 display: grid;
@@ -157,6 +204,26 @@ export class AzdDevice extends SafeElement {
         `,
     ];
 
+    override connectedCallback(): void {
+        super.connectedCallback();
+        this.period = storedPeriod(this.ctx?.platform.storage ?? undefined);
+        window.addEventListener(PERIOD_EVENT, this.onPeriod);
+    }
+
+    override disconnectedCallback(): void {
+        super.disconnectedCallback();
+        window.removeEventListener(PERIOD_EVENT, this.onPeriod);
+    }
+
+    protected override updated(changed: Map<PropertyKey, unknown>): void {
+        super.updated(changed);
+        if (!this.jumpPending || this.tab !== "diagnosis") return;
+        const summary = this.renderRoot.querySelector<AzdDiagnosisSummary>("azd-diagnosis-summary");
+        if (!summary) return;
+        this.jumpPending = false;
+        void summary.focusCause();
+    }
+
     protected renderSafe(): TemplateResult {
         const { i18n, store } = this.ctx;
         const params = { instance_id: this.instanceId, ieee: this.ieee };
@@ -182,22 +249,74 @@ export class AzdDevice extends SafeElement {
             ${this.renderHead(d, instance, state.stale)}
             ${subtabs(this.ctx, i18n.t("device.tabs"), [
                 tab("diagnosis", "device.tab.diagnosis", mdiStethoscope),
+                tab("history", "device.tab.history", mdiHistory),
                 tab("manage", "device.tab.manage", mdiCogOutline),
             ])}
-            ${this.tab === "manage" ? this.renderManage(d) : this.renderDiagnosis(d)}
+            ${this.tab === "manage" ? this.renderManage(d) : this.tab === "history" ? this.renderHistory(d) : this.renderDiagnosis(d)}
         `;
+    }
+
+    private isCoordinator(d: DeviceDetail): boolean {
+        return this.value(d, "type") === "Coordinator";
+    }
+
+    private coordinatorHint(heading: string): TemplateResult {
+        const { i18n } = this.ctx;
+        return html`<azd-card .heading=${heading}
+            ><p>${i18n.t("device.coordinator_hint")}</p>
+            ${appLink(this.ctx, { view: "diagnosis", stop: "coordinator" }, i18n.t("device.coordinator_link"))}</azd-card
+        >`;
+    }
+
+    private renderHistory(d: DeviceDetail): TemplateResult {
+        // The coordinator has its own stop; device/history knows only devices.
+        if (this.isCoordinator(d)) return this.coordinatorHint(this.ctx.i18n.t("device.tab.history"));
+        return html`<azd-device-history
+            .ctx=${this.ctx}
+            .rev=${this.rev}
+            instanceId=${this.instanceId}
+            ieee=${this.ieee}
+        ></azd-device-history>`;
+    }
+
+    /** Chip of the diagnosis in the head: only when it is not unremarkable. */
+    private statusChip(d: DeviceDetail): TemplateResult | typeof nothing {
+        if (this.isCoordinator(d)) return nothing;
+        const { i18n } = this.ctx;
+        const evaluation = this.watch(
+            this.ctx.store.query<Evaluation>("diagnostics/evaluate", {
+                instance_id: this.instanceId,
+                ieee: this.ieee,
+                period: this.period,
+            }),
+        );
+        const rating = evaluation.data?.devices?.[0];
+        if (!rating) return nothing;
+        const status = deviceStatus(rating, zerostackNoteCodes(this.ctx, this.instanceId, this.ieee));
+        if (!status) return nothing;
+        const { tone, icon } = STATUS_CHIP[status];
+        const route: Route = { view: "device", instanceId: this.instanceId, ieee: this.ieee };
+        return html`<a
+            class="chip ${tone} status-chip"
+            data-status=${status}
+            href=${routePath(route, this.ctx.platform.basePath)}
+            title=${i18n.t("device.status.jump")}
+            @click=${(e: MouseEvent) => onPlainClick(e, () => this.jumpToReason(route))}
+            ><azd-icon .path=${icon}></azd-icon>${i18n.t(`device.status.${status}`)}</a
+        >`;
+    }
+
+    /** To the diagnosis tab, then the focus on the cause sentence. */
+    private jumpToReason(route: Route): void {
+        this.jumpPending = true;
+        if (this.tab !== "diagnosis") this.ctx.navigate(route);
+        else this.requestUpdate();
     }
 
     /** Only what the diagnosis needs: verdict and the course of the key metrics. */
     private renderDiagnosis(d: DeviceDetail): TemplateResult {
-        if (this.value(d, "type") === "Coordinator") {
-            // The core rates the coordinator in its own stop, not as a device.
-            const { i18n } = this.ctx;
-            return html`<azd-card .heading=${i18n.t("device.tab.diagnosis")}
-                ><p>${i18n.t("device.coordinator_hint")}</p>
-                ${appLink(this.ctx, { view: "diagnosis", stop: "coordinator" }, i18n.t("device.coordinator_link"))}</azd-card
-            >`;
-        }
+        // The core rates the coordinator in its own stop, not as a device.
+        if (this.isCoordinator(d)) return this.coordinatorHint(this.ctx.i18n.t("device.tab.diagnosis"));
         return html`<div class="stack">
             <azd-diagnosis-summary .ctx=${this.ctx} .rev=${this.rev} instanceId=${this.instanceId} ieee=${this.ieee}></azd-diagnosis-summary>
             <azd-metric-device .ctx=${this.ctx} .rev=${this.rev} instanceId=${this.instanceId} ieee=${this.ieee}></azd-metric-device>
@@ -251,7 +370,8 @@ export class AzdDevice extends SafeElement {
         const sub = [this.value(d, "vendor") ?? this.value(d, "manufacturer"), this.value(d, "model")]
             .filter(Boolean)
             .join(" · ");
-        const chips: TemplateResult[] = [
+        const chips: Array<TemplateResult | typeof nothing> = [
+            this.statusChip(d),
             chip(availabilityTone(availability), availabilityText(i18n, availability)),
             chip("info", typeText(i18n, type)),
         ];

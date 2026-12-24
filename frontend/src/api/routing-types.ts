@@ -1,4 +1,4 @@
-// Answers of routing/routers and routing/device (docs/API.md "Routing-Analyse").
+// Answers of routing/routers and routing/device (docs/API.md "Routing analysis").
 // Only the fields the views use; everything is the coordinator's view and computed in
 // the core.
 

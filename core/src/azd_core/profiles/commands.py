@@ -1,4 +1,4 @@
-"""API commands of the diagnostic profiles (docs/API.md "Diagnoseprofile").
+"""API commands of the diagnostic profiles (docs/API.md "Diagnosis profiles").
 
 Reading needs ``read``, every change ``write``. Changes are validated as a whole
 and saved before they take effect; a failed save keeps the previous configuration.

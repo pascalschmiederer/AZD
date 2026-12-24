@@ -38,7 +38,7 @@ def is_switching(device: Mapping[str, Any] | None) -> bool:
     """Whether a mains-powered device is switched by people (light, plug, wall switch).
 
     The time of its messages shows when someone switched it, so the export keeps only
-    timeless summaries (docs/EXPORTFORMAT.md, "Schaltzeitpunkte"). Battery devices with
+    timeless summaries (docs/EXPORTFORMAT.md, "Switching times"). Battery devices with
     such clusters are remotes and already count as presence-sensitive.
     """
     if device is None:

@@ -216,6 +216,31 @@ def quiet_sensor() -> Case:
     return sim.run(), {"sensor": sensor.ieee}
 
 
+def restart(*, z2m: bool) -> Case:
+    """A new collector run after 20 min with 30 s without recording.
+
+    ``z2m``: Zigbee2MQTT restarts with it (``bridge/state`` offline, then online),
+    otherwise only the collector restarts (reinstalled extension) and Zigbee2MQTT stays
+    online. The network itself stays healthy.
+    """
+    sim = Simulation(7007 if z2m else 7008, 45 * MINUTE)
+    routers = [sim.add_device("repeater", parent=0) for _ in range(3)]
+    sim.add_device("climate", parent=routers[0].index)
+    stop, back = SIM_START + 20 * MINUTE, SIM_START + 20 * MINUTE + 30_000
+
+    def tick(now: int) -> None:
+        if z2m and now == stop:
+            sim.publish(now, "bridge/state", {"state": "offline"})
+        if now == back:
+            if z2m:
+                sim.publish_inventory(now)
+            sim.start_collector(now + 400)
+
+    sim.down.append((stop, back))
+    sim.ticks.append(tick)
+    return sim.run(), {"router": routers[0].ieee}
+
+
 #: Every case by name (for tests and manual replays).
 CASES: dict[str, Callable[[], Case]] = {
     "kurze_stoerung": lambda: disturbance(long=False),
@@ -225,4 +250,6 @@ CASES: dict[str, Callable[[], Case]] = {
     "pairing": pairing,
     "netzzustand": health,
     "ruhiger_sensor": quiet_sensor,
+    "sammler_neustart": lambda: restart(z2m=False),
+    "z2m_neustart": lambda: restart(z2m=True),
 }

@@ -1,176 +1,194 @@
-# Internes Datenmodell v1
+# Internal data model v1
 
-Beschreibt den implementierten Stand von [`azd_core.model`](../core/src/azd_core/model/__init__.py) und [`azd_core.config`](../core/src/azd_core/config.py). Bezeichner sind englisch, wie im Code.
+**English** | [Deutsch](DATENMODELL.de.md)
 
-## Grundlagen
+Describes the implemented state of [`azd_core.model`](../core/src/azd_core/model/__init__.py) and [`azd_core.config`](../core/src/azd_core/config.py). Identifiers are English, as in the code.
 
-| Thema | Festlegung | Quelle |
+## Basics
+
+| Topic | Definition | Source |
 |---|---|---|
-| Schemaversion Datenmodell | `SCHEMA_VERSION = 1`; bei inkompatibler Änderung erhöhen und Migration ergänzen | [`common.py`](../core/src/azd_core/model/common.py) |
-| Schemaversion Konfiguration | `CONFIG_SCHEMA_VERSION = 1`; gleiche Regel | [`config.py`](../core/src/azd_core/config.py) |
-| Zeitstempel | `EpochMs`: ganze Zahl, UTC-Millisekunden seit Unix-Epoche, `>= 0`; `bool` und Gleitkommazahlen werden abgelehnt (`validate_epoch_ms`) | [`common.py`](../core/src/azd_core/model/common.py) |
-| Monotone Zeit | Nur über den Port `Clock.monotonic_ms()` (Gleitkomma-ms) zum Messen von Dauern; wird im Datenmodell nicht gespeichert | [`ports.py`](../core/src/azd_core/ports.py) |
-| Instanz-ID | UUID-Text; neu erzeugt als UUID4 (`new_instance_id`). `validate_instance_id` akzeptiert jede von `uuid.UUID` lesbare Form und speichert die kanonische Schreibweise (klein, mit Bindestrichen) | [`common.py`](../core/src/azd_core/model/common.py) |
-| IEEE-Adresse | `normalize_ieee`: 16 Hex-Ziffern, optional mit `0x`/`0X`, Leerraum am Rand wird entfernt; Ergebnis immer `0x` + 16 Kleinbuchstaben-Hex | [`common.py`](../core/src/azd_core/model/common.py) |
-| Netzwerkadresse (NWK) | `validate_nwk`: Ganzzahl `0..0xFFFF`, kein `bool` | [`common.py`](../core/src/azd_core/model/common.py) |
-| Fehler | Verstöße lösen `ModelError` (Unterklasse von `ValueError`) aus | [`common.py`](../core/src/azd_core/model/common.py) |
+| Schema version data model | `SCHEMA_VERSION = 1`; increase on an incompatible change and add a migration | [`common.py`](../core/src/azd_core/model/common.py) |
+| Schema version configuration | `CONFIG_SCHEMA_VERSION = 1`; same rule | [`config.py`](../core/src/azd_core/config.py) |
+| Timestamps | `EpochMs`: integer, UTC milliseconds since the Unix epoch, `>= 0`; `bool` and floating point numbers are rejected (`validate_epoch_ms`) | [`common.py`](../core/src/azd_core/model/common.py) |
+| Monotonic time | Only via the port `Clock.monotonic_ms()` (floating point ms) for measuring durations; not stored in the data model | [`ports.py`](../core/src/azd_core/ports.py) |
+| Instance ID | UUID text; newly created as UUID4 (`new_instance_id`). `validate_instance_id` accepts any form readable by `uuid.UUID` and stores the canonical spelling (lower case, with hyphens) | [`common.py`](../core/src/azd_core/model/common.py) |
+| IEEE address | `normalize_ieee`: 16 hex digits, optionally with `0x`/`0X`, surrounding whitespace is removed; the result is always `0x` + 16 lower-case hex digits | [`common.py`](../core/src/azd_core/model/common.py) |
+| Network address (NWK) | `validate_nwk`: integer `0..0xFFFF`, no `bool` | [`common.py`](../core/src/azd_core/model/common.py) |
+| Errors | Violations raise `ModelError` (subclass of `ValueError`) | [`common.py`](../core/src/azd_core/model/common.py) |
 
-## Geräteidentität
+## Device identity
 
 ### `DeviceKey`
 
-| Feld | Typ | Regel |
+| Field | Type | Rule |
 |---|---|---|
-| `instance_id` | `str` | geprüft und kanonisiert mit `validate_instance_id` |
-| `ieee` | `str` | normalisiert mit `normalize_ieee` |
+| `instance_id` | `str` | checked and canonicalised with `validate_instance_id` |
+| `ieee` | `str` | normalised with `normalize_ieee` |
 
-- Stabile Identität ist `(instance_id, ieee)`; gleiche IEEE in zwei Instanzen ergibt zwei Geräte.
-- Name und NWK-Adresse sind veränderliche Attribute, nicht Teil der Identität.
-- `to_dict()` → `{"instance_id": …, "ieee": …}`; `from_dict()` baut daraus wieder einen `DeviceKey`.
+- The stable identity is `(instance_id, ieee)`; the same IEEE in two instances gives two devices.
+- Name and NWK address are changeable attributes, not part of the identity.
+- `to_dict()` → `{"instance_id": …, "ieee": …}`; `from_dict()` builds a `DeviceKey` from it again.
 
-### Adresszeitleiste (`IdentityRegistry`)
+### Address timeline (`IdentityRegistry`)
 
-Jedes Gerät hat eine Liste von `AddressAssignment(nwk, valid_from, valid_to)`. `valid_to = None` heißt „noch gültig“. Gültigkeit: `valid_from <= t < valid_to` (Ende exklusiv, `covers`).
+Every device has a list of `AddressAssignment(nwk, valid_from, valid_to)`. `valid_to = None` means "still valid". Validity: `valid_from <= t < valid_to` (end exclusive, `covers`).
 
-`observe_address(key, nwk, at)` liefert:
+`observe_address(key, nwk, at)` returns:
 
-| Ergebnis | Bedingung | Wirkung |
+| Result | Condition | Effect |
 |---|---|---|
-| `new` | Gerät hat noch keine Adresse | neue offene Zuordnung ab `at` |
-| `unchanged` | gleiche `nwk` wie aktuelle Zuordnung, `at` nicht älter | keine |
-| `changed` | andere `nwk`, `at` nicht älter | aktuelle Zuordnung wird bei `at` geschlossen, neue offen ab `at` |
-| `late` | `at` liegt vor `valid_from` der aktuellen Zuordnung | ignoriert; Historie wird nicht umgeschrieben |
+| `new` | device has no address yet | new open assignment from `at` |
+| `unchanged` | same `nwk` as the current assignment, `at` not older | none |
+| `changed` | different `nwk`, `at` not older | current assignment is closed at `at`, new one open from `at` |
+| `late` | `at` lies before `valid_from` of the current assignment | ignored; history is not rewritten |
 
-Weitere Regeln:
+Further rules:
 
-| Funktion | Verhalten |
+| Function | Behaviour |
 |---|---|
-| Wiederverwendung einer Adresse | Bei `new`/`changed` wird eine offene Zuordnung derselben `nwk` eines **anderen** Geräts derselben Instanz bei `at` geschlossen (nur wenn deren `valid_from <= at`). |
-| `resolve(instance_id, nwk, at)` | Gerät, das `nwk` in dieser Instanz zum Zeitpunkt `at` hielt, sonst `None`. Andere Instanzen werden nie gefunden. |
-| `address_at(key, at)` | Adresse des Geräts zum Zeitpunkt `at` oder `None`. |
-| `history(key)` | Zeitleiste, älteste zuerst; unbekanntes Gerät → `ModelError`. |
-| `ensure(key)` | Gerät ohne Adresse registrieren. |
-| `set_name` / `name` | aktueller Anzeigename; Identität und Historie bleiben unberührt. |
-| `devices(instance_id=None)` | bekannte Geräte, sortiert nach `(instance_id, ieee)`. |
+| Reuse of an address | On `new`/`changed`, an open assignment of the same `nwk` held by **another** device of the same instance is closed at `at` (only if its `valid_from <= at`). |
+| `resolve(instance_id, nwk, at)` | Device that held `nwk` in this instance at time `at`, otherwise `None`. Other instances are never found. |
+| `address_at(key, at)` | Address of the device at time `at` or `None`. |
+| `history(key)` | Timeline, oldest first; unknown device → `ModelError`. |
+| `ensure(key)` | Register a device without an address. |
+| `set_name` / `name` | current display name; identity and history stay untouched. |
+| `devices(instance_id=None)` | known devices, sorted by `(instance_id, ieee)`. |
 
-Die Registry arbeitet im Speicher und merkt sich geänderte Geräte (`take_changed`). Die Laufzeit übergibt deren Stand (`snapshot` → `DeviceSnapshot(key, name, addresses)`) nach jeder Nachricht an den Speicher und lädt beim Start alle gespeicherten Geräte zurück (`restore`, ohne erneute Änderungsmeldung). Name und Adresszeitleiste überstehen so Neustarts (siehe [Persistenter Speicher](#persistenter-speicher-azd_corestorage)).
+The registry works in memory and remembers changed devices (`take_changed`). The runtime hands their state (`snapshot` → `DeviceSnapshot(key, name, addresses)`) to the storage after every message and loads all stored devices back at startup (`restore`, without reporting a change again). Name and address timeline thus survive restarts (see [Persistent storage](#persistent-storage-azd_corestorage)).
 
 ## `Observation`
 
-Ein Wert zu einem Gerät zu einem Zeitpunkt ([`observation.py`](../core/src/azd_core/model/observation.py)).
+A value for a device at a point in time ([`observation.py`](../core/src/azd_core/model/observation.py)).
 
-| Feld | Typ | Pflicht | Bedeutung |
+| Field | Type | Required | Meaning |
 |---|---|---|---|
-| `device` | `DeviceKey` | ja | betroffenes Gerät |
-| `kind` | `ObservationKind` | ja | was beschrieben wird |
-| `at` | `EpochMs` | ja | Zeitpunkt |
-| `value` | `int \| float \| str \| None` | – | Wert; `bool` verboten |
-| `unit` | `Unit` | ja | Einheit |
-| `provenance` | `Provenance` | ja | Herkunft |
-| `method` | `str` | ja, nicht leer | Erhebungsmethode (z. B. `coordinator_frame_lqi`) |
-| `quality` | `Quality` | nein, Standard `good` | Vertrauenswürdigkeit |
-| `unavailable_reason` | `str \| None` | – | Grund für fehlenden Wert |
+| `device` | `DeviceKey` | yes | affected device |
+| `kind` | `ObservationKind` | yes | what is described |
+| `at` | `EpochMs` | yes | point in time |
+| `value` | `int \| float \| str \| None` | – | value; `bool` forbidden |
+| `unit` | `Unit` | yes | unit |
+| `provenance` | `Provenance` | yes | provenance |
+| `method` | `str` | yes, not empty | collection method (e.g. `coordinator_frame_lqi`) |
+| `quality` | `Quality` | no, default `good` | trustworthiness |
+| `unavailable_reason` | `str \| None` | – | reason for a missing value |
 
-**Invariante:** Genau eines von `value` und `unavailable_reason` ist gesetzt. Ein fehlender Wert wird nie als `0` gespeichert. `available` ist `True`, wenn `value` gesetzt ist.
+**Invariant:** Exactly one of `value` and `unavailable_reason` is set. A missing value is never stored as `0`. `available` is `True` if `value` is set.
 
-### Wertelisten
+### Value lists
 
-| Aufzählung | Werte |
+| Enumeration | Values |
 |---|---|
 | `ObservationKind` | `link_quality`, `signal_strength`, `round_trip_time`, `queue_time`, `retries`, `request_outcome`, `hop_count`, `last_hop`, `route_record`, `send_status`, `confirm_time`, `no_route_confirm_time`, `join_parent`, `report_sequence`, `reports_missed`, `z2m_processing_time` |
 | `Provenance` | `measured`, `coordinator`, `derived`, `estimated` |
 | `Quality` | `good`, `limited`, `unreliable` |
-| `Unit` | `dBm`, `lqi`, `ms`, `s`, `count`, `%`, `hops`, `raw` (Zigbee-Rohwert oder Bezeichnung) |
+| `Unit` | `dBm`, `lqi`, `ms`, `s`, `count`, `%`, `hops`, `raw` (Zigbee raw value or label) |
 
-Welche Kombinationen der Normalisierer erzeugt, steht in [SAMMLER_VERTRAG.md](SAMMLER_VERTRAG.md#abbildung-ereignis--observations). `request_outcome` kann neben den Werten des Sammler-Vertrags `coordinator_timeout` tragen (der Coordinator hat die Datenanfrage nicht quittiert; kein Gerätefehler). `send_status` trägt den Wertebereich als Präfix (`zstack:0xcd`, EmberZNet `slstatus:0x0c02`), damit Codes verschiedener Bereiche nie vermischt werden; Ursachengruppen in [`send_status.py`](../core/src/azd_core/model/send_status.py).
+Which combinations the normaliser creates is described in [SAMMLER_VERTRAG.md](SAMMLER_VERTRAG.md#mapping-event--observations). Besides the values of the collector contract, `request_outcome` can carry `coordinator_timeout` (the coordinator did not acknowledge the data request; not a device error). `send_status` carries the value range as a prefix (`zstack:0xcd`, EmberZNet `slstatus:0x0c02`), so that codes of different ranges are never mixed; cause groups in [`send_status.py`](../core/src/azd_core/model/send_status.py).
 
 ## `DiagnosticEvent`
 
-Eintrag der Ereignishistorie einer Instanz ([`events.py`](../core/src/azd_core/model/events.py)).
+Entry of the event history of an instance ([`events.py`](../core/src/azd_core/model/events.py)).
 
-| Feld | Typ | Standard | Regel |
+| Field | Type | Default | Rule |
 |---|---|---|---|
 | `instance_id` | `str` | – | `validate_instance_id` |
 | `type` | `EventType` | – | |
 | `at` | `EpochMs` | – | `validate_epoch_ms` |
 | `certainty` | `Certainty` | – | |
-| `summary` | `str` | – | nicht leer |
-| `devices` | `tuple[str, ...]` | `()` | jede IEEE wird normalisiert |
-| `details` | `Mapping[str, str \| int \| float \| bool \| None]` | `{}` | wird als `dict` kopiert; Werttypen nur per Typannotation, nicht zur Laufzeit geprüft |
+| `summary` | `str` | – | not empty |
+| `devices` | `tuple[str, ...]` | `()` | every IEEE is normalised |
+| `details` | `Mapping[str, str \| int \| float \| bool \| None]` | `{}` | copied as a `dict`; value types only by type annotation, not checked at runtime |
 | `correlation_id` | `str \| None` | `None` | |
-| `id` | `str` | neue UUID4 | |
+| `id` | `str` | new UUID4 | |
 
-| `Certainty` | Bedeutung |
+| `Certainty` | Meaning |
 |---|---|
-| `observed` | beobachtete Tatsache |
-| `suspected` | vermutete Ursache; getrennt von Tatsachen |
+| `observed` | observed fact |
+| `suspected` | suspected cause; kept apart from facts |
 
-| `EventType` | Auslöser (Normalisierer) |
+| `EventType` | Trigger (normaliser) |
 |---|---|
-| `data_gap` | fehlende Sammler-Batches |
-| `collector_restarted` | neue Sammler-Laufkennung |
-| `address_changed` | Gerät wechselt NWK-Adresse |
-| `capability_changed` | Fähigkeit neu oder Zustand geändert |
-| `coordinator_reset` | Coordinator meldet einen Neustart (`SYS_RESET_IND`, `details.reason`/`reason_name`) |
-| `recording_stopped` | Vollaufzeichnung an ihrer Dauer- oder Größengrenze gestoppt (`details.reason` `duration`/`size`; [API.md](API.md#vollaufzeichnung)) |
-| `transport_failure` | EmberZNet: serielle Verbindung zum Coordinator ausgefallen (ASH-`fatalError` oder EZSP-Reset-Anforderung, `details.source`/`status`); nie einem Gerät zugerechnet |
-| `stack_status` | EmberZNet: Stack-Status des Coordinators (`details.status` als `SLStatus`, `status_name` z. B. `network_down`) |
+| `data_gap` | missing collector batches |
+| `collector_restarted` | new collector run ID |
+| `address_changed` | device changes its NWK address |
+| `capability_changed` | capability new or state changed |
+| `coordinator_reset` | coordinator reports a restart (`SYS_RESET_IND`, `details.reason`/`reason_name`) |
+| `recording_stopped` | capture stopped at its duration or size limit (`details.reason` `duration`/`size`; [API.md](API.md#capture)) |
+| `transport_failure` | EmberZNet: serial connection to the coordinator failed (ASH `fatalError` or EZSP reset request, `details.source`/`status`); never attributed to a device |
+| `stack_status` | EmberZNet: stack status of the coordinator (`details.status` as `SLStatus`, `status_name` e.g. `network_down`) |
 
-| `EventType` | Auslöser (Diagnose-Engine) |
+| `EventType` | Trigger (diagnosis engine) |
 |---|---|
-| `rating_changed` | Bewertungsstufe eines Geräts hat sich nach der Hysterese geändert: `details` `from_level`, `to_level` (`normal`, `warning`, `critical`), `category`, `flags`, `facts`, `suspicions` (je kommagetrennte Grundcodes), `period_start`, `period_end`, `hysteresis_evaluations`; `certainty` `observed`, wenn alle stufenbestimmenden Gründe beobachtet sind, sonst `suspected` |
-| `pairing_failed` | `device_leave` 12–20 s nach `device_joined`: `details` `joined_at`, `left_after_s`, `pairing_leave_min_s`, `pairing_leave_max_s`; immer `suspected` |
+| `rating_changed` | rating level of a device has changed after the hysteresis: `details` `from_level`, `to_level` (`normal`, `warning`, `critical`), `category`, `flags`, `facts`, `suspicions` (comma-separated reason codes each), `period_start`, `period_end`, `hysteresis_evaluations`; `certainty` `observed` if all level-determining reasons are observed, otherwise `suspected` |
+| `pairing_failed` | `device_leave` 12–20 s after `device_joined`: `details` `joined_at`, `left_after_s`, `pairing_leave_min_s`, `pairing_leave_max_s`; always `suspected` |
 
-| `EventType` | Auslöser (Energy Scan) |
+| `EventType` | Trigger (energy scan) |
 |---|---|
-| `planned_interruption` | AZD hat Zigbee2MQTT für einen Energy Scan gestoppt und der Eingriff ist beendet: `details` `operation` (`energy_scan`), `task_id`, `from`, `to`, `duration_ms`, `restored` (Zigbee2MQTT wieder `online`), `recovered` (erst beim nächsten Start von AZD wiederhergestellt); `certainty` `observed`, `correlation_id` gemeinsam mit `recovery_action`. Geplant, kein Ausfall und keine Netzstörung |
-| `recovery_action` | Wiederherstellungsmaßnahme: AZD hat ein selbst gestopptes Zigbee2MQTT wieder gestartet, nach dem Scan (`trigger` `after_scan`) oder beim nächsten Start nach einem unterbrochenen Scan (`after_interrupted_scan`); `details` `action` (`z2m_start`), `operation`, `trigger`, `from` (Start angestoßen), `to`, `restored`; `observed`. Andere Wiederherstellungen gibt es in Version 1 nicht |
+| `planned_interruption` | AZD stopped Zigbee2MQTT for an energy scan and the intervention has ended: `details` `operation` (`energy_scan`), `task_id`, `from`, `to`, `duration_ms`, `restored` (Zigbee2MQTT `online` again), `recovered` (only restored at the next start of AZD); `certainty` `observed`, `correlation_id` shared with `recovery_action`. Planned, not an outage and not a network disturbance |
+| `recovery_action` | Recovery action: AZD started a Zigbee2MQTT it had stopped itself again, after the scan (`trigger` `after_scan`) or at the next start after an interrupted scan (`after_interrupted_scan`); `details` `action` (`z2m_start`), `operation`, `trigger`, `from` (start initiated), `to`, `restored`; `observed`. There are no other recoveries in version 1 |
 
-| `EventType` | Auslöser (Infrastruktur, [Infrastruktur](#infrastruktur)) |
+| `EventType` | Trigger (bridge mirror, [Firmware comparison](#firmware-comparison)) |
 |---|---|
-| `infrastructure_problem` | Coordinator hängt (`details.kind` `coordinator_unresponsive`) oder Host-/Transportproblem (`host_transport`); `details` `kind`, `phase` (`start`/`end`), `from`, beim Ende `to`, `duration_ms`, dazu die verglichenen Werte; immer `suspected` |
-| `mass_outage` | viele Geräte zusammen offline (`kind` `mass_outage`, `offline_together`, `share_pct`, `needed`), `devices` = betroffene Geräte; `observed` |
-| `capture_disturbed` | AZDs Erfassung gestört (`cause` `broker_disconnected` oder `no_collector_batch`); kein Geräteausfall; `observed` |
-| `communication_interrupted` | Zigbee2MQTT meldet offline (`kind` `z2m_offline`); `observed` |
-| `z2m_restarted` | Zigbee2MQTT wieder online nach offline (nicht bei geplantem Eingriff); `observed` |
-| `stabilized` | nach einer Störung `stabilization_min` ohne neues Ereignis (`disturbed_from`, `last_disturbance_at`, `stabilization_min`); `observed` |
-| `test_failed` | eine angeforderte Prüfung schlug fehl (`test` `health_check`/`coordinator_check`/`e2e_test`, `reason` `no_answer`/`timeout`/`read_failed` bzw. Fehlercode des Tests); `observed`. Ein fehlgeschlagener Ende-zu-Ende-Test geht zusätzlich in die Regel `coordinator_unresponsive` ein |
+| `firmware_changed` | The coordinator firmware in `bridge/info` has changed (revision, release or type): `details` `from_type`, `from_revision`, `from_release`, `to_type`, `to_revision`, `to_release` (texts or `null`); `observed`, exactly one event per change, also across restarts of AZD |
 
-Zusammenhängende Ereignisse einer Störung tragen dieselbe `correlation_id`. `data_gap` hat zusätzlich die Quellen `mqtt_disconnected`, `transport_queue`, `azd_stopped`, `collector_restart` und `collector_dropped` ([Eigendiagnose](#eigendiagnose)). Alle Ereignistypen stehen mit eigener Positivliste der Details im Export ([EXPORTFORMAT.md](EXPORTFORMAT.md)).
+| `EventType` | Trigger (infrastructure, [Infrastructure](#infrastructure)) |
+|---|---|
+| `infrastructure_problem` | coordinator hangs (`details.kind` `coordinator_unresponsive`) or host/transport problem (`host_transport`); `details` `kind`, `phase` (`start`/`end`), `from`, at the end `to`, `duration_ms`, plus the compared values; always `suspected` |
+| `mass_outage` | many devices offline together (`kind` `mass_outage`, `offline_together`, `share_pct`, `needed`), `devices` = affected devices; `observed` |
+| `capture_disturbed` | AZD's capture disturbed (`cause` `broker_disconnected` or `no_collector_batch`); not a device outage; `observed` |
+| `communication_interrupted` | Zigbee2MQTT reports offline (`kind` `z2m_offline`); `observed` |
+| `z2m_restarted` | Zigbee2MQTT online again after offline (not for a planned intervention); `observed` |
+| `stabilized` | after a disturbance `stabilization_min` without a new event (`disturbed_from`, `last_disturbance_at`, `stabilization_min`); `observed` |
+| `test_failed` | a requested check failed (`test` `health_check`/`coordinator_check`/`e2e_test`, `reason` `no_answer`/`timeout`/`read_failed` or the error code of the test); `observed`. A failed end-to-end test also feeds into the rule `coordinator_unresponsive` |
 
-Alle vom Normalisierer erzeugten Ereignisse haben `certainty = observed`.
+Related events of one disturbance carry the same `correlation_id`. `data_gap` additionally has the sources `mqtt_disconnected`, `transport_queue`, `azd_stopped`, `collector_restart` and `collector_dropped` ([Self-diagnosis](#self-diagnosis)). All event types are in the export with their own allow list of details ([EXPORTFORMAT.md](EXPORTFORMAT.md)).
+
+All events created by the normaliser have `certainty = observed`.
 
 ## `Capability` / `CapabilitySet`
 
 [`capabilities.py`](../core/src/azd_core/model/capabilities.py)
 
-| Feld | Typ | Regel |
+| Field | Type | Rule |
 |---|---|---|
-| `name` | `str` | nicht leer |
+| `name` | `str` | not empty |
 | `state` | `CapabilityState` | |
 | `detected_at` | `EpochMs` | `validate_epoch_ms` |
 | `reason` | `str \| None` | optional |
 
 `CapabilityState`: `available`, `limited`, `unsupported`, `unknown`.
 
-| `CapabilitySet` | Verhalten |
+| `CapabilitySet` | Behaviour |
 |---|---|
-| `state(name)` | unbekannter Name → `unknown` |
-| `update(cap)` | speichert; `True`, wenn Name neu oder Zustand anders (Grund allein zählt nicht) |
-| `all()` | alle Einträge, sortiert nach Name |
+| `state(name)` | unknown name → `unknown` |
+| `update(cap)` | stores; `True` if the name is new or the state differs (the reason alone does not count) |
+| `all()` | all entries, sorted by name |
 
-`Capability.to_dict()` → `{"name", "state", "detected_at", "reason"}`; es gibt kein `from_dict` und kein `schema_version`-Feld.
+`Capability.to_dict()` → `{"name", "state", "detected_at", "reason"}`; there is no `from_dict` and no `schema_version` field.
 
-## Serialisierung
+**Event `capability_changed`** ([`capability_gate.py`](../core/src/azd_core/ingest/capability_gate.py)): the current state is in the `CapabilitySet` immediately (interface); an event only arises according to these rules. **Why:** Otherwise every start of the core reported all capabilities anew, and every start of Zigbee2MQTT reported short intermediate states (RSSI "not supported" until the ZeroStack telemetry is negotiated again after a few seconds; last hop "unknown" until the first radio frame) that sounded final.
 
-| Klasse | `to_dict` | `from_dict` |
+| Rule | Behaviour |
+|---|---|
+| Reference | the state last published as an event per capability; after a start of the core from the stored events (newest 500 `capability_changed` of the instance, once before the first batch) |
+| Equal to the reference | no event |
+| First 120 s of a collector run (`START_GRACE_MS`; also the first batch after a start of the core) | deviating states are only held; afterwards the last reported one is published (with the time since which it applies), unless it is the reference again |
+| Without a reference (capability never seen) | first known state immediately; `unknown` alone says nothing and is not published |
+| After that | every change immediately |
+
+In event texts `unknown` is called "currently not available" (the source exists, it just cannot be read right now, for example the device table of a ZeroStack coordinator), as opposed to `unsupported` "not supported".
+
+## Serialization
+
+| Class | `to_dict` | `from_dict` |
 |---|---|---|
-| `Observation` | enthält `schema_version`, `device` als Objekt, Enums als Textwerte | prüft `schema_version == 1`, sonst `ModelError`; ungültige Felder/Enum-Werte → `ModelError("invalid observation: …")` |
-| `DiagnosticEvent` | enthält `schema_version`, `devices` als Liste | prüft `schema_version == 1`; Fehler → `ModelError("invalid event: …")` |
-| `DeviceKey` | `instance_id`, `ieee` | ohne Versionsprüfung |
-| `Capability` | ohne `schema_version` | nicht vorhanden |
+| `Observation` | contains `schema_version`, `device` as an object, enums as text values | checks `schema_version == 1`, otherwise `ModelError`; invalid fields/enum values → `ModelError("invalid observation: …")` |
+| `DiagnosticEvent` | contains `schema_version`, `devices` as a list | checks `schema_version == 1`; errors → `ModelError("invalid event: …")` |
+| `DeviceKey` | `instance_id`, `ieee` | without version check |
+| `Capability` | without `schema_version` | not available |
 
-Beispiel `Observation.to_dict()`:
+Example `Observation.to_dict()`:
 
 ```json
 {
@@ -187,730 +205,788 @@ Beispiel `Observation.to_dict()`:
 }
 ```
 
-## Verlaufsabfragen
+## History queries
 
-[`history.py`](../core/src/azd_core/model/history.py); gemeinsam für SQLite- und Arbeitsspeicher-Speicher.
+[`history.py`](../core/src/azd_core/model/history.py); shared by the SQLite and the in-memory storage.
 
-| Typ | Inhalt |
+| Type | Content |
 |---|---|
-| `EventQuery` | Filter `instance_id`, `ieee` (betroffenes Gerät), `types`, `start` (inklusive), `end` (exklusiv), `limit`, `cursor`; alle Bedingungen gelten zusammen |
-| `EventPage` | `events` (neueste zuerst) und `next_cursor` (`None` auf der letzten Seite) |
-| Cursor | Text `<at>:<id>` des letzten Ereignisses einer Seite. Sortierung `(at, id)` absteigend; die nächste Seite beginnt echt danach. Neu eintreffende Ereignisse verschieben daher keine Folgeseiten (stabil). |
-| `StatsQuery` | `instance_id`, `start` (inklusive), `end` (exklusiv, muss nach `start` liegen), optional `ieee`, `kind`, `resolution` (`None` = automatisch), `cursor`, `summary_only` (nur Zusammenfassungen je Reihe, nie `raw`, ohne Seiten; dazu `device_intervals` = Intervalle mit Lebenszeichen je Gerät (siehe `availability`) und `recorded_intervals` = Intervalle mit irgendeiner Beobachtung irgendeines Geräts der Instanz, unabhängig von `ieee`/`kind`; die Datenbank fasst per SQL über dieselben Primärschlüsselbereiche zusammen statt Intervallobjekte zu bauen), `max_slices` (Intervalle aller abgefragten Geräte je Zeitabschnitt summiert, siehe [Statistik-Abfragen](#statistik-abfragen)) |
-| `Resolution` | `raw` (Einzelwerte), `5m` (300 000 ms), `1h` (3 600 000 ms) |
+| `EventQuery` | filters `instance_id`, `ieee` (affected device), `types`, `start` (inclusive), `end` (exclusive), `limit`, `cursor`; all conditions apply together |
+| `EventPage` | `events` (newest first) and `next_cursor` (`None` on the last page) |
+| Cursor | text `<at>:<id>` of the last event of a page. Sort order `(at, id)` descending; the next page starts strictly after it. Newly arriving events therefore do not shift following pages (stable). |
+| `StatsQuery` | `instance_id`, `start` (inclusive), `end` (exclusive, must lie after `start`), optional `ieee`, `kind`, `resolution` (`None` = automatic), `cursor`, `summary_only` (only summaries per series, never `raw`, without pages; plus `device_intervals` = intervals with a sign of life per device (see `availability`) and `recorded_intervals` = intervals with any observation of any device of the instance, independent of `ieee`/`kind`; the database aggregates via SQL over the same primary key ranges instead of building interval objects), `max_slices` (intervals of all queried devices summed per time slice, see [Statistics queries](#statistics-queries)) |
+| `Resolution` | `raw` (single values), `5m` (300,000 ms), `1h` (3,600,000 ms) |
 
-## Persistenter Speicher (`azd_core/storage/`)
+## Persistent storage (`azd_core/storage/`)
 
-**Was:** SQLite-Datei mit Beobachtungen, Verdichtungen, Ereignissen und Geräteidentitäten ([`storage/`](../core/src/azd_core/storage/)). **Warum:** Historie und Ereignisverlauf müssen Neustarts überstehen, dürfen nicht unbegrenzt wachsen und den Event-Loop nicht blockieren.
+**What:** SQLite file with observations, rollups, events and device identities ([`storage/`](../core/src/azd_core/storage/)). **Why:** History and event history must survive restarts, must not grow without limit and must not block the event loop.
 
-### Betrieb
+### Operation
 
-| Thema | Festlegung |
+| Topic | Definition |
 |---|---|
-| Bibliothek | `sqlite3` der Standardbibliothek; keine Laufzeitabhängigkeit |
-| Thread-Modell | Ein eigener Worker-Thread (`ThreadPoolExecutor(max_workers=1)`, Name `azd-storage`) besitzt die Verbindung und führt **jeden** Datenbankzugriff aus. Der Event-Loop füllt nur Puffer und wartet asynchron. Laufende Schreibvorgänge werden bei Abbruch des Aufrufers nicht abgebrochen; der abgebrochene Aufrufer wartet, bis der Auftrag im Thread fertig ist. Schreib- und Aufräumschritte laufen unter einer gemeinsamen Sperre. Gemessen (Test, 200 000 Zeilen schreiben und löschen, ca. 4 s Arbeit): Event-Loop-Verzögerung höchstens rund 12 ms. |
-| Lebenszyklus | `configure` → `open` (prüft, legt beiseite, migriert, liefert Geräte) → `run` als Hintergrundaufgabe `storage` → `close` (schreibt den Puffer, Checkpoint, schließt). `Core.start` und `Core.stop` steuern das. |
-| Öffnen im Hintergrund | `Core.start(wait_for_storage=False)` (HA) öffnet die Datei in der Hintergrundaufgabe `storage`, weil `quick_check` auf langsamen Datenträgern dauern kann. Instanzen verbinden sofort; `Core.ingest` wartet aber, bis die gespeicherten Geräte zurückgeladen sind. Nachrichten stauen sich so in der Warteschlange des Transports (10 000 je Instanz, Überlauf gezählt als `mqtt_queue_dropped` der Diagnose). Was dort verworfen wird, zählt nur der Transport; es erscheint **nicht** als `data_gap` im Verlauf (eine Lückenmeldung dafür gibt es noch nicht). **Warum** warten statt sofort verarbeiten: Sonst entstünden Adresszeitleisten doppelt (live und gespeichert) und Adresswechsel würden falsch gemeldet. Abfragen liefern bis dahin `unavailable` („storage is not ready yet“); `system/status` zeigt `storage.ready`. `system/status` nennt nur Dateinamen, keine Ordner (`path`, `set_aside`, Fehlertexte); vollständige Pfade stehen im Log und in den HA-Reparaturen (die Oberfläche zeigt nur Dateinamen). Schlägt das Öffnen fehl (`StorageError`, auch neuere Datenbank), wechselt der Core auf `MemoryStorage` (Live-Daten, Verlauf nur im Arbeitsspeicher), übernimmt den bisherigen Puffer und meldet den Grund in `Core.storage_failure` bzw. `storage.failure` (`storage_too_new` bei einer neueren Datei). Ohne `wait_for_storage=False` (Tests, Kommandozeile) öffnet `start` die Datei vorher und gibt einen `StorageError` weiter. |
-| Datei | Verzeichnis wird angelegt (`0700`), Datei mit Rechten `0600`; `-wal`/`-shm` erhalten dieselben Rechte. Pfad legt die Laufzeit fest, in HA `/config/azd/azd.db`. Betrieb, Sicherung und Wiederherstellung: [INSTALLATION_HA.md](INSTALLATION_HA.md#verlaufsdatenbank). |
-| Journal | WAL, `synchronous=NORMAL`, `wal_autocheckpoint=10000` (Checkpoint erst nach rund 40 MB statt 4 MB; oft geänderte Seiten werden so seltener in die Hauptdatei kopiert, laut Lasttest 38 % weniger geschriebene Bytes, siehe [ARCHITEKTUR.md](ARCHITEKTUR.md#lastziel)). Die `-wal`-Datei belegt dafür meist rund 40 MB, nach großen Transaktionen mehr (im Lasttest an der Größengrenze 66 MB = 63 MiB), und behält diese Größe bis zum nächsten Schließen oder Backup. Sie zählt nicht zur Größenobergrenze; auf der Platte sind also bis zu Obergrenze + rund 66 MB nötig, dazu die Reserve freier Seiten (1/64 der Grenze, siehe Zeile „Obergrenze“). `journal_size_limit` ist bewusst nicht gesetzt: Kürzen nach jedem Checkpoint würde die Datei immer wieder neu anlegen lassen, ohne den Höchstbedarf zu senken, `foreign_keys=ON`, `auto_vacuum=INCREMENTAL` (neue Dateien). Jeder Schreibvorgang ist eine Transaktion (`BEGIN IMMEDIATE` … `COMMIT`). Ein Prozessabbruch verliert nur den noch nicht geschriebenen Puffer, also bis zu `flush_interval_s` Daten (Standard 60 s; nach Schreibfehlern zusätzlich die Wartezeit des Backoffs), Test mit `SIGKILL`. Bei Stromausfall können mit `synchronous=NORMAL` zusätzlich alle Transaktionen fehlen, die seit dem letzten Checkpoint noch nicht auf dem Datenträger synchronisiert sind; durch den langen Checkpoint ist dieses Fenster größer als mit dem SQLite-Standard. In der Praxis begrenzt das Zurückschreiben des Betriebssystems das meist auf rund 30 s, garantiert ist das nicht. Die Datei bleibt in jedem Fall konsistent. |
-| Integrität beim Öffnen | Versionsprüfung und `PRAGMA quick_check` über eine **schreibgeschützte** Verbindung (eine schreibende Verbindung würde beim Schließen eine `-wal`-Datei neben einer unlesbaren Datei löschen). Meldet SQLite Beschädigung (`SQLITE_CORRUPT`, `SQLITE_NOTADB`) oder liefert die Prüfung Befunde, wird die Datei samt `-wal`/`-shm` in `<name>.corrupt-<UTC-Zeit>` umbenannt (nie gelöscht; zuerst die Hauptdatei, dann `-wal`/`-shm`; schlägt ein Schritt fehl, wird alles zurückbenannt und mit `StorageError` gemeldet), im Log als Fehler und in `system/status` (`storage.set_aside`, `set_aside_reason`) gemeldet; danach entsteht eine neue leere Datenbank. Gesperrte oder nicht lesbare Dateien gelten nicht als beschädigt, sondern brechen nach höchstens 5 s Wartezeit mit `StorageError` ab. Startdauer gemessen (1 GB, 14 Mio. Rohzeilen, NVMe, Datei im Seitencache): `quick_check` 2,3 s, Zeilenzählung 0,07 s; die Zählung bleibt daher im Startpfad. Auf SD-Karten und ohne Cache ist ein Vielfaches zu erwarten (nicht gemessen). |
-| Datensicherung (HA) | `pause()` setzt zuerst die Pause, wartet dann auf einen laufenden Schreib- oder Aufräumschritt, schreibt den Puffer ein letztes Mal und führt einen WAL-Checkpoint aus. Nach der Rückkehr ändert nichts mehr die Datei (Test mit Prüfsumme): Schreiben und Aufräumen prüfen die Pause unter der Sperre, ein laufendes Aufräumen bricht ab. Lesende Abfragen bleiben möglich und schreiben während der Pause nicht. Weitere Daten werden bis zur Puffergrenze gesammelt. `resume()` setzt fort. Die Pause bleibt auch gesetzt, wenn `pause()` fehlschlägt oder abgebrochen wird (die Daten bleiben dann im Puffer); Aufrufer rufen `resume()` deshalb in einem `finally` auf. HA: Backup-Plattform [`backup.py`](../custom_components/azd/backup.py) ruft `pause()` in `async_pre_backup` und `resume()` in `async_post_backup` auf; HA ruft `async_post_backup` auch nach Fehlern auf (geprüft in HA 2026.11: `finally` im Backup-Ablauf). Ein Supervisor-Backup meldet Beginn und Ende als getrennte Aufrufe, daher endet die Pause spätestens nach 30 Minuten von selbst. Wird `async_pre_backup` abgebrochen, wird sofort fortgesetzt. |
+| Library | `sqlite3` from the standard library; no runtime dependency |
+| Thread model | A dedicated worker thread (`ThreadPoolExecutor(max_workers=1)`, name `azd-storage`) owns the connection and runs **every** database access. The event loop only fills buffers and waits asynchronously. Running writes are not aborted when the caller is cancelled; the cancelled caller waits until the job in the thread is done. Write and cleanup steps run under one shared lock. Measured (test, writing and deleting 200,000 rows, about 4 s of work): event loop delay at most about 12 ms. |
+| Life cycle | `configure` → `open` (checks, sets aside, migrates, returns devices) → `run` as background task `storage` → `close` (writes the buffer, checkpoint, closes). `Core.start` and `Core.stop` control this. |
+| Opening in the background | `Core.start(wait_for_storage=False)` (HA) opens the file in the background task `storage`, because `quick_check` can take a while on slow media. Instances connect immediately; `Core.ingest`, however, waits until the stored devices have been loaded back. Messages thus pile up in the queue of the transport (10,000 per instance, overflow counted as `mqtt_queue_dropped` of the diagnosis). What is dropped there is only counted by the transport; it does **not** appear as `data_gap` in the history (there is no gap report for it yet). **Why** wait instead of processing at once: otherwise address timelines would arise twice (live and stored) and address changes would be reported wrongly. Until then queries return `unavailable` ("storage is not ready yet"); `system/status` shows `storage.ready`. `system/status` only names file names, no folders (`path`, `set_aside`, error texts); full paths are in the log and in the HA repairs (the interface only shows file names). If opening fails (`StorageError`, also a newer database), the core switches to `MemoryStorage` (live data, history in memory only), takes over the existing buffer and reports the reason in `Core.storage_failure` or `storage.failure` (`storage_too_new` for a newer file). Without `wait_for_storage=False` (tests, command line), `start` opens the file beforehand and passes on a `StorageError`. |
+| File | The directory is created (`0700`), the file with permissions `0600`; `-wal`/`-shm` get the same permissions. The runtime sets the path, in HA `/config/azd/azd.db`. Operation, backup and restore: [INSTALLATION_HA.md](INSTALLATION_HA.md#history-database). |
+| Journal | WAL, `synchronous=NORMAL`, `wal_autocheckpoint=10000` (checkpoint only after about 40 MB instead of 4 MB; frequently changed pages are thus copied into the main file less often, according to the load test 38 % fewer bytes written, see [ARCHITEKTUR.md](ARCHITEKTUR.md#load-target)). In return the `-wal` file usually takes about 40 MB, more after large transactions (66 MB = 63 MiB at the size limit in the load test), and keeps this size until the next close or backup. It does not count towards the size limit; on disk up to the limit + about 66 MB are therefore needed, plus the reserve of free pages (1/64 of the limit, see row "Limit"). `journal_size_limit` is deliberately not set: truncating after every checkpoint would make the file be created again and again without lowering the peak need, `foreign_keys=ON`, `auto_vacuum=INCREMENTAL` (new files). Every write is one transaction (`BEGIN IMMEDIATE` … `COMMIT`). A process abort only loses the buffer not yet written, i.e. up to `flush_interval_s` of data (default 60 s; after write errors also the waiting time of the backoff), tested with `SIGKILL`. On a power failure, with `synchronous=NORMAL` all transactions that have not yet been synchronised to the medium since the last checkpoint can be missing as well; because of the long checkpoint this window is larger than with the SQLite default. In practice the write-back of the operating system usually limits this to about 30 s, but that is not guaranteed. The file stays consistent in every case. |
+| Integrity on opening | Version check and `PRAGMA quick_check` over a **read-only** connection (a writing connection would delete a `-wal` file next to an unreadable file on closing). If SQLite reports corruption (`SQLITE_CORRUPT`, `SQLITE_NOTADB`) or the check returns findings, the file including `-wal`/`-shm` is renamed to `<name>.corrupt-<UTC time>` (never deleted; first the main file, then `-wal`/`-shm`; if a step fails, everything is renamed back and reported with `StorageError`), reported as an error in the log and in `system/status` (`storage.set_aside`, `set_aside_reason`); then a new empty database is created. Locked or unreadable files do not count as corrupt but abort with `StorageError` after at most 5 s of waiting. Startup duration measured (1 GB, 14 million raw rows, NVMe, file in the page cache): `quick_check` 2.3 s, row count 0.07 s; the count therefore stays in the startup path. On SD cards and without cache a multiple is to be expected (not measured). |
+| Backup (HA) | `pause()` first sets the pause, then waits for a running write or cleanup step, writes the buffer one last time and runs a WAL checkpoint. After it returns nothing changes the file any more (test with checksum): writing and cleanup check the pause under the lock, a running cleanup aborts. Reading queries stay possible and do not write during the pause. Further data is collected up to the buffer limit. `resume()` continues. The pause also stays set if `pause()` fails or is cancelled (the data then stays in the buffer); callers therefore call `resume()` in a `finally`. HA: the backup platform [`backup.py`](../custom_components/azd/backup.py) calls `pause()` in `async_pre_backup` and `resume()` in `async_post_backup`; HA also calls `async_post_backup` after errors (checked in HA 2026.11: `finally` in the backup flow). A Supervisor backup reports start and end as separate calls, so the pause ends by itself after 30 minutes at the latest. If `async_pre_backup` is cancelled, it resumes at once. Not in the backup are the open ZeroStack slots (up to about 6 min, in the memory of the ZeroStack service, not in the write buffer): they are not lost during operation but written after the pause as always; only the copy ends earlier. **Why** not write them beforehand: the pause belongs to the storage layer, which does not know the ZeroStack service; for values that are only hints the extra coupling is not worth it. |
 
-### Schema und Migrationen
+### Schema and migrations
 
-Version in `PRAGMA user_version`, aktuell `DB_SCHEMA_VERSION = 5` ([`schema.py`](../core/src/azd_core/storage/schema.py)). `MIGRATIONS[i]` hebt Version `i` auf `i + 1`, jeweils in einer eigenen Transaktion; ein Fehler rollt den Schritt vollständig zurück. Freigegebene Migrationen werden nie geändert, Änderungen kommen als neue Migration hinzu.
+Version in `PRAGMA user_version`, currently `DB_SCHEMA_VERSION = 7` ([`schema.py`](../core/src/azd_core/storage/schema.py)). `MIGRATIONS[i]` lifts version `i` to `i + 1`, each in its own transaction; an error rolls the step back completely. Released migrations are never changed; changes are added as a new migration.
 
-| Version | Inhalt |
+| Version | Content |
 |---|---|
-| 1 | Grundschema: `meta`, `labels`, `devices`, `addresses`, `observations`, `rollups`, `rollup_values`, `events` |
-| 2 | `event_devices` (Geräte je Ereignis) für den Gerätefilter, aus der JSON-Spalte `events.devices` befüllt. Zugleich der erste echte Migrationsschritt. |
-| 3 | Schlüsselreihenfolge der Verdichtungen `(resolution, device_id, bucket, kind_id[, value_id])` statt `kind_id` vor `bucket`: ein Zeitraum eines Geräts ist so ein einziger Bereichszugriff auf den Primärschlüssel, für Abfragen wie für das Aufräumen (Test mit `EXPLAIN QUERY PLAN`). Der Migrationstest hebt eine Version-1-Datei mit Ereignis und Verdichtungen auf Version 3. |
-| 4 | `rollup_hist`: Anzahl je Dauerklasse für Perzentile, gleiche Schlüsselreihenfolge. Vorhandene Verdichtungen ab `purged_raw` (Rohwerte vollständig vorhanden, Standard 48 h) bekommen ihre Klassen aus den Rohwerten; ältere bekommen keine, Perzentile über solche Intervalle sind als unvollständig markiert ([Kennzahlen](#antwortzeit-histogramme-und-genauigkeit)). Tests: Version-3-Datei mit Rohwerten (Nachfüllen) und ohne (unvollständig). |
-| 5 | Rohwert-Index nach Zeitscheibe: `observations_slice` auf `(at / 120000, device_id, kind_id)` ersetzt `observations_series` auf `(device_id, kind_id, at)`. **Warum:** Mit der Reihe vorn landete jeder Schreibvorgang auf einer eigenen Indexseite je aktiver Reihe, verteilt über den ganzen Index, und das Löschen der ältesten Zeilen tat am anderen Ende dasselbe; am Lastziel war das der größte Teil der geschriebenen Bytes (Messung: [ARCHITEKTUR.md](ARCHITEKTUR.md#schreiblast-je-messwert)). Jetzt berührt ein Schreibvorgang nur die Seiten der laufenden 2-Minuten-Scheibe, und Löschen arbeitet zusammenhängend am Anfang des Index. Abfragen eines Geräts schlagen jede Scheibe ihres Zeitraums einzeln nach (höchstens 1 441 für 2 Tage, `RAW_SQL` mit `INDEXED BY`); `at` steht nicht im Index, der genaue Zeitraum wird an den Zeilen geprüft, die die Abfrage ohnehin liest. Ein Indexeintrag ist so mit rund 21 statt 25 Byte kleiner. Die Migration baut den neuen Index über alle vorhandenen Rohwerte (gemessen: 1 GiB mit 12 Mio. Rohzeilen 19,8 s einschließlich `quick_check` auf NVMe; auf SD-Karten länger; in HA läuft das Öffnen im Hintergrund) und überträgt danach das WAL in die Hauptdatei (`wal_checkpoint(TRUNCATE)`), damit kein WAL in Indexgröße liegen bleibt. Während des Neuaufbaus braucht SQLite vorübergehend freien Platz etwa in Größe des Index (bei 1 GiB rund 250 MB). Eine Datei der Version 5 lässt sich mit einer Beta der Version 4 nicht mehr öffnen (die ältere Version lehnt eine neuere Schemaversion ab); zurück geht es nur über eine Sicherung. Die Breite der Scheibe ist Teil des Schemas (`RAW_SLICE_MS`). Tests: Version-4-Datei mit Rohwerten, Abfrageplan (`EXPLAIN QUERY PLAN`), Werte an Scheibengrenzen gegen `MemoryStorage`. |
+| 1 | Base schema: `meta`, `labels`, `devices`, `addresses`, `observations`, `rollups`, `rollup_values`, `events` |
+| 2 | `event_devices` (devices per event) for the device filter, filled from the JSON column `events.devices`. At the same time the first real migration step. |
+| 3 | Key order of the rollups `(resolution, device_id, bucket, kind_id[, value_id])` instead of `kind_id` before `bucket`: a period of one device is thus a single range access on the primary key, for queries as well as for cleanup (test with `EXPLAIN QUERY PLAN`). The migration test lifts a version 1 file with an event and rollups to version 3. |
+| 4 | `rollup_hist`: count per duration class for percentiles, same key order. Existing rollups from `purged_raw` on (raw values completely present, default 48 h) get their classes from the raw values; older ones get none, percentiles over such intervals are marked as incomplete ([Metrics](#response-time-histograms-and-accuracy)). Tests: version 3 file with raw values (backfill) and without (incomplete). |
+| 5 | Raw value index by time slice: `observations_slice` on `(at / 120000, device_id, kind_id)` replaces `observations_series` on `(device_id, kind_id, at)`. **Why:** With the series first, every write landed on an index page of its own per active series, spread over the whole index, and deleting the oldest rows did the same at the other end; at the load target this was the largest part of the bytes written (measurement: [ARCHITEKTUR.md](ARCHITEKTUR.md#write-load-per-value)). Now a write only touches the pages of the current 2-minute slice, and deletion works contiguously at the start of the index. Queries of one device look up every slice of their period one by one (at most 1,441 for 2 days, `RAW_SQL` with `INDEXED BY`); `at` is not in the index, the exact period is checked on the rows the query reads anyway. An index entry is thus smaller, about 21 instead of 25 bytes. The migration builds the new index over all existing raw values (measured: 1 GiB with 12 million raw rows 19.8 s including `quick_check` on NVMe; longer on SD cards; in HA opening runs in the background) and then transfers the WAL into the main file (`wal_checkpoint(TRUNCATE)`), so that no index-sized WAL is left lying around. During the rebuild SQLite temporarily needs free space of about the size of the index (about 250 MB at 1 GiB). A version 5 file can no longer be opened by an AZD state with schema 4 (only development states before the first public version) (the older version rejects a newer schema version); the only way back is a backup. The width of the slice is part of the schema (`RAW_SLICE_MS`). Tests: version 4 file with raw values, query plan (`EXPLAIN QUERY PLAN`), values at slice boundaries against `MemoryStorage`. |
+| 6 | ZeroStack history: `zs_buckets` and `zs_instance` ([ZeroStack history](#zerostack-history)). Only new, empty tables; existing data stays untouched. Test: a version 5 file with an event is lifted, the event stays readable, slots written afterwards can be queried. |
+| 7 | ZeroStack hourly sums `zs_hours` (per `(hour, device_id)` the same sums and minima as `zs_buckets`, without last hop) and column `zs_instance.dropped` (default 0). Existing complete hours up to the hour of the newest slot are summed, `meta.zs_hours_until` shows up to where; the first write afterwards continues from there. **Why** a new version instead of changing version 6: version 6 already ran in development states before a release; a changed migration 6 would never reach these files (they are already at 6). Test: a version 6 file with history is lifted, the hourly sums match the calculation from the 5-minute slots. |
 
-Eine Datei mit höherer Version als bekannt wird mit `StorageError` („newer than this AZD supports“) abgelehnt und nicht verändert; `Core.start` bricht dann ab, ohne Instanzen zu verbinden.
+A file with a higher version than known is rejected with `StorageTooNewError` (a `StorageError`) ("newer than this AZD supports") and not changed. In HA (`Core.start(wait_for_storage=False)`) the core then continues with live data and history in memory only (`storage.failure`, `storage_too_new`, see "Opening in the background"); only when starting without opening in the background (tests, command line) does `Core.start` abort without connecting instances. **Back to an older AZD version:** a version before the ZeroStack history (schema 5, including 1.0.0-beta.1 and 1.0.0-beta.2) or before the hourly sums (schema 6, development states only) rejects a file from version 6 or 7 in this way; the history stays unchanged until a matching AZD runs again. Anyone who wants to go back permanently restores the backup from before the update ([INSTALLATION_HA.md](INSTALLATION_HA.md#history-database)); there is no downgrade migration step.
 
-| Tabelle | Inhalt |
+| Table | Content |
 |---|---|
-| `meta` | Schlüssel/Wert, z. B. `purged_raw`, `purged_5m`, `purged_1h`, `purged_events` (Zeitpunkt, vor dem Daten gelöscht wurden) |
-| `labels` | Wörterbuch aller Texte (Arten, Einheiten, Herkunft, Methode, Qualität, Textwerte, Gründe) → kleine Ganzzahl; spart Platz je Zeile |
-| `devices` | `id`, `instance_id`, `ieee`, `name`; eindeutig je `(instance_id, ieee)` |
-| `addresses` | Adresszeitleiste: `device_id`, `valid_from`, `nwk`, `valid_to` |
-| `observations` | Rohmessungen: `device_id`, `kind_id`, `at`, `num` (Zahl, Typ bleibt erhalten) **oder** `text_id`, `unit_id`, `provenance_id`, `method_id`, `quality_id`, `reason_id` (`unavailable_reason`). Indizes `(at / 120000, device_id, kind_id)` (Zeitscheibe von 2 min vorn, ab Version 5) und `(at)` |
-| `rollups` | Verdichtung je `(resolution, device_id, bucket, kind_id)`: `unit_id`, `count`, `missing`, `degraded`, `numeric`, `total`, `low`, `high` |
-| `rollup_values` | Anzahl je Textwert: `(resolution, device_id, bucket, kind_id, value_id)` → `count` |
-| `rollup_hist` | Anzahl je Dauerklasse (nur Einheit `ms`): `(resolution, device_id, bucket, kind_id, class)` → `count`; wird mit der Verdichtung gelöscht |
-| `events` | alle Felder von `DiagnosticEvent`; `devices` und `details` als JSON; Indizes `(at, id)` und `(instance_id, at, id)` |
-| `event_devices` | `(ieee, event_id)`, wird mit dem Ereignis gelöscht |
+| `meta` | key/value, e.g. `purged_raw`, `purged_5m`, `purged_1h`, `purged_events` (point in time before which data was deleted) |
+| `labels` | dictionary of all texts (kinds, units, provenance, method, quality, text values, reasons) → small integer; saves space per row |
+| `devices` | `id`, `instance_id`, `ieee`, `name`; unique per `(instance_id, ieee)` |
+| `addresses` | address timeline: `device_id`, `valid_from`, `nwk`, `valid_to` |
+| `observations` | raw measurements: `device_id`, `kind_id`, `at`, `num` (number, type is kept) **or** `text_id`, `unit_id`, `provenance_id`, `method_id`, `quality_id`, `reason_id` (`unavailable_reason`). Indexes `(at / 120000, device_id, kind_id)` (2-minute time slice first, from version 5) and `(at)` |
+| `rollups` | rollup per `(resolution, device_id, bucket, kind_id)`: `unit_id`, `count`, `missing`, `degraded`, `numeric`, `total`, `low`, `high` |
+| `rollup_values` | count per text value: `(resolution, device_id, bucket, kind_id, value_id)` → `count` |
+| `rollup_hist` | count per duration class (unit `ms` only): `(resolution, device_id, bucket, kind_id, class)` → `count`; deleted together with the rollup |
+| `events` | all fields of `DiagnosticEvent`; `devices` and `details` as JSON; indexes `(at, id)` and `(instance_id, at, id)` |
+| `event_devices` | `(ieee, event_id)`, deleted together with the event |
+| `zs_buckets` | ZeroStack history per `(bucket, device_id)` (5 min), columns see [ZeroStack history](#zerostack-history) |
+| `zs_instance` | ZeroStack values of the instance per `(bucket, instance_id)`: `dup_overflow`, `topo_reads`, `topo_entries`, `dropped` (lost values, gap) |
+| `zs_hours` | ZeroStack hourly sums per `(hour, device_id)` for completed hours ([ZeroStack history](#zerostack-history)) |
 
-### Gesammeltes Schreiben
+### Batched writing
 
-| Regel | Wert |
+| Rule | Value |
 |---|---|
-| Puffer Beobachtungen | höchstens `storage.buffer_limit` (Standard 50 000) |
-| Puffer Ereignisse | höchstens 10 000 |
-| Geräte | je Gerät nur der neueste Stand; wird nie verworfen |
-| Schreiben | alle `flush_interval_s` Sekunden (Standard 120, früher 60: schont SD-Karten) oder sofort, sobald der Puffer `min(5000, buffer_limit / 2)` Beobachtungen enthält; außerdem vor jeder Abfrage, vor `pause`, nach `resume` und in `close`. Beim Lastziel (rund 200 Beobachtungen/s) greift damit etwa alle 25 s die Größenschwelle von 5 000, im Netz des Nutzers (rund 10/s) das Intervall. Der Puffer (50 000) reicht beim Lastziel für gut 4 Minuten, bevor etwas verworfen würde, etwa wenn das Schreiben scheitert oder eine Backup-Pause so lange dauert. |
-| Beim Beenden | Jedes geordnete Beenden schreibt den Puffer vollständig, bevor die Datei geschlossen wird: `Core.stop` (HA-Stopp und -Neustart), das Entladen oder Neuladen eines HA-Eintrags (`write_open_intervals`: Puffer und offene Intervalle, die gemeinsame Datei bleibt offen), das Ende einer HA-Backup-Pause (`resume` weckt das Schreiben) und ein Stopp während einer Backup-Pause (`close` hebt die Pause auf). Gemessen (Lasttest): ein voller Puffer von rund 48 000 Beobachtungen ist auf einer 1-GiB-Datei in 1,4 s geschrieben (NVMe, siehe [Lastziel](ARCHITEKTUR.md#lastziel)). Auf langsamen Datenträgern (SD-Karte) kann das Schließen mit dem abschließenden Checkpoint des WAL (bis rund 66 MB) länger dauern; die Daten sind dann aber schon im WAL gesichert (nicht gemessen, siehe [Lastziel](ARCHITEKTUR.md#lastziel)). **Folge des Intervalls:** Bei hartem Abbruch (SIGKILL, OOM, Ablauf der Stopp-Frist) fehlen bis zu `flush_interval_s` Daten (beim Lastziel bis zu rund 25 s, dann greift die Größenschwelle); bei Stromausfall siehe Zeile „Journal“. Offene 5-Minuten- und Stundenintervalle werden beim nächsten Start aus den Rohdaten neu berechnet (siehe [Verdichtung](#verdichtung)). |
-| Überlauf | Neue Einträge jenseits der Grenze werden verworfen und gezählt (`dropped_observations`, `dropped_events`). Beim nächsten Schreiben entsteht je Instanz ein Ereignis `data_gap` mit `details.source = "storage_buffer"`, Anzahl und Zeitraum (`from`, `to`) der verworfenen Daten; es wird gespeichert und über den `EventBus` verteilt. Statistik-Abfragen führen es unter `gaps` auf. |
-| Nicht speicherbare Werte | Vor dem Puffern geprüft: Zahlen endlich und im 64-Bit-Bereich, `at` zwischen 0 und Ende 9999, `details` als reines JSON (ohne `NaN`). Ungültiges wird verworfen, als `not_storable` und verworfen gezählt und im Lücken-Ereignis (`details.not_storable`) ausgewiesen. |
-| Fehler durch einzelne Einträge | Scheitert ein Stapel an seinen Daten (`IntegrityError`, `DataError`, `InterfaceError`, `OverflowError`, `ValueError`, `TypeError`), wird er halbiert, bis der Eintrag gefunden ist; nur dieser wird verworfen und gezählt, der Rest geschrieben. |
-| Sonstige Schreibfehler (Platte, E/A) | Der noch nicht geschriebene Teil kommt vor neuere Daten zurück in den Puffer (innerhalb der Grenzen). Wiederholung mit exponentieller Wartezeit 1, 2, 4 … 60 s (`write_backoff_s`), danach Rückkehr auf 0. Jede Fehlerart wird einmal mit Traceback geloggt, Wiederholungen nur gezählt (`write_errors`, `maintenance_errors`, `last_error`). Nach einem erfolgreichen Schreiben bzw. Aufräumlauf wird das wieder freigegeben (Meldung „working again“), ein späterer erneuter Ausfall erscheint also wieder vollständig im Log. `close` und `pause` versuchen trotz Wartezeit ein letztes Mal zu schreiben; was dann nicht geschrieben werden kann, wird als verworfen gezählt. |
-| Abbruch während des Schreibens | Ein abgebrochener Aufrufer (z. B. `pause()` oder die Hintergrundaufgabe) wartet, bis der laufende Datenbankschritt fertig ist. Was danach noch nicht geschrieben ist – auch die restlichen Teile einer Fehlereingrenzung –, kommt zurück in den Puffer; bereits geschriebene Teile werden nicht wiederholt. Der Abbruch zählt nicht als Schreibfehler und wird danach weitergegeben; `close` schreibt den Rest. |
-| Fehler nach dem `COMMIT` | Statuszahlen nach erfolgreichem Schreiben werden getrennt gelesen; ein Fehler dort gilt nicht als Schreibfehler, nichts wird doppelt geschrieben. |
+| Observation buffer | at most `storage.buffer_limit` (default 50,000) |
+| Event buffer | at most 10,000 |
+| Devices | only the newest state per device; never dropped |
+| Writing | every `flush_interval_s` seconds (default 120, formerly 60: spares SD cards) or immediately as soon as the buffer holds `min(5000, buffer_limit / 2)` observations; also before every query, before `pause`, after `resume` and in `close`. At the load target (about 200 observations/s) the size threshold of 5,000 thus takes effect about every 25 s, in the user's network (about 10/s) the interval. The buffer (50,000) lasts a good 4 minutes at the load target before anything would be dropped, for example if writing fails or a backup pause lasts that long. |
+| On shutdown | Every orderly shutdown writes the buffer completely before the file is closed: `Core.stop` (HA stop and restart), unloading or reloading an HA entry (`write_open_intervals`: buffer and open intervals, the shared file stays open), the end of an HA backup pause (`resume` wakes up writing) and a stop during a backup pause (`close` lifts the pause). Measured (load test): a full buffer of about 48,000 observations is written in 1.4 s on a 1 GiB file (NVMe, see [Load target](ARCHITEKTUR.md#load-target)). On slow media (SD card) closing with the final checkpoint of the WAL (up to about 66 MB) can take longer; the data is then already safe in the WAL, though (not measured, see [Load target](ARCHITEKTUR.md#load-target)). **Consequence of the interval:** on a hard abort (SIGKILL, OOM, expiry of the stop deadline) up to `flush_interval_s` of data is missing (at the load target up to about 25 s, then the size threshold takes effect); for a power failure see row "Journal". Open 5-minute and hourly intervals are recomputed from the raw data at the next start (see [Rollups](#rollups)). |
+| Overflow | New entries beyond the limit are dropped and counted (`dropped_observations`, `dropped_events`). At the next write, one event `data_gap` per instance arises with `details.source = "storage_buffer"`, count and period (`from`, `to`) of the dropped data; it is stored and distributed via the `EventBus`. Statistics queries list it under `gaps`. |
+| Values that cannot be stored | Checked before buffering: numbers finite and within the 64-bit range, `at` between 0 and the end of 9999, `details` as pure JSON (without `NaN`). Invalid data is dropped, counted as `not_storable` and dropped, and reported in the gap event (`details.not_storable`). |
+| Errors caused by single entries | If a batch fails because of its data (`IntegrityError`, `DataError`, `InterfaceError`, `OverflowError`, `ValueError`, `TypeError`), it is halved until the entry is found; only this one is dropped and counted, the rest is written. |
+| Other write errors (disk, I/O) | The part not yet written goes back into the buffer ahead of newer data (within the limits). Retry with exponential waiting time 1, 2, 4 … 60 s (`write_backoff_s`), then back to 0. Every error type is logged once with traceback, repetitions are only counted (`write_errors`, `maintenance_errors`, `last_error`). After a successful write or cleanup run this is released again (message "working again"), so a later new failure appears completely in the log again. `close` and `pause` try to write one last time despite the waiting time; what cannot be written then is counted as dropped. |
+| Cancellation during writing | A cancelled caller (e.g. `pause()` or the background task) waits until the running database step is done. What is still not written afterwards – including the remaining parts of an error bisection – goes back into the buffer; parts already written are not repeated. The cancellation does not count as a write error and is passed on afterwards; `close` writes the rest. |
+| Errors after the `COMMIT` | Status figures after a successful write are read separately; an error there does not count as a write error, nothing is written twice. |
 
-### Verdichtung
+### Rollups
 
-Verdichtet wird beim Schreiben: Jeder Stapel wird je `(Gerät, Art, Intervall)` zusammengefasst. **Laufende Intervalle bleiben im Arbeitsspeicher**: Die Zusammenfassungen offener 5-Minuten- und Stundenintervalle liegen im Speicher-Thread und werden erst geschrieben, wenn das Intervall abgeschlossen ist, und zwar einmal, beim ersten Schreiben mindestens `ROLLUP_CLOSE_DELAY_MS` (60 s) nach dem Intervallende. **Warum:** Vorher wurde jede Verdichtungszeile bei jedem Schreiben (alle 60 s) neu geschrieben; am Lastziel war das der größte Teil der Schreiblast (siehe [Lastziel](ARCHITEKTUR.md#lastziel)), was SD-Karten und eMMC belastet.
+Rollups are built while writing: every batch is summarised per `(device, kind, interval)`. **Running intervals stay in memory**: the summaries of open 5-minute and hourly intervals live in the storage thread and are only written when the interval has completed, and then once, at the first write at least `ROLLUP_CLOSE_DELAY_MS` (60 s) after the end of the interval. **Why:** Before, every rollup row was rewritten at every write (every 60 s); at the load target this was the largest part of the write load (see [Load target](ARCHITEKTUR.md#load-target)), which strains SD cards and eMMC.
 
-| Regel | Verhalten |
+| Rule | Behaviour |
 |---|---|
-| Rohdaten | unverändert bei jedem Schreiben (alle `flush_interval_s`) in einer Transaktion |
-| Abschluss | Ein Intervall `[b, b + Länge)` ist ab `b + Länge + 60 s` fällig. Die Wartezeit deckt die Verzögerung des Sammlers (Batches alle 5 s). Fällige Intervalle werden gesammelt: Geschrieben wird im ersten Schreibvorgang ab `ROLLUP_CLOSE_BATCH_MS` (15 min) nach dem Fälligwerden des ältesten offenen Intervalls, und dann alle bis dahin fälligen zusammen (bei laufendem Verkehr also je vier 5-Minuten-Werte zusammen, alle 20 min; ein Stundenwert 16 min nach der vollen Stunde). **Warum:** Ein Schreibvorgang ändert je Gerät und Tabelle eine Seite, gleich ob er ein oder vier Intervalle trägt; im Zeitraffer am Lastziel sinkt die Schreiblast dadurch an der Größengrenze um gut ein Drittel ([ARCHITEKTUR.md](ARCHITEKTUR.md#speicherbereinigung-und-restliche-schreiblast)). Dafür liegen bis zu drei 5-Minuten-Intervalle mehr im Speicher, und alle 20 min dauert ein Schreibvorgang länger. Kommen keine neuen Daten, schreibt die Hintergrundschleife fällige Intervalle trotzdem (spätestens nach `flush_interval_s`); vor jedem Aufräumschritt werden fällige Intervalle geschrieben, damit die Aufbewahrung nicht vor ihnen läuft (Ausnahme: während der Wartezeit nach Schreibfehlern; ein danach geschriebenes, schon gekürztes Intervall kann dann wieder erscheinen). |
-| Nachzügler | Werte zu einem schon geschriebenen Intervall (verspätete Beobachtungen bis 24 h, siehe Normalisierer) werden in derselben Transaktion wie ihre Rohdaten zur bestehenden Zeile addiert. Werte mit Zeitstempel in einem künftigen Intervall (Uhr der Quelle vorgehend) werden ebenso sofort addiert und nicht im Speicher gehalten. |
-| Abfragen | `stats/query` liest die geschriebenen Zeilen und addiert die offenen Intervalle aus dem Speicher (im selben Thread, ohne sie zu schreiben); das laufende Intervall ist damit so aktuell wie der letzte Schreibvorgang. Ergebnis identisch mit der Berechnung aus den Rohdaten (Test gegen `MemoryStorage`). |
-| Beenden und Backup | `close` (`Core.stop`: HA-Stopp), `write_open_intervals` (Entladen eines HA-Eintrags; der gemeinsame Speicher läuft weiter) und `pause` (vor dem HA-Backup, vor dem Checkpoint) schreiben alle offenen Intervalle. Spätere Werte desselben Intervalls werden danach addiert. |
-| Harter Abbruch | Solange offene Intervalle nur im Speicher liegen, steht in `meta` je Auflösung der Beginn des ältesten offenen Intervalls (`open_5m`, `open_1h`; nur bei Änderung geschrieben). Findet der Start diese Marke, wurde der letzte Lauf nicht geordnet beendet: Die Verdichtungen ab der Marke werden gelöscht und in einer Transaktion aus den Rohdaten neu berechnet (Rohdaten werden ja bei jedem Schreiben gesichert). Damit geht bei Absturz, `SIGKILL` oder Stromausfall nichts zusätzlich verloren, nur wie bisher der ungeschriebene Puffer. Ausnahme: Sind die Rohdaten eines offenen Intervalls schon gelöscht (Rohdaten-Aufbewahrung von 1 h oder Kürzen an der Größengrenze bis unter 6 h), bleibt dieses Intervall wie geschrieben; dann fehlt der im Speicher gehaltene Teil dieses Intervalls (bei 1 h Rohdaten-Aufbewahrung im ungünstigsten Fall der ungeschriebene Teil der vorigen Stunde, die bis zu 16 min nach ihrem Ende offen bleibt). `system/status` meldet die Anzahl neu berechneter Zeilen (`open_rollups.recovered`), das Log eine Warnung. Scheitert die Neuberechnung (etwa volle Platte), öffnet AZD die Datei trotzdem, behält die Marken und versucht es beim nächsten Start erneut. Tests: Prozessabbruch mit `SIGKILL`, simulierter Absturz mit Vergleich gegen die Rohdaten, gelöschte Rohdaten, gescheiterte Neuberechnung. |
-| Speichergrenze | Höchstens `OPEN_ROLLUP_LIMIT` = 100 000 Einträge (Reihe × Intervall, je rund 280 Byte mit Zahlwerten samt Verwaltung, mit Textwerten mehr; 100 000 Einträge rund 30 MB; im Zeitraffer am Lastziel höchstens 41 610 Einträge, rund 11,5 MB). Wird sie überschritten, werden alle offenen Einträge sofort geschrieben (`open_rollups.spills`, einmal als Warnung im Log); spätere Werte werden addiert. Gemessener Bedarf siehe [Lastziel](ARCHITEKTUR.md#lastziel). |
-| Zähler | `rows.rollups_5m`/`rollups_1h` zählen geschriebene Zeilen; offene Intervalle stehen in `open_rollups.entries`. |
+| Raw data | unchanged at every write (every `flush_interval_s`) in one transaction |
+| Closing | An interval `[b, b + length)` is due from `b + length + 60 s`. The waiting time covers the delay of the collector (batches every 5 s). Due intervals are batched: they are written in the first write from `ROLLUP_CLOSE_BATCH_MS` (15 min) after the oldest open interval became due, and then all intervals due by then together (with ongoing traffic therefore four 5-minute values together, every 20 min; an hourly value 16 min after the full hour). **Why:** A write changes one page per device and table, whether it carries one or four intervals; in the time lapse at the load target this lowers the write load at the size limit by a good third ([ARCHITEKTUR.md](ARCHITEKTUR.md#garbage-collection-and-remaining-write-load)). In return up to three more 5-minute intervals lie in memory, and every 20 min a write takes longer. If no new data arrives, the background loop still writes due intervals (at the latest after `flush_interval_s`); due intervals are written before every cleanup step so that retention does not run ahead of them (exception: during the waiting time after write errors; an interval written after that and already trimmed can then reappear). |
+| Late values | Values for an interval already written (late observations up to 24 h, see normaliser) are added to the existing row in the same transaction as their raw data. Values with a timestamp in a future interval (source clock running ahead) are likewise added immediately and not held in memory. |
+| Queries | `stats/query` reads the written rows and adds the open intervals from memory (in the same thread, without writing them); the running interval is thus as current as the last write. The result is identical to computing from the raw data (test against `MemoryStorage`). |
+| Shutdown and backup | `close` (`Core.stop`: HA stop), `write_open_intervals` (unloading an HA entry; the shared storage keeps running) and `pause` (before the HA backup, before the checkpoint) write all open intervals. Later values of the same interval are added afterwards. |
+| Hard abort | As long as open intervals only lie in memory, `meta` holds per resolution the start of the oldest open interval (`open_5m`, `open_1h`; only written on change). If startup finds this marker, the last run did not end in an orderly way: the rollups from the marker on are deleted and recomputed from the raw data in one transaction (raw data is saved at every write, after all). This way nothing extra is lost on a crash, `SIGKILL` or power failure, only the unwritten buffer as before. Exception: if the raw data of an open interval has already been deleted (raw data retention of 1 h, or trimming at the size limit to below 6 h), this interval stays as written; then the part of this interval held in memory is missing (with 1 h raw data retention in the worst case the unwritten part of the previous hour, which stays open up to 16 min after its end). `system/status` reports the number of recomputed rows (`open_rollups.recovered`), the log a warning. If recomputing fails (for example a full disk), AZD opens the file anyway, keeps the markers and tries again at the next start. Tests: process abort with `SIGKILL`, simulated crash with comparison against the raw data, deleted raw data, failed recomputation. |
+| Memory limit | At most `OPEN_ROLLUP_LIMIT` = 100,000 entries (series × interval, about 280 bytes each with numeric values including overhead, more with text values; 100,000 entries about 30 MB; in the time lapse at the load target at most 41,610 entries, about 11.5 MB). If it is exceeded, all open entries are written immediately (`open_rollups.spills`, once as a warning in the log); later values are added. Measured need see [Load target](ARCHITEKTUR.md#load-target). |
+| Counters | `rows.rollups_5m`/`rollups_1h` count written rows; open intervals are in `open_rollups.entries`. |
 
-Intervalle sind an UTC ausgerichtet: `bucket = at - at mod Länge`, Beginn inklusive, Ende exklusiv. Eine Beobachtung genau auf der Grenze gehört zum neuen Intervall.
+Intervals are aligned to UTC: `bucket = at - at mod length`, start inclusive, end exclusive. An observation exactly on the boundary belongs to the new interval.
 
-| Aggregat | Bedeutung |
+| Aggregate | Meaning |
 |---|---|
-| `count` | alle Beobachtungen, auch ohne Wert |
-| `missing` | Beobachtungen ohne Wert (`unavailable_reason`); gehen nie als `0` in Summe, Minimum oder Mittelwert ein |
-| `degraded` | Beobachtungen mit Qualität `limited` oder `unreliable` |
-| `numeric_count`, `sum`, `min`, `max`, `mean` | nur Zahlenwerte; `mean = sum / numeric_count`, ohne Zahlenwerte `null` |
-| `values` | Textwerte mit Anzahl, z. B. `last_hop` (`self` oder IEEE bzw. `nwk:0x…`), `route_record` (Relay-Liste oder `direct`), `request_outcome` (`ok`, `timeout`, …) |
-| `histogram` | nur bei Dauern (Einheit `ms`) mit mindestens einem Wert: Klassennummer (als Text) → Anzahl; fehlt sonst, damit andere Aggregate unverändert bleiben |
+| `count` | all observations, also those without a value |
+| `missing` | observations without a value (`unavailable_reason`); never go into sum, minimum or mean as `0` |
+| `degraded` | observations with quality `limited` or `unreliable` |
+| `numeric_count`, `sum`, `min`, `max`, `mean` | numeric values only; `mean = sum / numeric_count`, `null` without numeric values |
+| `values` | text values with count, e.g. `last_hop` (`self` or IEEE or `nwk:0x…`), `route_record` (relay list or `direct`), `request_outcome` (`ok`, `timeout`, …) |
+| `histogram` | only for durations (unit `ms`) with at least one value: class number (as text) → count; missing otherwise, so that other aggregates stay unchanged |
 
-**Kategoriale Arten:** Für Textwerte gibt es keine Mittelwerte; gezählt wird jede Ausprägung je Intervall. Daraus ergeben sich Anteile (z. B. Anteil `timeout` an allen Anfragen, Router-Nutzung über `last_hop`) mit nachvollziehbarer Bezugsgröße `count`. Die Zuordnung erfolgt nach Werttyp, nicht nach fester Artenliste. Wechsel zwischen aufeinanderfolgenden Werten (Routing-Änderungen) lassen sich aus Zählungen nicht ableiten; dafür bleiben die Rohdaten und später das Routing-Modul zuständig. **Dauern:** Zahlenwerte mit Einheit `ms` werden zusätzlich je Dauerklasse gezählt (`histogram`); daraus entstehen Median und p95 über beliebige Zeiträume ([Kennzahlen](#antwortzeit-histogramme-und-genauigkeit)).
+**Categorical kinds:** there are no means for text values; every value is counted per interval. Shares follow from this (e.g. share of `timeout` in all requests, router usage via `last_hop`) with a traceable reference quantity `count`. The assignment follows the value type, not a fixed list of kinds. Changes between consecutive values (routing changes) cannot be derived from counts; the raw data and later the routing module remain responsible for that. **Durations:** numeric values with unit `ms` are additionally counted per duration class (`histogram`); median and p95 over any period are derived from this ([Metrics](#response-time-histograms-and-accuracy)).
 
-### Aufbewahrung und Größenobergrenze
+### Retention and size limit
 
-Läuft alle 60 Sekunden in `run` (auch bei längerem Schreibintervall), in kleinen Transaktionen (höchstens 20 000 Zeilen bzw. 50 Geräte je Schritt; im Lasttest an der Größengrenze 16 % weniger Schreiblast und halbe Aufräumzeit gegenüber 5 000 Zeilen). Vor jedem Schritt wird ein fälliges Schreiben ausgeführt (Intervall oder Puffergröße erreicht), sodass Aufräumen das Schreiben nicht aufhält. Ein Durchlauf endet nach 10 s; die Zeit wird vor jedem Schritt geprüft, ein Lauf kann sie also um einen Schritt überschreiten (gemessen bis rund 0,5 s auf NVMe). Ein abgebrochener Lauf geht nach 1 s weiter statt erst nach einer Minute. Pause und Schließen beenden einen Durchlauf am nächsten Schritt. Zeitquelle ist der Port `Clock` (Tests mit simulierter Zeit).
+Runs every 60 seconds in `run` (also with a longer write interval), in small transactions (at most 20,000 rows or 50 devices per step; in the load test at the size limit 16 % less write load and half the cleanup time compared with 5,000 rows). Before every step a due write is carried out (interval or buffer size reached), so that cleanup does not hold up writing. A pass ends after 10 s; the time is checked before every step, so a run can exceed it by one step (measured up to about 0.5 s on NVMe). An aborted run continues after 1 s instead of only after a minute. Pause and close end a pass at the next step. The time source is the port `Clock` (tests with simulated time).
 
-| Daten | Standard | Löschregel |
+| Data | Default | Deletion rule |
 |---|---|---|
-| Rohmessungen | 48 h | `at` älter als Grenze |
-| 5-Minuten-Werte | 14 Tage | Intervallbeginn vor der auf 5 min abgerundeten Grenze, je Gerät ein Bereichszugriff auf den Primärschlüssel; nur wenn sich die Grenze seit dem letzten vollständigen Durchlauf verschoben hat |
-| Stundenwerte | 90 Tage | wie oben, stundenweise |
-| Ereignisse | 90 Tage | `at` älter als Grenze |
-| Obergrenze | 1 GB (1 GiB) | Genutzte Seiten der Hauptdatei (`(page_count - freelist_count) × page_size`, ohne WAL) über der Grenze: Es wird in dieser Reihenfolge gekürzt, jeweils das Älteste zuerst (`SHRINK_ORDER` in [`database.py`](../core/src/azd_core/storage/database.py)): 1. Rohmessungen älter als 6 h, 2. 5-Minuten-Werte älter als 24 h, 3. Stundenwerte älter als 7 Tage, 4. übrige 5-Minuten-Werte, 5. übrige Stundenwerte, 6. Ereignisse, 7. erst zuletzt die jüngsten 6 h Rohmessungen, damit die Grenze immer hält. **Warum:** Ohne Schutz würden am Lastziel die Rohmessungen ganz verdrängt (Verdichtungen allein brauchen dort mehr als 1 GB); 24 h 5-Minuten-Werte und 7 Tage Stundenwerte decken die Ansichten 24 h und 7 Tage in ihrer Auflösung. Je Schritt: 20 000 Rohmessungen (Index auf `at`; Zeilen mit demselben Zeitstempel wie die letzte gehen mit, je Schritt fallen so bis rund 1,4 MB weg; bei der kleinsten Grenze von 16 MB wird also bis rund 9 % mehr gekürzt als nötig), 1 h 5-Minuten-Werte, 1 Tag Stundenwerte, 1 h Ereignisse. Das älteste Intervall wird je Gerät über den Primärschlüssel gesucht und je Gerät gelöscht, ohne die Tabelle zu durchsuchen. Danach gibt `incremental_vacuum` freie Seiten ans Dateisystem zurück, aber nur, was über einer Reserve von 1/64 der Grenze liegt (16 MiB bei 1 GiB, `VACUUM_RESERVE_DIVISOR`). **Warum:** Die freien Seiten jeder Minute nehmen die nächsten Schreibvorgänge wieder auf; sie jede Minute zurückzugeben, verschob Seiten und kostete an der Grenze 16 % der geschriebenen Bytes. Die Datei kann dadurch um bis zu diese Reserve größer sein als die Grenze. |
+| Raw measurements | 48 h | `at` older than the limit |
+| 5-minute values | 14 days | interval start before the limit rounded down to 5 min, one range access on the primary key per device; only if the limit has moved since the last complete pass |
+| Hourly values | 90 days | as above, by the hour |
+| Events | 90 days | `at` older than the limit |
+| ZeroStack history | like 5-minute values (14 days) | slot start older than the limit, per step at most one hour from the oldest slot (`purged_zs`); an hourly sum goes along as soon as its whole hour lies before the deleted range |
+| Limit | 1 GB (1 GiB) | Used pages of the main file (`(page_count - freelist_count) × page_size`, without WAL) above the limit: trimming happens in this order, oldest first in each case (`SHRINK_ORDER` in [`database.py`](../core/src/azd_core/storage/database.py)): 1. raw measurements older than 6 h, 2. 5-minute values older than 24 h, 3. hourly values older than 7 days, 4. ZeroStack history older than 24 h, 5. remaining 5-minute values, 6. remaining hourly values, 7. remaining ZeroStack history, 8. events, 9. only last the newest 6 h of raw measurements, so that the limit always holds. **Why:** without protection the raw measurements would be pushed out completely at the load target (rollups alone need more than 1 GB there); 24 h of 5-minute values and 7 days of hourly values cover the 24 h and 7 day views in their resolution. Per step: 20,000 raw measurements (index on `at`; rows with the same timestamp as the last one go along, so up to about 1.4 MB go per step; at the smallest limit of 16 MB up to about 9 % more is trimmed than necessary), 1 h of 5-minute values, 1 day of hourly values, 1 h of events. The oldest interval is looked up per device via the primary key and deleted per device, without scanning the table. Afterwards `incremental_vacuum` returns free pages to the file system, but only what lies above a reserve of 1/64 of the limit (16 MiB at 1 GiB, `VACUUM_RESERVE_DIVISOR`). **Why:** the free pages of every minute take up the next writes again; returning them every minute moved pages and cost 16 % of the bytes written at the limit. The file can therefore be larger than the limit by up to this reserve. |
 
-Jede Löschung setzt `purged_*` auf den Zeitpunkt, bis zu dem Daten fehlen können. `system/status` zeigt das als `storage.purged_before`. Liegt dieser Zeitpunkt näher als die eingestellte Aufbewahrung, hat die Obergrenze gekürzt: `storage.effective_retention` (auch in `storage/settings`) nennt dann die tatsächlich erreichte Aufbewahrung (`raw_hours`, `rollup_5m_days`, `rollup_1h_days`, `event_days`, sonst `null`), damit die Oberfläche sie neben der Einstellung zeigen kann.
+Every deletion sets `purged_*` to the point in time up to which data may be missing. `system/status` shows this as `storage.purged_before`. If this point in time is closer than the configured retention, the limit has trimmed: `storage.effective_retention` (also in `storage/settings`) then names the retention actually reached (`raw_hours`, `rollup_5m_days`, `rollup_1h_days`, `event_days`, otherwise `null`), so that the interface can show it next to the setting.
 
-### Statistik-Abfragen
+### Deleting the data of a removed instance
 
-Gemeinsamer Code in [`aggregate.py`](../core/src/azd_core/storage/aggregate.py); SQLite- und Arbeitsspeicher-Speicher liefern für gleiche Daten identische Ergebnisse (Test).
+**What:** Removing an instance (in HA also every reload of its entry) only disconnects it; its rows and its entries in the `azd-*.json` files remain. Only on explicit request for an instance that is no longer set up does `Core.delete_instance_data` delete them (`azd_core/instance_data.py`). **Why:** A reload or an accidental removal should cost nothing; conversely, the database and state files should not carry data of an instance that no longer exists forever.
 
-| Regel | Festlegung |
+- **Database:** `Storage.delete_instance` deletes in one transaction all rows of the instance from the tables in `INSTANCE_DELETES` ([`instance_db.py`](../core/src/azd_core/storage/instance_db.py)): `observations`, `rollups`, `rollup_values`, `rollup_hist`, `zs_buckets`, `zs_hours`, `addresses` (via the devices of the instance), `event_devices` (via its events), `events`, `zs_instance`, `devices`. A test compares the list with all tables that have a column `instance_id`, `device_id` or `event_id`; a new table is noticed this way. Buffered data of the instance and its open intervals in memory are dropped. During a backup pause the request is rejected (`StorageError`). Raw measurements are found via the devices, i.e. without a matching index through the whole table; for large files this is a one-off longer write (in the worker, writing waits in the buffer meanwhile), the WAL grows by the deleted pages. Retention returns free pages step by step.
+- **State files:** per service `remove_instance` (routing, network map, diagnosis rating, infrastructure, ZeroStack setting, task journal, energy scans without an open intervention, recording, background checks, firmware), after which the file is written. `forget` on disconnecting keeps this data.
+- **Buffer and WAL:** The buffer of the instance is only dropped after the `COMMIT`; if deleting fails, everything stays as before (rollback). Afterwards a `wal_checkpoint(TRUNCATE)` transfers the WAL into the main file (not during a backup pause, which rejects the deletion anyway), so that the large WAL of the deletion does not stay until closing.
+- **Reload, restart, different base topic:** Diagnosis traces and open infrastructure problems of an instance that is not yet configured at startup stay in their files and are taken over as soon as the instance is connected (in HA the instances only arrive after the core start); the gap `azd_stopped` after AZD downtime then reaches every previously known instance once. They are only dropped via `remove_instance`. If the same instance ID gets a different base topic (HA: entry reconfigured, i.e. a different network), routing state, network map and firmware state start empty; for this the last used base topic is kept in `azd-routing.json` (`base_topic` per instance).
+- **Scope in advance:** `Core.instance_data` names devices and events exactly, raw measurements estimated from the 5-minute values since `purged_raw` (without a table scan), and the entries per service.
+- **Late events:** Running processes of the deleted instance (recovery after an energy scan, whose intervention deliberately stays, tasks running out, firmware reports) can still write single events with its ID afterwards; they are harmless and are offered for deletion again at the next start.
+- **Backup during deletion:** The database is locked against a backup during deletion; the state files are written afterwards. If a backup starts exactly in between, it can contain a database without the instance and state files that still name it; after a restore it is offered for deletion again.
+
+### Statistics queries
+
+Shared code in [`aggregate.py`](../core/src/azd_core/storage/aggregate.py); SQLite and in-memory storage return identical results for the same data (test).
+
+| Rule | Definition |
 |---|---|
-| Automatische Auflösung | `raw` bis 2 h Spanne und nur mit `ieee`; `5m` bis 2 Tage; sonst `1h`. Reicht die gewählte Auflösung wegen Löschung (`purged_*`) nicht bis `start` zurück, wird die nächstgröbere genommen, die den Zeitraum abdeckt; deckt keine ihn ab, die mit der größten Abdeckung. Damit ergeben 1 h → `raw` (mit Gerät) bzw. `5m`, 24 h → `5m`, 7 und 14 Tage → `1h`. |
-| Grenzen | `raw` höchstens 2 Tage und nur mit `ieee`, `5m` höchstens 35 Tage, `1h` höchstens 400 Tage. Damit passt jede einzelne Reihe auf eine Seite. |
-| Seiten | Reihen sind nach `(ieee, kind)` sortiert. Eine Seite enthält nur ganze Reihen und höchstens 20 000 5-Minuten- oder Stundenwerte. Folgen weitere Reihen, stehen `truncated: true` und `next_cursor` (`<ieee>/<kind>` der ersten Reihe der nächsten Seite) im Ergebnis; mit `cursor` wird weitergelesen. Die API (`stats/query`) verpackt diese Position zusammen mit dem aufgelösten Zeitraum, der Auflösung und `instance_id`/`ieee`/`kind` in einen eigenen Cursor, damit alle Seiten dasselbe Zeitfenster zeigen; ein Cursor zu anderen Parametern wird abgelehnt. Die Datenbank liest dabei Gerät für Gerät über den Primärschlüssel und hört auf, sobald die Seite voll ist. Gemessen: 300 Geräte × 3 Arten, 24 h: 0,06 s und 2,9 MB je Seite (vorher ungeteilt 38 MB). Rohwerte (nur ein Gerät) werden nicht geteilt, sondern auf 10 000 Punkte gekürzt (`truncated: true`, Zusammenfassung vollständig). |
-| Konsistenz | Bei `5m`/`1h` wird der Zeitraum auf ganze Intervalle erweitert (`start` abgerundet, `end` aufgerundet) und so im Ergebnis ausgewiesen. Zusammenfassung und Intervalle stammen aus genau diesen Daten. |
-| Zeitabschnitte (`max_slices`) | Nur intern (`stats/series`), nicht über `stats/query`. Der Zeitraum wird in höchstens `max_slices` (1–1000) gleich lange Abschnitte aus ganzen Intervallen geteilt (`slice_ms` im Ergebnis); je Art entsteht eine Reihe mit `ieee` `null`, deren `buckets` die Summen aller Geräte und Intervalle eines Abschnitts sind (Anzahlen, Werte, Dauerklassen, Minimum, Maximum), dazu `devices` = Geräte mit mindestens einem Zahlenwert. Nie `raw`, ohne Seiten, nicht mit `summary_only`. Die Datenbank summiert in SQL (`GROUP BY` über die Primärschlüsselbereiche aller Geräte, plus offene Intervalle im Speicher); `MemoryStorage` gruppiert dieselben Intervalle in Python (`group_slices`), ein Test vergleicht beide. |
-| Lücken | `gaps` listet (a) den gelöschten Anfang (`reason: "retention"`, `from`, `to`) und (b) alle `data_gap`-Ereignisse der Instanz, die im Zeitraum liegen oder vorher beginnen und mit `details.to` hineinreichen (`reason`: `collector` oder `storage_buffer`). `complete` ist nur ohne Lücken `true`. |
+| Automatic resolution | `raw` up to a span of 2 h and only with `ieee`; `5m` up to 2 days; otherwise `1h`. If the chosen resolution does not reach back to `start` because of deletion (`purged_*`), the next coarser one that covers the period is taken; if none covers it, the one with the largest coverage. This gives 1 h → `raw` (with device) or `5m`, 24 h → `5m`, 7 and 14 days → `1h`. |
+| Limits | `raw` at most 2 days and only with `ieee`, `5m` at most 35 days, `1h` at most 400 days. This way every single series fits on one page. |
+| Pages | Series are sorted by `(ieee, kind)`. A page contains only whole series and at most 20,000 5-minute or hourly values. If further series follow, `truncated: true` and `next_cursor` (`<ieee>/<kind>` of the first series of the next page) are in the result; reading continues with `cursor`. The API (`stats/query`) wraps this position together with the resolved period, the resolution and `instance_id`/`ieee`/`kind` into a cursor of its own, so that all pages show the same time window; a cursor for different parameters is rejected. The database reads device by device via the primary key and stops as soon as the page is full. Measured: 300 devices × 3 kinds, 24 h: 0.06 s and 2.9 MB per page (previously undivided 38 MB). Raw values (one device only) are not split but cut to 10,000 points (`truncated: true`, summary complete). |
+| Consistency | With `5m`/`1h` the period is extended to whole intervals (`start` rounded down, `end` rounded up) and reported as such in the result. Summary and intervals come from exactly this data. |
+| Time slices (`max_slices`) | Internal only (`stats/series`), not via `stats/query`. The period is divided into at most `max_slices` (1–1000) slices of equal length made of whole intervals (`slice_ms` in the result); per kind there is one series with `ieee` `null`, whose `buckets` are the sums of all devices and intervals of a slice (counts, values, duration classes, minimum, maximum), plus `devices` = devices with at least one numeric value. Never `raw`, without pages, not with `summary_only`. The database sums in SQL (`GROUP BY` over the primary key ranges of all devices, plus open intervals in memory); `MemoryStorage` groups the same intervals in Python (`group_slices`), a test compares both. |
+| Gaps | `gaps` lists (a) the deleted start (`reason: "retention"`, `from`, `to`) and (b) all `data_gap` events of the instance that lie in the period or start before it and reach into it with `details.to` (`reason`: `collector` or `storage_buffer`). `complete` is only `true` without gaps. |
 
-### `MemoryStorage` (Abgrenzung)
+### ZeroStack history
 
-[`memory.py`](../core/src/azd_core/adapters/memory.py) erfüllt denselben Port für Tests, Replay und die Kommandozeile: Ringpuffer (100 000 Beobachtungen, 10 000 Ereignisse) ohne Verdichtung und ohne zeitliche Aufbewahrung; Statistiken werden aus den Rohwerten im Puffer berechnet; was aus dem Ringpuffer fällt, setzt `purged_before`. Geräte bleiben nur im selben Objekt erhalten (Neustart des Cores im selben Prozess), nicht über Prozesse hinweg.
+**What:** The telemetry of a ZeroStack coordinator ([API](API.md#zerostack-coordinator-telemetry)) in 5-minute slots in the database, queryable over 1 h, 24 h, 7 and 14 days (`zerostack/history`). **Why:** Until then it was only kept in memory (24 h); a restart lost it, and nothing could be compared over days, for example before and after a firmware update.
 
-## Kennzahlen
-
-**Was:** Definition jeder Kennzahl, die `stats/summary` ausgibt ([`metrics/`](../core/src/azd_core/metrics/)). **Warum:** Angezeigte Zahlen müssen nachvollziehbar sein (Quelle, Methode, Bezugsgröße, Zeitraum, Einheit, Mindestmenge, Aussagekraft), und verschiedene Verlustarten dürfen nicht zu einem „Paketverlust“ zusammenfallen. Ein Test vergleicht diesen Katalog mit [`catalog.py`](../core/src/azd_core/metrics/catalog.py) und mit der Ausgabe der API (`tests/core/test_metrics.py`).
-
-### Gemeinsame Regeln
-
-| Regel | Festlegung |
+| Topic | Definition |
 |---|---|
-| Gerät und Instanz | Je Gerät unter `devices[].metrics`; für die Instanz unter `network`. `response_time`, `requests`, `unanswered_requests`, `timeouts`, `error_classes` und `retries` gibt es auf beiden Ebenen: Die Instanzwerte fassen die Aggregate aller abgefragten Geräte zusammen (Zählungen und Dauerklassen addiert, Perzentile nach derselben Methode, `devices` = Anzahl Geräte). |
-| Zeitraum | `period` `1h`, `24h` (Standard), `7d`, `14d` (endet jetzt) oder `from`/`to` (höchstens 35 Tage). Gelesen werden immer Verdichtungen: bis 2 Tage `5m`, darüber `1h`; ist die feinere Auflösung gelöscht, die gröbere ([Statistik-Abfragen](#statistik-abfragen)). Deshalb gibt es Median und p95 auch für 7 und 14 Tage, wenn die Rohwerte (am Lastziel nur 6 h) längst gelöscht sind. Jede Kennzahl nennt `start` und `end` (auf ganze Intervalle erweitert); alle Kennzahlen einer Antwort haben denselben Zeitraum. Einzige Ausnahme: `not_evaluable_messages` (`scope: since_core_start`, `start`/`end` `null`), weil diese Zähler nicht je Intervall gespeichert werden. |
-| Zustand | `state`: `ok` (Wert vorhanden), `insufficient_data` (unter der Mindestmenge, Text „n of m“, Felder `n`/`attempts`/`counted` und `min_samples` bzw. `min_counted`), `no_data` (nichts beobachtet), `not_supported` (Sammler oder Adapter liefert die Eingangsdaten nicht, aus der Fähigkeit `capabilities`), `not_countable` (Report-Zählung unregelmäßig), `unavailable` (Eingangsdaten fehlen grundsätzlich noch, z. B. Profil). Außer bei `ok` steht der Grund in `reason`. Fehlende Werte sind `null`, nie `0`, nie gesund, nie Erfolg. Zählerstände (`count`, `attempts`) stehen auch unter der Mindestmenge; Quoten, Mittelwerte und Perzentile nicht. |
-| Vollständigkeit | `complete` ist `false`, sobald im Zeitraum eine Lücke liegt (`gaps` aus `stats/query`: `retention`, `collector`, `storage_buffer`); `incomplete_reason` nennt die Gründe. Lücken zählen weder als Verlust noch als Ausfall: In ihnen fehlen Beobachtungen einfach, keine Kennzahl rechnet sie als Fehlschlag. |
-| Herkunft | `provenance` je Kennzahl: Herkunft ihrer Eingangswerte (`measured`, `coordinator`, `derived`, `estimated`). Beobachtungszeit ist der Zeitraum (`start`, `end`). |
-| Mindestmengen | Konfigurierbar in `metrics` ([`MetricsSettings`](#metricssettings)): `min_samples` (Standard 5, wie Altprojekt), `reports_min_counted` (50) und `reports_min_ok_pct` (90), `stable_min_history_min` (60). Die Antwort nennt die geltenden Werte unter `settings`. |
+| Values per device and slot (`zs_buckets`) | Sums: `n`, `sent`, `fail`, `noack` (missing acknowledgement), `aps` (APS retries), `mac1`/`mac2`/`mac3` (sends with 1, 2, ≥ 3 MAC retries; without retry = `sent` minus these), `rssi_n`/`rssi_sum` (RSSI of the acknowledgements), `dup_aps`/`dup_nwk` (dropped duplicates), `topo_n` (reads of the device table containing this device), `topo_rssi_sum`, `topo_lqi_sum`, `topo_direct` (reads with `last_hop: "self"`); minima: `rssi_min`, `topo_rssi_min`, `topo_lqi_min`; `topo_hop_id` = last hop of the newest read (dictionary `labels`) |
+| Values of the instance (`zs_instance`) | `dup_overflow` (sum), `topo_reads` (reads), `topo_entries` (largest table) |
+| Source | The windows of the collector (`zs_link` per 60 s, `zs_duplicates` per read, `zs_topology` per read). **Counter overflow and coordinator restart:** only sums of these window values are stored; nothing is derived from running counters of the coordinator by taking differences. A restart of the coordinator only makes one window smaller, an overflow of a counter cannot create a jump (test with limit values and a restart in the middle of a slot). Assumption from the predecessor project: `SYS_ZS_DUP_STATS` reads and clears the duplicate counters; the 8-bit values per device and read (at most 255) are added up. |
+| Open slots | Like the rollups: a slot stays in the memory of the core (`ZsHistory`) until it is closed 60 s after its end, and then goes into the write buffer once (at most 20,000 slots); it is written with the normal write interval **in the same transaction as observations and events** (one commit instead of two, see write load). Later windows are added to the stored row. `Core.stop` and removing an instance hand over all open slots. On a hard abort the open slots (up to about 6 min) and the unwritten buffer are missing. Queries add the open slots. If opening the database fails, the in-memory fallback also takes over the buffered slots. Before a backup pause the open slots are not written (see "Backup (HA)"). |
+| Lost values (gap) | What cannot be stored (buffer full, a row the database rejects, unwritten buffer on closing) is counted by `dropped_zerostack` in the storage status and, except on closing, per instance and slot in `zs_instance.dropped`. `zerostack/history` then reports `instance.dropped` and `complete: false`, the interface shows the gap. No `data_gap` event: the ZeroStack values are hints, not measurement series of the rating, and should not change "stable since" and the gap statistics. The list of gaps is limited to 10,000 slots; beyond that only `dropped_zerostack` counts. |
+| Key and query | Primary key `(bucket, device_id)`, slot first as with the raw value index (version 5): a write only touches the newest pages, deletion works at the start. One device is read slot by slot via the primary key (`ZS_DEVICE_SQL`, test with `EXPLAIN QUERY PLAN`), all devices of an instance via `GROUP BY` over the period. **Hourly sums** (`zs_hours`, version 7): completed hours (60 s after the end of the hour) are summed once from `zs_buckets` at the next write with ZeroStack slots; a late slot of an hour already summed goes into both tables in the same transaction. The 7 and 14 day view of all devices reads the summed hours from `zs_hours` (one row per device and hour instead of twelve) and only the rest from `zs_buckets`. Measured (desktop, 100 devices × 14 days, median of 5): 14 days all devices 705 → 66 ms, 7 days 350 → 32 ms; 24 h and a single device unchanged (47 or 41 ms). `MemoryStorage` returns the same from the 5-minute slots (test). |
+| Storage need (measured 2026-12-24, NVMe, without WAL) | about 50 bytes per device and slot (48.7 bytes at 88 devices × 14 days = 354,816 rows, 17.3 MB; 52.3 bytes at 1,024 devices × 1 day). At most one row per device and 5 min, even with a shorter read interval of the device table. With 14 days of retention therefore about 17 MB for a network like the user's (88 devices, all in every slot), about 210 MB at 1,024 devices. The hourly sums add about 9 % (100 devices × 14 days: 21.2 → 23.1 MB). |
+| Write load (measured 2026-12-24, WAL bytes actually written) | A completed slot of 100 devices in its own transaction wrote about 36 KB of WAL on average (8–9 pages of 4 KB: leaf pages of `zs_buckets` and `zs_instance`, parent pages, pointer map and header page when the file grows), i.e. about 10 MB per day. In the same transaction as the observations it is about 5.5 KB less per slot, the hourly sums included (simulation 6 h, writing every 120 s with 200 observations, 73 slots: 2.84 → 2.77 MB WAL per hour in total), i.e. about 8.8 MB per day. The ZeroStack write load depends on the number of writes with new slots: up to a 5 min write interval each such write carries one slot; only a longer interval (write profile for SD cards) combines several slots in one write and lowers it. Measurement tool: time lapse with `Database` and automatic checkpoint switched off, WAL growth in frames of page size + 24 bytes. |
 
-### Antwortzeit-Histogramme und Genauigkeit
+### `MemoryStorage` (scope)
 
-Dauern (Einheit `ms`: `round_trip_time`, `queue_time`, `confirm_time`, `no_route_confirm_time`, `z2m_processing_time`) werden in jeder Verdichtung zusätzlich je Klasse gezählt (Tabelle `rollup_hist`). Die 18 Klassengrenzen sind die des Altprojekts: 5, 10, 20, 35, 50, 75, 100, 150, 200, 300, 500, 750, 1000, 1500, 2000, 3000, 5000, 10 000 ms, annähernd logarithmisch (Verhältnis benachbarter Grenzen 1,33 bis 2). Klasse `i` enthält `(Grenze[i-1], Grenze[i]]`, Klasse 0 alles bis 5 ms, Klasse 18 alles über 10 s.
+[`memory.py`](../core/src/azd_core/adapters/memory.py) fulfils the same port for tests, replay and the command line: ring buffer (100,000 observations, 10,000 events) without rollups and without time-based retention; statistics are computed from the raw values in the buffer; what falls out of the ring buffer sets `purged_before`. Devices only persist within the same object (restart of the core in the same process), not across processes.
 
-Perzentile entstehen wie im Altprojekt: Rang `q × n`, lineare Interpolation innerhalb der Klasse, in die der Rang fällt; die oberste belegte Klasse reicht nur bis zum exakten Maximum. **Genauigkeit:** höchstens eine Klassenbreite (z. B. 35–50 ms, 200–300 ms, 1–1,5 s); `p50_class` und `p95_class` nennen die Grenzen. p100 und ein einzelner Wert sind exakt. Ein Test mit bekannten Verteilungen belegt die Grenze. Verdichtungen aus der Zeit vor Schema 4, deren Rohwerte beim Update schon gelöscht waren, haben keine Klassen: Die Perzentile stammen dann nur aus den Werten mit Klassen (`histogram_count` kleiner als `n`, `complete: false`, Grund in `incomplete_reason`).
+## Metrics
 
-### Katalog
+**What:** Definition of every metric that `stats/summary` returns ([`metrics/`](../core/src/azd_core/metrics/)). **Why:** Displayed numbers must be traceable (source, method, reference quantity, period, unit, minimum count, meaning), and different kinds of loss must not collapse into one "packet loss". A test compares this catalog with [`catalog.py`](../core/src/azd_core/metrics/catalog.py) and with the output of the API (`tests/core/test_metrics.py`).
 
-| Kennzahl | Quelle | Methode | Bezugsgröße | Zeitraum | Einheit | Mindestmenge | Aussagekraft |
+### Common rules
+
+| Rule | Definition |
+|---|---|
+| Device and instance | Per device under `devices[].metrics`; for the instance under `network`. `response_time`, `requests`, `unanswered_requests`, `timeouts`, `error_classes` and `retries` exist on both levels: the instance values combine the aggregates of all queried devices (counts and duration classes added, percentiles by the same method, `devices` = number of devices). |
+| Period | `period` `1h`, `24h` (default), `7d`, `14d` (ends now) or `from`/`to` (at most 35 days). Rollups are always read: up to 2 days `5m`, above that `1h`; if the finer resolution has been deleted, the coarser one ([Statistics queries](#statistics-queries)). That is why median and p95 also exist for 7 and 14 days when the raw values (only 6 h at the load target) have long been deleted. Every metric names `start` and `end` (extended to whole intervals); all metrics of one answer have the same period. Only exception: `not_evaluable_messages` (`scope: since_core_start`, `start`/`end` `null`), because these counters are not stored per interval. |
+| State | `state`: `ok` (value present), `insufficient_data` (below the minimum count, text "n of m", fields `n`/`attempts`/`counted` and `min_samples` or `min_counted`), `no_data` (nothing observed), `not_supported` (collector or adapter does not deliver the input data, from the capability `capabilities`), `not_countable` (report counting irregular), `unavailable` (input data fundamentally still missing, e.g. profile). Except for `ok`, the reason is in `reason`. Missing values are `null`, never `0`, never healthy, never success. Counts (`count`, `attempts`) are shown below the minimum count too; rates, means and percentiles are not. |
+| Completeness | `complete` is `false` as soon as a gap lies in the period (`gaps` from `stats/query`: `retention`, `collector`, `storage_buffer`); `incomplete_reason` names the reasons. Gaps count neither as loss nor as outage: observations are simply missing in them, no metric counts them as failures. |
+| Provenance | `provenance` per metric: provenance of its input values (`measured`, `coordinator`, `derived`, `estimated`). The observation time is the period (`start`, `end`). |
+| Minimum counts | Configurable in `metrics` ([`MetricsSettings`](#metricssettings)): `min_samples` (default 5, as in the former project), `reports_min_counted` (50) and `reports_min_ok_pct` (90), `stable_min_history_min` (60). The answer names the applicable values under `settings`. |
+
+### Response time histograms and accuracy
+
+Durations (unit `ms`: `round_trip_time`, `queue_time`, `confirm_time`, `no_route_confirm_time`, `z2m_processing_time`) are additionally counted per class in every rollup (table `rollup_hist`). The 18 class boundaries are those of the former project: 5, 10, 20, 35, 50, 75, 100, 150, 200, 300, 500, 750, 1000, 1500, 2000, 3000, 5000, 10,000 ms, roughly logarithmic (ratio of neighbouring boundaries 1.33 to 2). Class `i` contains `(boundary[i-1], boundary[i]]`, class 0 everything up to 5 ms, class 18 everything above 10 s.
+
+Percentiles are computed as in the former project: rank `q × n`, linear interpolation within the class the rank falls into; the highest occupied class only reaches up to the exact maximum. **Accuracy:** at most one class width (e.g. 35–50 ms, 200–300 ms, 1–1.5 s); `p50_class` and `p95_class` name the boundaries. p100 and a single value are exact. A test with known distributions proves the bound. Rollups from the time before schema 4 whose raw values had already been deleted at the update have no classes: the percentiles then come only from the values with classes (`histogram_count` smaller than `n`, `complete: false`, reason in `incomplete_reason`).
+
+### Catalog
+
+| Metric | Source | Method | Reference | Period | Unit | Minimum | Meaning |
 |---|---|---|---|---|---|---|---|
-| `response_time` | `round_trip_time` (gemessen im Z2M-Prozess, Aufruf bis Antwort inkl. Warteschlange und Adapter-Wiederholungen) | `p50`, `p95` aus Klassen (siehe oben), `max` exakt; `n` = beantwortete Anfragen | beantwortete Anfragen | gewählter Zeitraum | ms | `min_samples` Werte | Zeit, bis ein Gerät antwortet. Fehlgeschlagene Anfragen haben keine Antwortzeit und zählen nicht als 0 ms. Batteriegeräte, die nicht abgefragt werden, haben keine Werte (`no_data`). |
-| `requests` | `request_outcome` | `attempts` = alle beobachteten Anfragen mit Ergebnis, `ok`, `success_rate` = `ok / attempts` in % | beobachtete Anfragen | gewählter Zeitraum | % | `min_samples` Anfragen für die Quote | Erfolgsquote der Anfragen von Z2M an das Gerät. Ohne Anfragen keine Quote. |
-| `unanswered_requests` | `request_outcome` | `count` = Anfragen mit Ergebnis ≠ `ok` (auch `coordinator_timeout`), `share` = `count / attempts` in % | beobachtete Anfragen | gewählter Zeitraum | % | `min_samples` Anfragen für den Anteil | „Unbeantwortete Anfragen“, kein Paketverlust. Aufteilung in `timeouts` und `error_classes`. |
-| `timeouts` | `request_outcome` = `timeout` | `count`, `share` = `count / attempts` in % | beobachtete Anfragen | gewählter Zeitraum | % | `min_samples` Anfragen für den Anteil | Zeitüberschreitungen der Anfrage im Adapter; getrennt von den übrigen Fehlerklassen. |
-| `error_classes` | `request_outcome` | `counts` je Klasse `no_route`, `no_ack`, `expired`, `busy`, `other`, `coordinator_timeout` (immer genannt, auch 0) und jedem weiteren Wert | beobachtete Anfragen (`attempts`) | gewählter Zeitraum | Anzahl | keine (Zählung) | Fehlerklassen aus den herdsman-Fehlertexten. `coordinator_timeout`: der Coordinator hat die Datenanfrage nicht quittiert, kein Gerätefehler. |
-| `unconfirmed_requests` | – | – | – | gewählter Zeitraum | Anzahl | – | Immer `not_supported`: Sammler-Vertrag v1 meldet Anfragen ohne erwartete Antwort nicht. Sie fließen daher auch in keine Quote ein. |
-| `retries` | `retries` (nur Z-Stack, Fähigkeit `retries`) | `total` = Summe der Adapter-Wiederholungen, `requests` = Anfragen mit Wert, `rate` = `total / requests`, `max` | Anfragen mit Wiederholungszähler | gewählter Zeitraum | Anzahl je Anfrage | `min_samples` Anfragen | Wie oft der Adapter erneut senden musste. Auf anderen Adaptern `not_supported`, nicht 0. Einheit im Katalog `count` (Anzahl). |
-| `link_quality` | `link_quality` (vom Coordinator gemeldete LQI je empfangenem Frame) | `mean`, `min`, `max`, `n` | empfangene Frames | gewählter Zeitraum | LQI | `min_samples` Frames | Empfangsqualität des letzten Hops am Coordinator, nicht der ganzen Strecke. Die Skala hängt vom Adapter ab. |
-| `signal_strength` | `signal_strength` (RSSI, Fähigkeit `rssi`) | `mean`, `min`, `max`, `n` | empfangene Frames | gewählter Zeitraum | dBm | `min_samples` Frames | Wie `link_quality`; ohne RSSI-Daten des Adapters `not_supported`. |
-| `hop_count` | `hop_count` | `n`, `direct` (Frames direkt vom Gerät, Herkunft `derived`, Wert 1), `estimated` (aus dem Restradius geschätzt, Qualität `limited`), `mean`, `max` über beide | Frames mit Hop-Angabe | gewählter Zeitraum | Hops | `min_samples` Frames | Geschätzte Werte gehen nie als gemessen ein: Sobald einer enthalten ist, lautet `provenance` `["derived", "estimated"]`. Die Schätzung nimmt einen Startradius an (`assumed_initial_radius`). |
-| `report_gaps` | `report_sequence`, `reports_missed` (ZCL-Transaktionsnummern, Fähigkeit `sequence`) | `counted` = `ok + repeat + gap + other`, `missed` = Summe `reports_missed`, `missed_pct` = `missed / (counted + missed)` in % | gezählte Report-Frames | gewählter Zeitraum | % | `reports_min_counted` gezählte Frames, davon mindestens `reports_min_ok_pct` % `ok`; sonst `not_countable` ohne Zahl | Verlorene Reports. Nicht gleich allgemeinem Paketverlust: Manche Geräte teilen den Zähler über Endpunkte oder verbrauchen Nummern für Nachrichten an gebundene Geräte. |
-| `missing_reports` | letztes Lebenszeichen des Geräts (Diagnose-Engine, im Arbeitsspeicher), `report_interval_min` des wirksamen Profils | `count` = ganze Meldeintervalle seit dem letzten Lebenszeichen (0, solange eines läuft), `overdue_ms` = Zeit über dem ersten Intervall, dazu `interval_min`, `last_seen` | Gerät | nur Zeiträume, die jetzt enden | Anzahl | – | Fehlende erwartete Meldungen. `unavailable` für Zeiträume, die nicht jetzt enden, und ohne erwartetes Meldeintervall im Profil; `no_data` ohne bekanntes Lebenszeichen seit dem Start. Lebenszeichen wie bei `availability`. |
-| `availability` | Lebenszeichen des Geräts: empfangene Frames und was aus ihnen folgt (`link_quality`, `signal_strength`, `last_hop`, `hop_count`, `route_record`, `report_sequence`, `reports_missed`), `join_parent`, `z2m_processing_time` und beantwortete Anfragen (`round_trip_time` mit Wert). Gescheiterte Anfragen, Sendestatus und Bestätigungszeiten zählen nicht | `intervals_with_data` = Intervalle (Länge `bucket_ms`) mit mindestens einem Lebenszeichen, `intervals_recorded` = Intervalle, in denen irgendein Gerät der Instanz irgendeine Beobachtung hat (AZD hat erfasst; unabhängig vom Gerätefilter); `share` = Verhältnis in % | erfasste Intervalle | gewählter Zeitraum | % | 1 erfasstes Intervall und mindestens 1 Lebenszeichen | Lebenszeichen-Anteil. Ein Gerät, das selten meldet (Batterie, Fensterkontakt), hat zwangsläufig einen kleinen Anteil; bewertet wird das erst mit dem Meldeintervall seines Profils. Abhängig von der Intervalllänge der Auflösung. |
-| `data_gaps` | Ereignisse `data_gap` (Sammler-Batches fehlen, Speicherpuffer übergelaufen); Zähler `batches_lost`, `collector_dropped_events` | `count`, `reasons` je Ursache, `unrecorded_ms` = Dauer der Lücken mit bekanntem Zeitraum; `since_core_start` = die beiden Zähler seit Start des Cores | Instanz | gewählter Zeitraum (`since_core_start`: seit Start) | Anzahl | mindestens 1 erfasstes Intervall, sonst `no_data` | MQTT- und Speicherlücken. Kein Verlust und kein Ausfall von Geräten. Gelöschte Daten (Aufbewahrung) zählen hier nicht, machen den Zeitraum aber unvollständig. Auch Stillstand von AZD, MQTT-Trennung, vom Transport verworfene Nachrichten, Sammler-Neustart und vom Sammler verworfene Ereignisse ein `data_gap` ([Eigendiagnose](#eigendiagnose)). `availability` zählt solche Zeiten trotzdem nicht gegen Geräte, weil nur Intervalle mit Daten der Instanz als erfasst gelten. |
-| `not_evaluable_messages` | Zähler `IngestStats` | `counts` von `batches_rejected`, `batches_bad_time`, `events_invalid`, `events_unknown_type`, `events_bad_time`, `events_unresolved_device`, `internal_errors`, `total` | Instanz | seit Start des Cores | Anzahl | keine | Nachrichten, die AZD nicht auswerten konnte. Eigener Zeitraum (siehe Gemeinsame Regeln). |
-| `stable_since` | Bewertungen der Geräte, Infrastrukturereignisse, `data_gap` | Zeitpunkt, seit dem netzweit kein Gerät in „Warnung“ oder „kritisch“ war und kein Infrastrukturereignis offen ist. `qualifier` `exact` (Ende der letzten Störung) oder `at_least` (Beginn der Aufzeichnung oder Ende einer späteren Erfassungslücke); Lücke ohne Ende: `no_data` „unbekannt“; laufende Störung: `stable: false` | Instanz | ab Beginn der Aufzeichnung | Zeitpunkt (UTC-ms) | `stable_min_history_min` Minuten Historie | Zeigt nie mehr Stabilität als belegt. Grundlage sind die gespeicherten `rating_changed`-Ereignisse der Diagnose-Engine (höchstens 14 Tage zurück) und die Erfassungslücken; eine Störung beginnt mit `to_level` `warning`/`critical` und endet mit `normal`. Ohne jede Bewertung: `insufficient_data`. Lief AZD nicht durchgehend, gilt höchstens „seit diesem Start“ (`at_least`). Offene und beendete Infrastrukturprobleme zählen als Störung. Nur ohne `ieee` und für Zeiträume, die jetzt enden; sonst `unavailable`. Berechnung `stable_since()` in [`compute.py`](../core/src/azd_core/metrics/compute.py). |
+| `response_time` | `round_trip_time` (measured in the Z2M process, call until answer including queue and adapter retries) | `p50`, `p95` from classes (see above), `max` exact; `n` = answered requests | answered requests | chosen period | ms | `min_samples` values | Time until a device answers. Failed requests have no response time and do not count as 0 ms. Battery devices that are not queried have no values (`no_data`). |
+| `requests` | `request_outcome` | `attempts` = all observed requests with a result, `ok`, `success_rate` = `ok / attempts` in % | observed requests | chosen period | % | `min_samples` requests for the rate | Success rate of the requests from Z2M to the device. No rate without requests. |
+| `unanswered_requests` | `request_outcome` | `count` = requests with result ≠ `ok` (including `coordinator_timeout`), `share` = `count / attempts` in % | observed requests | chosen period | % | `min_samples` requests for the share | "Unanswered requests", not packet loss. Split into `timeouts` and `error_classes`. |
+| `timeouts` | `request_outcome` = `timeout` | `count`, `share` = `count / attempts` in % | observed requests | chosen period | % | `min_samples` requests for the share | Timeouts of the request in the adapter; kept apart from the other error classes. |
+| `error_classes` | `request_outcome` | `counts` per class `no_route`, `no_ack`, `expired`, `busy`, `other`, `coordinator_timeout` (always named, also 0) and every further value | observed requests (`attempts`) | chosen period | count | none (count) | Error classes from the herdsman error texts. `coordinator_timeout`: the coordinator did not acknowledge the data request, not a device error. |
+| `unconfirmed_requests` | – | – | – | chosen period | count | – | Always `not_supported`: collector contract v1 does not report requests without an expected answer. They therefore do not feed into any rate either. |
+| `retries` | `retries` (Z-Stack only, capability `retries`) | `total` = sum of adapter retries, `requests` = requests with a value, `rate` = `total / requests`, `max` | requests with a retry counter | chosen period | count per request | `min_samples` requests | How often the adapter had to send again. `not_supported` on other adapters, not 0. Unit in the catalog `count`. |
+| `link_quality` | `link_quality` (LQI reported by the coordinator per received frame) | `mean`, `min`, `max`, `n` | received frames | chosen period | LQI | `min_samples` frames | Reception quality of the last hop at the coordinator, not of the whole route. The scale depends on the adapter. |
+| `signal_strength` | `signal_strength` (RSSI, capability `rssi`) | `mean`, `min`, `max`, `n` | received frames | chosen period | dBm | `min_samples` frames | Like `link_quality`; `not_supported` without RSSI data from the adapter. |
+| `hop_count` | `hop_count` | `n`, `direct` (frames directly from the device, provenance `derived`, value 1), `estimated` (estimated from the remaining radius, quality `limited`), `mean`, `max` over both | frames with a hop value | chosen period | hops | `min_samples` frames | Estimated values never count as measured: as soon as one is included, `provenance` is `["derived", "estimated"]`. The estimate assumes a starting radius (`assumed_initial_radius`). |
+| `report_gaps` | `report_sequence`, `reports_missed` (ZCL transaction numbers, capability `sequence`) | `counted` = `ok + repeat + gap + other`, `missed` = sum of `reports_missed`, `missed_pct` = `missed / (counted + missed)` in % | counted report frames | chosen period | % | `reports_min_counted` counted frames, of which at least `reports_min_ok_pct` % `ok`; otherwise `not_countable` without a number | Lost reports. Not the same as general packet loss: some devices share the counter across endpoints or use up numbers for messages to bound devices. |
+| `missing_reports` | last sign of life of the device (diagnosis engine, in memory), `report_interval_min` of the effective profile | `count` = whole report intervals since the last sign of life (0 while one is running), `overdue_ms` = time beyond the first interval, plus `interval_min`, `last_seen` | device | only periods that end now | count | – | Missing expected reports. `unavailable` for periods that do not end now and without an expected report interval in the profile; `no_data` without a known sign of life since startup. Signs of life as for `availability`. |
+| `availability` | Signs of life of the device: received frames and what follows from them (`link_quality`, `signal_strength`, `last_hop`, `hop_count`, `route_record`, `report_sequence`, `reports_missed`), `join_parent`, `z2m_processing_time` and answered requests (`round_trip_time` with a value). Failed requests, send status and confirmation times do not count | `intervals_with_data` = intervals (length `bucket_ms`) with at least one sign of life, `intervals_recorded` = intervals in which any device of the instance has any observation (AZD was capturing; independent of the device filter); `share` = ratio in % | recorded intervals | chosen period | % | 1 recorded interval and at least 1 sign of life | Share of signs of life. A device that reports rarely (battery, window contact) inevitably has a small share; this is only rated together with the report interval of its profile. Depends on the interval length of the resolution. |
+| `data_gaps` | Events `data_gap` (collector batches missing, storage buffer overflowed); counters `batches_lost`, `collector_dropped_events` | `count`, `reasons` per cause, `unrecorded_ms` = duration of the gaps with a known period; `since_core_start` = the two counters since the start of the core | instance | chosen period (`since_core_start`: since start) | count | at least 1 recorded interval, otherwise `no_data` | MQTT and storage gaps. Not a loss and not an outage of devices. Deleted data (retention) does not count here but makes the period incomplete. AZD downtime, MQTT disconnects, messages dropped by the transport, collector restarts and events dropped by the collector are also a `data_gap` ([Self-diagnosis](#self-diagnosis)). `availability` nevertheless does not count such times against devices, because only intervals with data of the instance count as recorded. |
+| `not_evaluable_messages` | counters `IngestStats` | `counts` of `batches_rejected`, `batches_bad_time`, `events_invalid`, `events_unknown_type`, `events_bad_time`, `events_unresolved_device`, `internal_errors`, `total` | instance | since start of the core | count | none | Messages AZD could not evaluate. Own period (see Common rules). |
+| `stable_since` | ratings of the devices, infrastructure events, `data_gap` | Point in time since which no device network-wide was in "warning" or "critical" and no infrastructure event is open. `qualifier` `exact` (end of the last disturbance) or `at_least` (start of recording or end of a later capture gap); gap without an end: `no_data` "unknown"; ongoing disturbance: `stable: false` with `open[]` (open devices per level with IDs, open infrastructure kinds, each with the oldest start) and `disturbed_since` | instance | from the start of recording | point in time (UTC ms) | `stable_min_history_min` minutes of history | Never shows more stability than proven. Based on the stored `rating_changed` events of the diagnosis engine (at most 14 days back) and the capture gaps; a disturbance starts with `to_level` `warning`/`critical` and ends with `normal`. Without any rating: `insufficient_data`. If AZD did not run continuously, at most "since this start" applies (`at_least`). Open and ended infrastructure problems count as disturbances. Only without `ieee` and for periods that end now; otherwise `unavailable`. Computed by `stable_since()` in [`compute.py`](../core/src/azd_core/metrics/compute.py). |
 
-### Antwortzeitverlauf
+### Response time series
 
-**Was:** `stats/series` liefert für Diagramme Median und p95 der Antwortzeit je Zeitabschnitt, für ein Gerät (`ieee`) oder die ganze Instanz ([`series.py`](../core/src/azd_core/metrics/series.py)). **Warum:** Die Oberfläche rechnet keine Statistik ; sie zeichnet nur, was der Core liefert.
+**What:** `stats/series` delivers median and p95 of the response time per time slice for charts, for one device (`ieee`) or the whole instance ([`series.py`](../core/src/azd_core/metrics/series.py)). **Why:** The interface computes no statistics; it only draws what the core delivers.
 
-| Regel | Festlegung |
+| Rule | Definition |
 |---|---|
-| Zeitraum und Auflösung | wie `stats/summary`: `period` oder `from`/`to`; gelesen werden 5-Minuten-Werte bis 2 Tage, darüber Stundenwerte. Reichen die 5-Minuten-Werte wegen Löschung nicht bis zum Anfang zurück, gilt dieselbe [automatische Auflösung](#statistik-abfragen) wie bei `stats/summary`: Stundenwerte, wenn sie den Zeitraum abdecken, sonst die Auflösung, die weiter zurückreicht (Test: `tests/core/test_metrics_series.py`) |
-| Zeitabschnitte | Der Zeitraum wird in gleich lange Abschnitte aus ganzen Intervallen geteilt, höchstens `max_points` (Standard 150, höchstens 500). Beispiele mit Standard: 1 h → 5 min, 24 h → 10 min, 7 d → 2 h, 14 d → 3 h je Abschnitt (rund 12, 144, 84, 112 Abschnitte). Weil der Zeitraum wie bei `stats/query` auf ganze Intervalle erweitert wird, kommt meist ein Abschnitt hinzu; der letzte kann kürzer sein und enthält das laufende Intervall. Jeder Abschnitt steht in `points[]`, auch ohne Daten |
-| Werte je Abschnitt | Dauerklassen aller Intervalle und (ohne `ieee`) aller Geräte werden addiert; `p50`, `p95` nach derselben Methode wie [`response_time`](#antwortzeit-histogramme-und-genauigkeit), `max` exakt, `n` beantwortete Anfragen, `attempts` und `unanswered` aus `request_outcome`. Stammen Perzentile nur aus einem Teil der Werte (Intervalle vor Schema 4), nennt `reason` das und `complete` der Reihe ist `false` |
-| Zustand je Abschnitt | `ok`; `insufficient_data` (weniger als `min_samples` beantwortete Anfragen, kein Wert, `n` bleibt); `outage` (mindestens `min_samples` Anfragen, keine beantwortet; mit weniger unbeantworteten Anfragen `insufficient_data`); `not_recorded` (keine Daten und Überschneidung mit einer Erfassungslücke aus `gaps`; eine Lücke ohne Ende reicht bis zum Ende des Zeitraums); `no_data` (sonst). Fehlende Werte sind `null`, nie 0. Lücken sind weder Verlust noch Ausfall |
-| Gesamtzustand | `state` `ok`, sobald ein Abschnitt einen Wert hat; sonst `insufficient_data`, `not_supported` (Fähigkeit `round_trips` nicht unterstützt) oder `no_data`, jeweils mit `reason` |
-| Herkunft | `provenance` `["measured"]`, Einheit `ms`; Beobachtungszeit `start`/`end` je Abschnitt |
-| Last | Die Oberfläche liest die Reihe je nach Zeitraum alle 1 min (1 h), 5 min (24 h) oder 15 min (7 d, 14 d) neu, dazu nach Wiederverbindung und Rückkehr auf die Seite. Der Speicher summiert alle Geräte je Abschnitt in SQL (`max_slices`, [Statistik-Abfragen](#statistik-abfragen)): je Art kommt nur eine Zeile je Abschnitt in Python an statt einer je Gerät und Intervall. Die Antwort hat rund 25 KiB. Gemessen (Entwicklungsrechner, SQLite mit 499 Geräten, je Intervall Antwortzeiten, Anfrageergebnisse und LQI; jeweils beste von drei Abfragen): 24 h 2,08 → 0,69 s, 7 d 2,00 → 0,70 s, 1 h 0,11 → 0,03 s, ein Gerät unverändert rund 5 ms; die Antworten waren vorher und nachher gleich. Die Arbeit läuft im Speicher-Thread, nicht in der Event-Loop |
+| Period and resolution | as `stats/summary`: `period` or `from`/`to`; 5-minute values are read up to 2 days, hourly values above that. If the 5-minute values do not reach back to the start because of deletion, the same [automatic resolution](#statistics-queries) applies as for `stats/summary`: hourly values if they cover the period, otherwise the resolution that reaches further back (test: `tests/core/test_metrics_series.py`) |
+| Time slices | The period is divided into slices of equal length made of whole intervals, at most `max_points` (default 150, at most 500). Examples with the default: 1 h → 5 min, 24 h → 10 min, 7 d → 2 h, 14 d → 3 h per slice (about 12, 144, 84, 112 slices). Because the period is extended to whole intervals as with `stats/query`, usually one slice is added; the last one can be shorter and contains the running interval. Every slice is in `points[]`, also without data |
+| Values per slice | Duration classes of all intervals and (without `ieee`) all devices are added; `p50`, `p95` by the same method as [`response_time`](#response-time-histograms-and-accuracy), `max` exact, `n` answered requests, `attempts` and `unanswered` from `request_outcome`. If percentiles come only from a part of the values (intervals before schema 4), `reason` says so and `complete` of the series is `false` |
+| State per slice | `ok`; `insufficient_data` (fewer than `min_samples` answered requests, no value, `n` stays); `outage` (at least `min_samples` requests, none answered; with fewer unanswered requests `insufficient_data`); `not_recorded` (no data and overlap with a capture gap from `gaps`; a gap without an end reaches to the end of the period); `no_data` (otherwise). Missing values are `null`, never 0. Gaps are neither loss nor outage |
+| Overall state | `state` `ok` as soon as one slice has a value; otherwise `insufficient_data`, `not_supported` (capability `round_trips` not supported) or `no_data`, each with `reason` |
+| Provenance | `provenance` `["measured"]`, unit `ms`; observation time `start`/`end` per slice |
+| Load | Depending on the period the interface reloads the series every 1 min (1 h), 5 min (24 h) or 15 min (7 d, 14 d), plus after reconnecting and returning to the page. The storage sums all devices per slice in SQL (`max_slices`, [Statistics queries](#statistics-queries)): per kind only one row per slice arrives in Python instead of one per device and interval. The answer is about 25 KiB. Measured (development computer, SQLite with 499 devices, response times, request results and LQI in every interval; best of three queries each): 24 h 2.08 → 0.69 s, 7 d 2.00 → 0.70 s, 1 h 0.11 → 0.03 s, one device unchanged at about 5 ms; the answers were the same before and after. The work runs in the storage thread, not in the event loop |
 
-### Zeitanteile von Aufgaben
+### Task time shares
 
-**Was:** Dauern, die Aufgaben und Verlauf je Aufgabe zeigen (`times`, [API](API.md#aufgaben-und-verlauf)). **Warum:** Wartezeiten dürfen nicht als Antwortzeit des Geräts erscheinen, und angezeigte Zahlen brauchen Quelle und Methode. Es sind Einzelwerte einer Aufgabe, keine Statistik; sie gehen nicht in `stats/summary` ein.
+**What:** Durations that tasks and history show per task (`times`, [API](API.md#tasks-and-history)). **Why:** Waiting times must not appear as the device's response time, and displayed numbers need source and method. These are single values of a task, not statistics; they do not go into `stats/summary`.
 
-| Wert | Quelle | Methode | Einheit | fehlt, wenn |
+| Value | Source | Method | Unit | missing if |
 |---|---|---|---|---|
-| `total_ms` | AZD | Ende − Anlegen der Aufgabe | ms | Aufgabe aktiv oder nur beobachtet (`total_reason` `observed_end_only`) |
-| `queue_ms` | AZD | Warten auf freien Funk der Instanz (Funkkoordinator), monotone Uhr | ms | nie gewartet: `0` |
-| `wake_ms` | AZD | Warten auf das Aufwachen eines Batteriegeräts | ms | kein Batteriegerät |
-| `response_ms` | AZD, gemessen | erstes Senden bis zur ersten Gerätenachricht | ms | keine Antwort |
-| `radio_ms` | Sammler | `ROUND_TRIP_TIME` (`rtt_ms`, Adapter einschließlich Warteschlange von zigbee-herdsman) des Geräts ab dem ersten Senden; Näherung | ms | kein Sammlerwert (`radio_reason` `no_collector_data`) |
-| `z2m_ms` | berechnet | `response_ms` − `radio_ms` (MQTT und Zigbee2MQTT), nicht kleiner als 0 | ms | einer der beiden Werte fehlt |
+| `total_ms` | AZD | end − creation of the task | ms | task active or only observed (`total_reason` `observed_end_only`) |
+| `queue_ms` | AZD | waiting for free radio of the instance (radio coordinator), monotonic clock | ms | never waited: `0` |
+| `wake_ms` | AZD | waiting for a battery device to wake up | ms | not a battery device |
+| `response_ms` | AZD, measured | first send until the first device message | ms | no answer |
+| `radio_ms` | collector | `ROUND_TRIP_TIME` (`rtt_ms`, adapter including the zigbee-herdsman queue) of the device from the first send; approximation | ms | no collector value (`radio_reason` `no_collector_data`) |
+| `z2m_ms` | computed | `response_ms` − `radio_ms` (MQTT and Zigbee2MQTT), not less than 0 | ms | one of the two values is missing |
 
-### Testergebnisse (aktive Tests)
+### Test results (active tests)
 
-**Was:** Antwortzeiten und Fehlercodes der aktiven Tests ([API](API.md#aktive-tests)). **Warum:** Angezeigte Zahlen brauchen Quelle, Methode und Zeitraum. Es sind Werte eines Tests im Ergebnis der Aufgabe (Verlauf, `azd-operations.json`), keine Statistik; sie gehen nicht in `stats/summary` ein. Ergebnisse der Hintergrundprüfungen stehen in `azd-background.json` neben der Datenbank (höchstens 2000 je Instanz, geschrieben frühestens 15 min nach einer Änderung und beim Beenden, [API](API.md#aktive-tests)).
+**What:** Response times and error codes of the active tests ([API](API.md#active-tests)). **Why:** Displayed numbers need source, method and period. These are values of one test in the result of the task (history, `azd-operations.json`), not statistics; they do not go into `stats/summary`. Results of the background checks are kept in `azd-background.json` next to the database (at most 2000 per instance, written at the earliest 15 min after a change and on shutdown, [API](API.md#active-tests)).
 
-| Wert | Quelle | Methode | Einheit | Zeitraum | fehlt, wenn |
+| Value | Source | Method | Unit | Period | missing if |
 |---|---|---|---|---|---|
-| `answers[].ms` | AZD, gemessen | Senden von `<name>/get` bis zur Gerätenachricht mit dem abgefragten Schlüssel (enthält MQTT und Zigbee2MQTT), monotone Uhr | ms | eine Abfrage | keine Antwort (`code`) |
-| `answers[].radio_ms` | Sammler | `ROUND_TRIP_TIME` des Geräts ab dem Senden (0,25 s Toleranz) | ms | eine Abfrage | kein Sammlerwert |
-| `answers[].code`, `status` | Zigbee2MQTT (`bridge/logging`), AZD | Einordnung des Fehlertexts (`no_route`, `mac_no_ack`, …; Coordinator-Status wie `zstack:0xcd`); `timeout` nach `test_answer_timeout_s` | – | eine Abfrage | Antwort erhalten |
-| `median_ms`, `max_ms` | berechnet | Median bzw. Maximum der beantworteten Abfragen eines Geräts | ms | ein Test | keine Antwort |
-| `slowest_ms` (Routertest) | berechnet | größtes `max_ms` aller Geräte | ms | ein Test | keine Antwort |
-| `offline_suspected` | berechnet | keine Antwort und seit `offline_quiet_s` keine passive Nachricht | – | Test | Antwort erhalten (`null`) |
-| `wake_wait_ms`, `radio_wait_ms` (Wake-up-Test) | AZD | Warten auf das Aufwachen bzw. auf freien Funk; zählen nie zur Antwortzeit | ms | eine Probe | – |
-| `sections.z2m_mqtt_ms` (Ende-zu-Ende) | berechnet | `ms` − `radio_ms` | ms | eine Abfrage | kein Sammlerwert |
+| `answers[].ms` | AZD, measured | sending `<name>/get` until the device message with the queried key (includes MQTT and Zigbee2MQTT), monotonic clock | ms | one query | no answer (`code`) |
+| `answers[].radio_ms` | collector | `ROUND_TRIP_TIME` of the device from sending (0.25 s tolerance) | ms | one query | no collector value |
+| `answers[].code`, `status` | Zigbee2MQTT (`bridge/logging`), AZD | classification of the error text (`no_route`, `mac_no_ack`, …; coordinator status such as `zstack:0xcd`); `timeout` after `test_answer_timeout_s` | – | one query | answer received |
+| `median_ms`, `max_ms` | computed | median or maximum of the answered queries of one device | ms | one test | no answer |
+| `slowest_ms` (router test) | computed | largest `max_ms` of all devices | ms | one test | no answer |
+| `offline_suspected` | computed | no answer and no passive message for `offline_quiet_s` | – | test | answer received (`null`) |
+| `wake_wait_ms`, `radio_wait_ms` (wake-up test) | AZD | waiting for wake-up or for free radio; never count towards the response time | ms | one probe | – |
+| `sections.z2m_mqtt_ms` (end-to-end) | computed | `ms` − `radio_ms` | ms | one query | no collector value |
 
-### Relative Kanalenergie (Energy Scan)
+### Relative channel energy (Energy Scan)
 
-**Was:** Empfangsenergie je Zigbee-Kanal 11–26, gemessen vom Coordinator während eines Energy Scans ([API](API.md#energy-scan-und-kanalanalyse)). **Warum:** Hinweis auf Störungen durch WLAN, Bluetooth oder Mikrowellen vor einem Kanalwechsel.
+**What:** Received energy per Zigbee channel 11–26, measured by the coordinator during an energy scan ([API](API.md#energy-scan-and-channel-analysis)). **Why:** Hint at interference from Wi-Fi, Bluetooth or microwaves before a channel change.
 
-| Wert | Quelle | Methode | Einheit | Zeitraum | fehlt, wenn |
+| Value | Source | Method | Unit | Period | missing if |
 |---|---|---|---|---|---|
-| `values["<kanal>"]` | Coordinator (Z-Stack, `ZDO_MGMT_NWK_UPDATE_NOTIFY`) | Mittel der Rohwerte 0–255 über `sweeps` Durchläufe, × 100 / 255, eine Nachkommastelle | % (relativ, keine dBm) | Messdauer je Kanal nach `duration_exp` (bei 4 rund 0,25 s), Zeitpunkt `at` | Kanal nicht gemeldet: `null`, nie 0 |
+| `values["<channel>"]` | coordinator (Z-Stack, `ZDO_MGMT_NWK_UPDATE_NOTIFY`) | mean of the raw values 0–255 over `sweeps` passes, × 100 / 255, one decimal place | % (relative, not dBm) | measuring time per channel by `duration_exp` (about 0.25 s at 4), point in time `at` | channel not reported: `null`, never 0 |
 
-Der Betriebskanal enthält den eigenen Zigbee-Verkehr und ist deshalb höher. Eine Messung ist eine Momentaufnahme; die Empfehlung braucht mehrere Messungen zu verschiedenen Tageszeiten (`recommendation`) und bewertet keine Einzelmessung mit Rot/Gelb. WLAN-Kanäle 1, 6 und 11 werden nur als Frequenzlage angezeigt (`wifi_overlap`: 1 → 11–14, 6 → 16–19, 11 → 21–24), nicht gemessen.
+The operating channel contains the network's own Zigbee traffic and is therefore higher. A measurement is a snapshot; the recommendation needs several measurements at different times of day (`recommendation`) and does not rate a single measurement as red/yellow. Wi-Fi channels 1, 6 and 11 are only shown as frequency position (`wifi_overlap`: 1 → 11–14, 6 → 16–19, 11 → 21–24), not measured.
 
-**Speicherort:** `azd-energy-scan.json` neben der Datenbank (`version` 1, `installation_id`, `scans` älteste zuerst, `interventions` je Instanz, `last_interruption`), atomar geschrieben. Sie ist Teil der HA-Sicherung des Ordners `/config/azd/`.
+**Storage location:** `azd-energy-scan.json` next to the database (`version` 1, `installation_id`, `scans` oldest first, `interventions` per instance, `last_interruption`), written atomically. It is part of the HA backup of the folder `/config/azd/`.
 
-### Entitätswerte
+### Entity values
 
-**Was:** Werte der HA-Entitäten ([`automation/values.py`](../core/src/azd_core/automation/values.py)). **Warum:** Automationen brauchen wenige, eindeutig definierte Diagnosewerte; jeder ist eine Sicht auf eine Kennzahl oben oder auf die Diagnose-Engine, keine neue Statistik. Gemeinsam: fehlt ein Wert, ist er `null` mit `state` und `reason`; `provenance` und `observed_at` stehen dabei. Keine Messwerte der Geräte (Test `test_values_carry_no_sensor_data`).
+**What:** Values of the HA entities ([`automation/values.py`](../core/src/azd_core/automation/values.py)). **Why:** Automations need few, clearly defined diagnostic values; each one is a view on a metric above or on the diagnosis engine, not a new statistic. Common: if a value is missing, it is `null` with `state` and `reason`; `provenance` and `observed_at` are included. No sensor readings of the devices (test `test_values_carry_no_sensor_data`).
 
-| Wert | Quelle | Methode | Zeitraum | Einheit | fehlt, wenn |
+| Value | Source | Method | Period | Unit | missing if |
 |---|---|---|---|---|---|
-| `network_state` | letzte Hintergrundbewertung (`counts`), offene Infrastrukturprobleme (`coordinator_unresponsive`, `mass_outage`, `host_transport`, `z2m_offline`) | `critical` bei offenem Problem, sonst schlechteste Kategorie unter `critical`, `warning`, `watch`; `ok` nur, wenn mindestens ein Gerät `ok` ist | `period` der Engine (Standard 24 h) | – | noch keine Bewertung (`unavailable`) oder kein Gerät bewertbar (`insufficient_data`) |
-| `conspicuous_devices` | wie oben | Anzahl `critical` + `warning` | wie oben | Geräte | noch keine Bewertung oder kein Gerät bewertet (dann `insufficient_data`, nicht 0) |
-| `coordinator` | `coordinator_state` der Eigendiagnose | `true` bei `ok`, `false` bei `unresponsive`; `observed_at` = Zeit des letzten Funk-Frames (`last_frame_at`), nicht der Abfrage | aktuell | – | Zigbee2MQTT offline, Erfassung gestört, noch kein Frame (`reason` von dort) |
-| `response_time` | [`response_time`](#katalog) | `p50` (Attribute `p95`, `max`, `n`) | 1 h (`ENTITY_PERIOD`) | ms | wie die Kennzahl |
-| `unanswered_requests` | [`unanswered_requests`](#katalog) | `share` (Attribute `count`, `attempts`) | 1 h | % | wie die Kennzahl |
-| `retry_rate` | [`retries`](#katalog) | `rate` (Attribute `total`, `requests`, `max`) | 1 h | Wiederholungen je Anfrage | wie die Kennzahl; nur Z-Stack |
-| `bottleneck_routers` | `routing/routers` | Anzahl `bottlenecks` (Attribut `critical_dependencies`) | 1 h | Router | Routing-Zustand nicht `ok` |
-| `category` (Gerät) | `diagnostics/evaluate` mit `ieee` | Kategorie (Attribute `level`, `flags`, `profile`) | `period` der Engine | – | Gerät nicht bewertet |
-| `router_uses` (Router) | `routing/routers` | `uses` (abhängige Geräte); `0`, wenn der Router im Zeitraum nie letzter Hop war (`note`) | 1 h | Geräte | Routing-Zustand nicht `ok` oder Gerät dort unbekannt |
+| `network_state` | last background rating (`counts`), open infrastructure problems (`coordinator_unresponsive`, `mass_outage`, `host_transport`, `z2m_offline`) | `critical` with an open problem, otherwise the worst category among `critical`, `warning`, `watch`; `ok` only if at least one device is `ok` | `period` of the engine (default 24 h) | – | no rating yet (`unavailable`) or no device ratable (`insufficient_data`) |
+| `conspicuous_devices` | as above | number of `critical` + `warning` | as above | devices | no rating yet or no device rated (then `insufficient_data`, not 0) |
+| `coordinator` | `coordinator_state` of the self-diagnosis | `true` for `ok`, `false` for `unresponsive`; `observed_at` = time of the last radio frame (`last_frame_at`), not of the query | current | – | Zigbee2MQTT offline, capture disturbed, no frame yet (`reason` from there) |
+| `response_time` | [`response_time`](#catalog) | `p50` (attributes `p95`, `max`, `n`) | 1 h (`ENTITY_PERIOD`) | ms | as the metric |
+| `unanswered_requests` | [`unanswered_requests`](#catalog) | `share` (attributes `count`, `attempts`) | 1 h | % | as the metric |
+| `retry_rate` | [`retries`](#catalog) | `rate` (attributes `total`, `requests`, `max`) | 1 h | retries per request | as the metric; Z-Stack only |
+| `bottleneck_routers` | `routing/routers` | number of `bottlenecks` (attribute `critical_dependencies`) | 1 h | routers | routing state not `ok` |
+| `category` (device) | `diagnostics/evaluate` with `ieee` | category (attributes `level`, `flags`, `profile`) | `period` of the engine | – | device not rated |
+| `router_uses` (router) | `routing/routers` | `uses` (dependent devices); `0` if the router was never the last hop in the period (`note`) | 1 h | devices | routing state not `ok` or device unknown there |
 
-## Diagnoseprofile
+## Diagnostic profiles
 
-Grenzwerte und Überwachungsfunktionen je Gerätetyp und Gerät. Code: [`azd_core/profiles/`](../core/src/azd_core/profiles/). Die Profile sind Teil des versionierten Konfigurationsmodells (Abschnitt `diagnostics` in `CoreConfig`) und werden in Home Assistant in `.storage/azd.settings` gespeichert (zusammen mit `storage`, `metrics` und `operations`). Ist dort beim Laden ein Abschnitt ungültig, gilt nur für ihn der Standard; sein gespeicherter Inhalt bleibt unverändert unter `rejected` erhalten und wird vom nächsten Speichern nicht überschrieben. Die Bewertung selbst (Flags, Kategorien) steht im Abschnitt [Diagnose-Engine](#diagnose-engine); hier stehen Felder, Vererbung, Zuordnung und Vorschläge.
+Limits and monitoring functions per device type and device. Code: [`azd_core/profiles/`](../core/src/azd_core/profiles/). The profiles are part of the versioned configuration model (section `diagnostics` in `CoreConfig`) and are stored in Home Assistant in `.storage/azd.settings` (together with `storage`, `metrics` and `operations`). If a section there is invalid on loading, the default applies to that section only; its stored content is kept unchanged under `rejected` and is not overwritten by the next save. The rating itself (flags, categories) is described in the section [Diagnosis engine](#diagnosis-engine); this section covers fields, inheritance, assignment and suggestions.
 
-### Aufbau
+### Structure
 
 ```json
 {
   "version": 1,
-  "global": {"<Feld>": "<Wert>"},
+  "global": {"<field>": "<value>"},
   "instances": {
     "<instance_id>": {
       "settings": {},
-      "profiles": {"<profil_id>": {"name": "…", "settings": {}}},
+      "profiles": {"<profile_id>": {"name": "…", "settings": {}}},
       "devices": {"0x…": {"profile": "auto", "settings": {}}}
     }
   }
 }
 ```
 
-- Jede Ebene speichert nur, was auf ihr gesetzt ist. Ein leerer Wert (`null`, `""`) erbt und wird nicht gespeichert; Geerbtes wird nie eingefroren, spätere Änderungen der Eltern wirken also weiter.
-- Profile, Geräteeinstellungen und Zuordnungen gelten je Instanz. Geräte sind per IEEE adressiert, ein Umbenennen in Z2M ändert nichts. Einträge nicht (mehr) konfigurierter Instanzen bleiben erhalten wie die Historie; in HA kommen die Instanzen erst nach dem Laden der Einstellungen hinzu.
-- `profile` eines Geräts: `auto` (Standard, automatische Zuordnung), `none` (kein Profil, nur globale und Instanzwerte) oder eine Profil-ID. `auto` und `none` sind als Profil-ID gesperrt.
-- Grenzen: höchstens 100 eigene Profile und 2000 Geräteeinträge je Instanz; Profil-ID `[a-zA-Z0-9_-]{1,64}`; Name höchstens 100 Zeichen, bei eigenen Profilen Pflicht, bei Standardprofilen optional (sonst übersetzter Name in der Oberfläche).
+- Every level stores only what is set on it. An empty value (`null`, `""`) inherits and is not stored; inherited values are never frozen, so later changes of the parents keep taking effect.
+- Profiles, device settings and assignments apply per instance. Devices are addressed by IEEE; renaming in Z2M changes nothing. Entries of instances that are not (or no longer) configured are kept, like the history; in HA the instances are only added after the settings have been loaded.
+- `profile` of a device: `auto` (default, automatic assignment), `none` (no profile, only global and instance values) or a profile ID. `auto` and `none` are blocked as profile IDs.
+- Limits: at most 100 own profiles and 2000 device entries per instance; profile ID `[a-zA-Z0-9_-]{1,64}`; name at most 100 characters, required for own profiles, optional for default profiles (otherwise a translated name in the interface).
 
-### Vererbung
+### Inheritance
 
-Reihenfolge vom allgemeinen zum besonderen: eingebauter Standard (`default`) → `global` → `instance` → eingebaute Werte des Standardprofils (`standard_profile`) → eigene Werte des Profils (`profile`) → `device`. Jeder effektive Wert trägt seine Quelle (`{"value", "source"}`).
+Order from general to specific: built-in default (`default`) → `global` → `instance` → built-in values of the default profile (`standard_profile`) → own values of the profile (`profile`) → `device`. Every effective value carries its source (`{"value", "source"}`).
 
-**Kopplung:** Ist `watch_ms` bzw. `watch_p95_ms` auf keiner Ebene gesetzt, aber `response_ms` bzw. `response_p95_ms`, folgt die Watch-Grenze der Antwortgrenze und trägt `coupled_to`. Beispiel: Thermostat mit 1500/25000 ms hat Watch 1500/25000 ms, 600 ms sind also kein `watch`. Ein ausdrücklich gesetzter Watch-Wert erbt unabhängig.
+**Coupling:** If `watch_ms` or `watch_p95_ms` is set on no level, but `response_ms` or `response_p95_ms` is, the watch limit follows the response limit and carries `coupled_to`. Example: a thermostat with 1500/25000 ms has watch 1500/25000 ms, so 600 ms is not `watch`. An explicitly set watch value inherits independently.
 
-**Konsistenz:** In jeder effektiven Kombination gilt `watch_ms ≤ response_ms`, `watch_p95_ms ≤ response_p95_ms` und `failed_pct ≤ failing_pct`. Geprüft werden die globalen Werte (allein und mit jedem Standardprofil, für Instanzen ohne eigene Ebene), jede Instanz, jedes Profil (eingebaut und eigen) und jedes gespeicherte Gerät; ein Gerät auf `auto` gegen jedes Standard- und Rückfallprofil. Eine widersprüchliche Änderung wird ganz abgelehnt, der alte Stand bleibt.
+**Consistency:** In every effective combination `watch_ms ≤ response_ms`, `watch_p95_ms ≤ response_p95_ms` and `failed_pct ≤ failing_pct` hold. Checked are the global values (alone and with every default profile, for instances without their own level), every instance, every profile (built-in and own) and every stored device; a device on `auto` against every default and fallback profile. A contradictory change is rejected completely, the old state stays.
 
-### Felder
+### Fields
 
-Bereiche inklusive; Ganzzahlfelder lehnen Bruchzahlen mit dem Feldnamen ab (ganzzahlige Gleitkommazahlen wie `10.0` werden als `10` gespeichert); `bool` gilt nicht als Zahl. Herkunft: Altprojekt = `diagnostic_policy.py` des Altprojekts, Entscheidung = bewusste Festlegung des Projekts, neu = mit Begründung. `null` als Standard heißt „nicht gesetzt, wird nicht bewertet“ (keine erfundenen Grenzwerte).
+Ranges inclusive; integer fields reject fractional numbers with the field name (integral floating point numbers such as `10.0` are stored as `10`); `bool` does not count as a number. Origin: former project = `diagnostic_policy.py` of the former project, decision = deliberate choice of the project, new = with a reason. `null` as the default means "not set, not rated" (no invented limits).
 
-| Feld | Gruppe | Typ | Standard | Bereich | Einheit | Herkunft |
+| Field | Group | Type | Default | Range | Unit | Origin |
 |---|---|---|---|---|---|---|
-| `response_ms` | Antwortzeit | Zahl | 400 | 0–60000 | ms | Altprojekt (`LATENCY_SLOW_P50_MS`), Grenze für typische Antwortzeit (Median) |
-| `response_p95_ms` | Antwortzeit | Zahl | 1000 | 0–60000 | ms | Altprojekt (`LATENCY_SLOW_P95_MS`) |
-| `watch_ms` | Antwortzeit | Zahl | 200 | 0–60000 | ms | Altprojekt (`LATENCY_WATCH_P50_MS`), gelegentliche Verzögerung |
-| `watch_p95_ms` | Antwortzeit | Zahl | 500 | 0–60000 | ms | Altprojekt (`LATENCY_WATCH_P95_MS`) |
-| `failed_pct` | Verlust | Zahl | 10 | 0–100 | % | Altprojekt (`LATENCY_UNRELIABLE_FAIL_RATIO`) |
-| `failing_pct` | Verlust | Zahl | 50 | 0–100 | % | Altprojekt (`LATENCY_FAILING_RATIO`) |
-| `lost_pct` | Verlust | Zahl | 2 | 0–100 | % | Altprojekt (`LATENCY_LOSING_MIN_PCT`), verlorene Reports |
-| `retry_pct` | Wiederholungen | Zahl | 20 | 0–100 | % | Altprojekt (`LATENCY_UNRELIABLE_RETRY_RATIO`) |
-| `link_retry_pct` | Wiederholungen | Zahl | 30 | 0–100 | % | Altprojekt (`LATENCY_ZS_RETRY_RATIO`), Wiederholungen des Coordinators |
-| `min_rssi` | Signal | Zahl | −85 | −130–0 | dBm | Altprojekt (`LATENCY_ZS_WEAK_RSSI`) |
-| `min_lqi` | Signal | Ganzzahl | 50 | 0–255 | lqi | Altprojekt-Feld mit dem Standard der festen LQI-Stufen (unter 50 „schwach“); das Altprojekt hatte 55. Warnschwelle für `weak_signal`; die Anzeige-Stufen bleiben fest. Offen: ob das Feld einstellbar bleiben soll |
-| `max_hops` | Hops | Ganzzahl | 4 | 1–32 | hops | Altprojekt (`LATENCY_FAR_HOPS`) |
-| `report_interval_min` | Meldeintervall | Ganzzahl | `null` | 1–43200 | min | neu: hängt vom Gerätetyp ab, global daher nicht gesetzt; Batterie-Standardprofile siehe unten |
-| `rejoins` | Netzbeitritte | Ganzzahl | 1 | 1–1000000 | Anzahl je gleitender Stunde | Altprojekt (dort je Health-Fenster); Zeitbezug eine gleitende Stunde im Zeitraum wie bei `route_changes`, Auflösung das Health-Intervall von Z2M (Standard 10 min) |
-| `route_changes` | Routing | Ganzzahl | 20 | 0–1000000 | Anzahl/h | Altprojekt (`LATENCY_ROUTE_EVENTS_PER_HOUR`) |
-| `availability_check` | Verfügbarkeit | bool | `true` | – | – | neu: der Z2M-Verfügbarkeitszustand wird ausgewertet, abschaltbar |
-| `min_availability_pct` | Verfügbarkeit | Zahl | `null` | 0–100 | % | neu: Mindestanteil an Intervallen mit Lebenszeichen (Kennzahl `availability`); hängt vom Gerätetyp ab, daher nicht gesetzt |
-| `min_samples` | Mindestmenge | Ganzzahl | 5 | 1–1000000 | Anzahl | Altprojekt (`LATENCY_MIN_SAMPLES`); ein gesetzter Wert ersetzt regelbezogene Mindestmengen |
-| `background` | Prüfungen | bool | `false` | – | – | Entscheidung: Hintergrundprüfungen standardmäßig aus |
-| `excluded_warnings` | Ausschlüsse | Liste | `[]` | Warnschlüssel unten | – | Altprojekt |
-| `excluded_warnings_inherit` | Ausschlüsse | bool | – | – | – | neu: `true` neben einer eigenen Liste heißt „Liste des Elternteils verwenden, eigene Auswahl aufheben“ |
+| `response_ms` | response time | number | 400 | 0–60000 | ms | former project (`LATENCY_SLOW_P50_MS`), limit for the typical response time (median) |
+| `response_p95_ms` | response time | number | 1000 | 0–60000 | ms | former project (`LATENCY_SLOW_P95_MS`) |
+| `watch_ms` | response time | number | 200 | 0–60000 | ms | former project (`LATENCY_WATCH_P50_MS`), occasional delay |
+| `watch_p95_ms` | response time | number | 500 | 0–60000 | ms | former project (`LATENCY_WATCH_P95_MS`) |
+| `failed_pct` | loss | number | 10 | 0–100 | % | former project (`LATENCY_UNRELIABLE_FAIL_RATIO`) |
+| `failing_pct` | loss | number | 50 | 0–100 | % | former project (`LATENCY_FAILING_RATIO`) |
+| `lost_pct` | loss | number | 2 | 0–100 | % | former project (`LATENCY_LOSING_MIN_PCT`), lost reports |
+| `retry_pct` | retries | number | 20 | 0–100 | % | former project (`LATENCY_UNRELIABLE_RETRY_RATIO`) |
+| `link_retry_pct` | retries | number | 30 | 0–100 | % | former project (`LATENCY_ZS_RETRY_RATIO`), retries of the coordinator |
+| `min_rssi` | signal | number | −85 | −130–0 | dBm | former project (`LATENCY_ZS_WEAK_RSSI`) |
+| `min_lqi` | signal | integer | 50 | 0–255 | lqi | field of the former project with the default of the fixed LQI levels (below 50 "weak"); the former project had 55. Warning threshold for `weak_signal`; the display levels stay fixed. Open: whether the field should stay configurable |
+| `max_hops` | hops | integer | 4 | 1–32 | hops | former project (`LATENCY_FAR_HOPS`) |
+| `report_interval_min` | report interval | integer | `null` | 1–43200 | min | new: depends on the device type, therefore not set globally; battery default profiles see below |
+| `rejoins` | network joins | integer | 1 | 1–1000000 | count per sliding hour | former project (there per health window); time reference a sliding hour within the period as for `route_changes`, resolution the health interval of Z2M (default 10 min) |
+| `route_changes` | routing | integer | 20 | 0–1000000 | count/h | former project (`LATENCY_ROUTE_EVENTS_PER_HOUR`) |
+| `availability_check` | availability | bool | `true` | – | – | new: the Z2M availability state is evaluated, can be switched off |
+| `min_availability_pct` | availability | number | `null` | 0–100 | % | new: minimum share of intervals with a sign of life (metric `availability`); depends on the device type, therefore not set |
+| `min_samples` | minimum count | integer | 5 | 1–1000000 | count | former project (`LATENCY_MIN_SAMPLES`); a set value replaces rule-specific minimum counts |
+| `background` | checks | bool | `false` | – | – | decision: background checks off by default |
+| `excluded_warnings` | exclusions | list | `[]` | warning keys below | – | former project |
+| `excluded_warnings_inherit` | exclusions | bool | – | – | – | new: `true` next to an own list means "use the parent's list, suspend the own selection" |
 
-`route_changes` (Altprojekt 20/h) gilt je gleitender Stunde für die Gerätebewertung (`route_unstable`); das Flattern (12 Wechsel in 10 min) ist getrennt davon ein Hinweis `route_flapping` mit den Engine-Einstellungen `flapping_changes` und `flapping_window_min`.
+`route_changes` (former project 20/h) applies per sliding hour to the device rating (`route_unstable`); flapping (12 changes in 10 min) is a separate hint `route_flapping` with the engine settings `flapping_changes` and `flapping_window_min`.
 
-### Warnungsausschlüsse
+### Warning exclusions
 
-Schlüssel (Altprojekt, 19): `slow`, `watch`, `failing`, `unreliable`, `losing_reports`, `held_back`, `slow_route`, `route_unstable`, `path_varies`, `far`, `behind_weak_relay`, `link_retries`, `weak_signal`, `dup_repeats`, `rejoins`, `address_changes`, `silent`, `offline`, `not_answering`. `offline` (Verfügbarkeitswarnung) und `not_answering` (fehlende Antworten) sind getrennt. Ein Ausschluss entfernt nur das Flag, nie den Messwert.
+Keys (former project, 19): `slow`, `watch`, `failing`, `unreliable`, `losing_reports`, `held_back`, `slow_route`, `route_unstable`, `path_varies`, `far`, `behind_weak_relay`, `link_retries`, `weak_signal`, `dup_repeats`, `rejoins`, `address_changes`, `silent`, `offline`, `not_answering`. `offline` (availability warning) and `not_answering` (missing answers) are separate. An exclusion only removes the flag, never the measured value.
 
-Wirksam ist die Liste der spezifischsten Ebene, die `excluded_warnings` ohne `excluded_warnings_inherit: true` trägt (Gerät → Profil → Instanz → global → keine). Eine leere Liste ist eine eigene Auswahl „nichts ausschließen“ und keine Vererbung. `excluded_warnings_inherit: true` bewahrt die eigene Liste für ein erneutes Ausschalten der Vererbung. Das automatische Ausschalten der Vererbung beim Ändern der Auswahl ist Aufgabe des Editors; der Core speichert, was der Editor sendet. Die wirksame Liste samt Quelle (`source`) und ob die eigene Ebene erbt (`inherited`) liefert `diagnostics/effective` sofort nach jeder Änderung.
+The list of the most specific level that carries `excluded_warnings` without `excluded_warnings_inherit: true` applies (device → profile → instance → global → none). An empty list is an own selection "exclude nothing" and not inheritance. `excluded_warnings_inherit: true` keeps the own list for switching inheritance off again. Switching off inheritance automatically when the selection changes is the job of the editor; the core stores what the editor sends. `diagnostics/effective` returns the effective list including its source (`source`) and whether the own level inherits (`inherited`) immediately after every change.
 
-### Standard- und Rückfallprofile
+### Default and fallback profiles
 
-Eingebaut und nicht gespeichert (kein Einfrieren). Eigene Werte überschreiben sie; „zurücksetzen“ entfernt die eigenen Werte, löschen lassen sie sich nicht. Die Profil-IDs vermeiden Sensornamen, damit keine API-Antwort einen enthält.
+Built in and not stored (no freezing). Own values override them; "reset" removes the own values, they cannot be deleted. The profile IDs avoid sensor names, so that no API answer contains one.
 
-| ID | Art | Gerätetyp | eingebaute Werte | Herkunft |
+| ID | Kind | Device type | built-in values | Origin |
 |---|---|---|---|---|
-| `router` | Standard | reiner Router (Repeater) | keine | Altprojekt (`routers`, ohne eigene Werte) |
-| `light` | Standard | Lampe | keine | Altprojekt (`lights`) |
-| `plug` | Standard | Steckdose | keine | Altprojekt (`plugs`) |
-| `motion` | Standard | Bewegungsmelder | `report_interval_min` 1500 | Z2M-Standard `availability.passive.timeout` (1500 min) für Batteriegeräte |
-| `climate_sensor` | Standard | Temperatursensor | `report_interval_min` 1500 | wie `motion` |
-| `door_window` | Standard | Fensterkontakt | `report_interval_min` 1500 | wie `motion` |
-| `remote` | Standard | Fernbedienung | keine | neu: Fernbedienungen senden nur bei Tastendruck, ein Meldeintervall wäre erfunden |
-| `thermostat` | Standard | Heizkörperthermostat | `response_ms` 1500, `response_p95_ms` 25000, `report_interval_min` 1500 | Antwortgrenzen: neu; Beispielwerte des Altprojekts für Thermostate (DIAGNOSTIC_PROFILES.md, Prüfung 9). Das Standardprofil des Altprojekts war leer; die Übernahme als eingebauter Standard ist noch vom Nutzer zu bestätigen. Meldeintervall wie `motion` |
-| `fallback_router` | Rückfall | Router ohne eindeutige Kategorie | keine | Festlegung des Projekts |
-| `fallback_mains` | Rückfall | Endgerät mit Netzstrom | keine | Festlegung des Projekts |
-| `fallback_battery` | Rückfall | Endgerät mit Batterie oder unbekannter Stromquelle | `report_interval_min` 1500 | Wert wie `motion` |
+| `router` | default | pure router (repeater) | none | former project (`routers`, without own values) |
+| `light` | default | lamp | none | former project (`lights`) |
+| `plug` | default | plug | none | former project (`plugs`) |
+| `motion` | default | motion sensor | `report_interval_min` 1500 | Z2M default `availability.passive.timeout` (1500 min) for battery devices |
+| `climate_sensor` | default | temperature sensor | `report_interval_min` 1500 | like `motion` |
+| `door_window` | default | window contact | `report_interval_min` 1500 | like `motion` |
+| `remote` | default | remote control | none | new: remote controls only send on a button press, a report interval would be invented |
+| `thermostat` | default | radiator thermostat | `response_ms` 1500, `response_p95_ms` 25000, `report_interval_min` 1500 | response limits: new; example values of the former project for thermostats (DIAGNOSTIC_PROFILES.md, check 9). The default profile of the former project was empty; taking it over as a built-in default is still to be confirmed by the user. Report interval like `motion` |
+| `fallback_router` | fallback | router without a clear category | none | choice of the project |
+| `fallback_mains` | fallback | mains-powered end device | none | choice of the project |
+| `fallback_battery` | fallback | end device with battery or unknown power source | `report_interval_min` 1500 | value like `motion` |
 
-### Automatische Zuordnung
+### Automatic assignment
 
-Aus Inventar-Merkmalen von `bridge/devices`: Gerätetyp, Stromquelle, Eingangs- und Ausgangscluster der Endpunkte und die Art der Exposes, reduziert auf Kategorien (`BridgeMirror.profile_tokens_of`, nur Namen, nie Messwerte). Reihenfolge der Regeln, die erste passende gilt:
+From inventory traits of `bridge/devices`: device type, power source, input and output clusters of the endpoints and the kind of exposes, reduced to categories (`BridgeMirror.profile_tokens_of`, names only, never measured values). Order of the rules, the first match applies:
 
-| Regel | Profil | Grund (`reason`) |
+| Rule | Profile | Reason (`reason`) |
 |---|---|---|
-| Typ `Coordinator` | `fallback_router` | `coordinator` |
-| Expose `climate` oder Cluster `hvacThermostat` | `thermostat` | `category_heating` |
-| Expose `light`, Cluster `lightingColorCtrl` oder `lightingBallastCfg` | `light` | `category_lighting` |
-| Schalter (Expose `switch` oder Cluster `genOnOff`) **und** Messung (`power`/`energy`/`current` oder `seMetering`/`haElectricalMeasurement`), nicht Batterie | `plug` | `category_switched_metering` |
-| nur ohne Aktor und ohne andere Sensoren (Wasser, Rauch, Gas, Vibration, CO): Bewegung (`occupancy`/`presence`, `msOccupancySensing`) | `motion` | `category_motion` |
-| ebenso: Öffnungskontakt | `door_window` | `category_open_close` |
-| ebenso: Expose `action` oder Batteriegerät, das `genOnOff`/`genLevelCtrl`/`genScenes`/`lightingColorCtrl` nur sendet | `remote` | `category_buttons` |
-| ebenso: Temperatur/Feuchte (`msTemperatureMeasurement`, `msRelativeHumidity`) | `climate_sensor` | `category_climate` |
-| Typ `Router` mit Definition, aber ohne funktionale Exposes (Untermerkmale neutraler Exposes wie `update` zählen nicht) | `router` | `dedicated_router` |
-| sonstiger `Router`, auch ohne Definition (nicht unterstütztes Gerät) | `fallback_router` | `router_unclassified` |
-| `EndDevice` mit Netzstrom | `fallback_mains` | `end_device_mains` |
-| Netzstrom, Typ unbekannt | `fallback_mains` | `mains_type_unknown` |
-| Batterie | `fallback_battery` | `end_device_battery` |
-| Stromquelle unbekannt | `fallback_battery` | `power_source_unknown` |
-| Gerät nicht im Inventar (nur vom Sammler gesehen) | `fallback_battery` | `no_inventory` |
+| type `Coordinator` | `fallback_router` | `coordinator` |
+| expose `climate` or cluster `hvacThermostat` | `thermostat` | `category_heating` |
+| expose `light`, cluster `lightingColorCtrl` or `lightingBallastCfg` | `light` | `category_lighting` |
+| switch (expose `switch` or cluster `genOnOff`) **and** metering (`power`/`energy`/`current` or `seMetering`/`haElectricalMeasurement`), not battery | `plug` | `category_switched_metering` |
+| only without actuator and without other sensors (water, smoke, gas, vibration, CO): motion (`occupancy`/`presence`, `msOccupancySensing`) | `motion` | `category_motion` |
+| likewise: open/close contact | `door_window` | `category_open_close` |
+| likewise: expose `action` or a battery device that only sends `genOnOff`/`genLevelCtrl`/`genScenes`/`lightingColorCtrl` | `remote` | `category_buttons` |
+| likewise: temperature/humidity (`msTemperatureMeasurement`, `msRelativeHumidity`) | `climate_sensor` | `category_climate` |
+| type `Router` with a definition but without functional exposes (sub-features of neutral exposes such as `update` do not count) | `router` | `dedicated_router` |
+| other `Router`, also without a definition (unsupported device) | `fallback_router` | `router_unclassified` |
+| `EndDevice` with mains power | `fallback_mains` | `end_device_mains` |
+| mains power, type unknown | `fallback_mains` | `mains_type_unknown` |
+| battery | `fallback_battery` | `end_device_battery` |
+| power source unknown | `fallback_battery` | `power_source_unknown` |
+| device not in the inventory (only seen by the collector) | `fallback_battery` | `no_inventory` |
 
-`evidence` nennt die tragenden Merkmale (`cluster:<Name>`, `expose:<Kategorie>`, `output:<Cluster>`). Annahme: Bei unbekannter Stromquelle wird das nachsichtigere Batterie-Rückfallprofil gewählt, damit kein Gerät nach Netzgerät-Maßstäben falsch bewertet wird. Ein Schaltaktor ohne Messung (Relais, Unterputzschalter) erhält bewusst kein Steckdosenprofil, sondern `fallback_router`. Netzbetriebene Präsenzsensoren und Klimageräte erhalten `motion` bzw. `thermostat` und damit das Batterie-Meldeintervall von 1500 min; das ist für sie nachsichtig, erzeugt aber keine falsche Warnung (bei Bedarf eigenes Profil).
+`evidence` names the deciding traits (`cluster:<name>`, `expose:<category>`, `output:<cluster>`). Assumption: with an unknown power source the more lenient battery fallback profile is chosen, so that no device is wrongly rated by mains device standards. A switching actuator without metering (relay, in-wall switch) deliberately gets no plug profile but `fallback_router`. Mains-powered presence sensors and climate devices get `motion` or `thermostat` and thus the battery report interval of 1500 min; this is lenient for them but creates no false warning (own profile if needed).
 
-### Profilvorschläge
+### Profile suggestions
 
-Nur lesend, nichts ändert sich vor `diagnostics/suggestion/apply`. Datengrundlage: Kennzahlen aus `stats/summary` über die letzten 14 Tage. Mindesthistorie 7 Tage (es gibt Daten im Bereich 14 bis 7 Tage vor jetzt) und mindestens 100 beantwortete Anfragen: fest. Das Fenster von 14 Tagen ist neu (längster Zeitraum von `stats/summary` mit festen Perioden) und ebenfalls fest. Methode (neu): vorgeschlagen werden die Obergrenzen der Histogrammklassen, in denen der beobachtete Median bzw. p95 liegt, also keine zusätzliche Marge; nur für Grenzen, die das Gerät heute überschreitet, und nur, wenn der Anteil unbeantworteter Anfragen höchstens dem effektiven `failed_pct` entspricht („zuverlässig“). Liegt ein beobachteter Wert über der größten Klasse (10 s), fehlt für dieses Feld die Obergrenze: Es steht in `out_of_range` und wird nicht vorgeschlagen, das andere Feld schon (so erhält ein Thermostat mit p95 über 10 s noch einen Median-Vorschlag). Ein Profilvorschlag nimmt die größte Klassenobergrenze der Geräte des Profils, die selbst genug zuverlässige Daten haben; liegt eines davon außerhalb, entfällt das Feld. Zustände: `suggested`, `within_limits`, `out_of_range`, `insufficient_history`, `insufficient_data`, `unreliable`; außer `suggested` ohne Werte.
+Read-only, nothing changes before `diagnostics/suggestion/apply`. Data basis: metrics from `stats/summary` over the last 14 days. Minimum history 7 days (there is data in the range 14 to 7 days before now) and at least 100 answered requests: fixed. The window of 14 days is new (longest period of `stats/summary` with fixed periods) and also fixed. Method (new): the suggested values are the upper boundaries of the histogram classes in which the observed median or p95 lies, i.e. no extra margin; only for limits the device exceeds today, and only if the share of unanswered requests is at most the effective `failed_pct` ("reliable"). If an observed value lies above the largest class (10 s), the upper boundary for this field is missing: it is listed in `out_of_range` and not suggested, while the other field still is (so a thermostat with p95 above 10 s still gets a median suggestion). A profile suggestion takes the largest class upper boundary of the devices of the profile that have enough reliable data themselves; if one of them lies outside, the field is dropped. States: `suggested`, `within_limits`, `out_of_range`, `insufficient_history`, `insufficient_data`, `unreliable`; all except `suggested` without values.
 
-## Diagnose-Engine
+## Diagnosis engine
 
-Bewertung jedes Geräts nach seinem wirksamen Diagnoseprofil. Code: [`azd_core/diagnosis/`](../core/src/azd_core/diagnosis/) (`rules.py` reine Regeln ohne Ein- und Ausgabe, `engine.py` Datenbeschaffung, Hysterese und Ereignisse, `health.py` Netzzustand aus `bridge/health` und `bridge/event`, `settings.py` Engine-Einstellungen). Grundlage sind dieselben Kennzahlen wie bei `stats/summary` ([Kennzahlen](#kennzahlen)); die Engine misst nichts selbst und sendet nichts an Zigbee2MQTT. Bewertungen werden nicht gespeichert, sondern bei jeder Abfrage aus den gespeicherten Daten neu berechnet; geänderte Grenzwerte wirken deshalb sofort auch rückwirkend. Gespeichert werden nur die Ereignisse `rating_changed` und `pairing_failed`.
+Rating of every device according to its effective diagnostic profile. Code: [`azd_core/diagnosis/`](../core/src/azd_core/diagnosis/) (`rules.py` pure rules without input and output, `engine.py` data retrieval, hysteresis and events, `health.py` network state from `bridge/health` and `bridge/event`, `settings.py` engine settings). It is based on the same metrics as `stats/summary` ([Metrics](#metrics)); the engine measures nothing itself and sends nothing to Zigbee2MQTT. Ratings are not stored but recomputed from the stored data at every query; changed limits therefore take effect immediately, also retroactively. Only the events `rating_changed` and `pairing_failed` are stored.
 
-### Kategorien
+### Categories
 
-Jedes Gerät hat genau eine Kategorie: `critical`, `warning`, `watch`, `ok` oder `insufficient`. Die Kategorie folgt aus dem schwersten Grund (`severity` `critical` > `warning` > `watch`); Gründe mit `info` sind Hinweise und ändern die Kategorie nicht. Ohne Grund ist ein Gerät `insufficient`, solange es in der Einschwingzeit ist oder weniger Messwerte als `min_samples` hat (Grund `settling` bzw. `insufficient_data` mit `n of min_samples`), sonst `ok`. „Keine Daten“ ist nie „gesund“: fehlende Anfragen stehen unter `unrated` als `answers: not_measured` bzw. `not_supported`, fehlende Signalwerte als `signal: signal_unrated`.
+Every device has exactly one category: `critical`, `warning`, `watch`, `ok` or `insufficient`. The category follows from the most severe reason (`severity` `critical` > `warning` > `watch`); reasons with `info` are hints and do not change the category. Without a reason a device is `insufficient` as long as it is in the settling time or has fewer measured values than `min_samples` (reason `settling` or `insufficient_data` with `n of min_samples`), otherwise `ok`. "No data" is never "healthy": missing requests are listed under `unrated` as `answers: not_measured` or `not_supported`, missing signal values as `signal: signal_unrated`.
 
-Für Ereignisse und Statusband gilt die Stufe `level`: `critical` → `critical`, `warning` → `warning`, alles andere → `normal`.
+For events and the status band the level `level` applies: `critical` → `critical`, `warning` → `warning`, everything else → `normal`.
 
-### Gründe
+### Reasons
 
-Jeder Grund trägt `code`, `exclusion` (Warnschlüssel, der ihn ausschließt), `severity`, `certainty` (`observed` Tatsache, `suspected` Vermutung, getrennt ausgewiesen), `cause`, `values` (Messwerte), `reference` (Grenzwerte samt Mindestmenge), `start`, `end` und für dauerabhängige Gründe `persistent` und `duration_ms`.
+Every reason carries `code`, `exclusion` (warning key that excludes it), `severity`, `certainty` (`observed` fact, `suspected` suspicion, reported separately), `cause`, `values` (measured values), `reference` (limits including the minimum count), `start`, `end` and, for duration-dependent reasons, `persistent` and `duration_ms`.
 
-| Code | Bedingung (Grenzwerte aus dem Profil, sonst Engine-Einstellung) | Stufe | Ausschluss |
+| Code | Condition (limits from the profile, otherwise engine setting) | Level | Exclusion |
 |---|---|---|---|
-| `slow` | p50 ≥ `response_ms` oder p95 ≥ `response_p95_ms` der Antwortzeit, Routensuchen herausgerechnet | `warning`, wenn ≥ `persist_min` anhaltend, sonst `watch` | `slow` |
-| `watch` | p50 ≥ `watch_ms` oder p95 ≥ `watch_p95_ms`, aber nicht `slow` | `watch` | `watch` |
-| `failing` | ≥ `failing_min_attempts` Anfragen, unbeantwortet ≥ `failing_pct` %. Nicht mitgezählt (weder Versuch noch Fehlschlag, ausgewiesen unter `values.not_counted`): `coordinator_timeout` (kein Gerätefehler) und bei Endgeräten `expired` (schlafendes Gerät hat seinen Parent nicht rechtzeitig gefragt); bleibt nichts übrig: `unrated` `answers`/`only_not_device_failures` | `critical`, wenn anhaltend, sonst `watch` | `failing`; `not_answering` nimmt Fehlversuche ganz aus der Bewertung |
-| `unreliable` | ≥ `unreliable_min_attempts` Anfragen (Zählung wie bei `failing`), unbeantwortet ≥ `failed_pct` % oder Wiederholungen ≥ `retry_pct` je 100 Anfragen; `values.by` nennt den Auslöser, `values.error_classes` die häufigste Fehlerklasse | `warning`, wenn anhaltend, sonst `watch` | `unreliable` |
-| `losing_reports` | ≥ `losing_min_missed` verlorene Reports und Anteil ≥ `lost_pct` %, nur bei verlässlicher Zählung | `warning`, wenn anhaltend, sonst `watch` | `losing_reports` |
-| `held_back` | p50 der Z2M-Verarbeitungszeit ≥ `held_back_ms` bei ≥ `held_back_min_reports` Werten; nicht bei Geräten mit `debounce` in `bridge/info` (ihre Zeit enthält die Entprellung): dann `unrated` `held_back`/`debounced` | `watch` | `held_back` |
-| `weak_signal` | LQI-Mittel < `min_lqi` oder RSSI-Mittel ≤ `min_rssi`, nur wenn das Gerät direkt gehört wird: mit letzten Hops nur, wenn alle Frames im Zeitraum `self` hatten, sonst mittlere Hops < 1,5 (fest); nie aus der Coordinator-Sicht eines Relais. Ohne Hop-Werte und letzte Hops nur `suspected`, weil dann die Verbindung eines Relais gemeint sein kann | `info`, wenn alle Anfragen (≥ `min_samples`) beantwortet und Wiederholungen unter `retry_pct`/2, sonst `watch` | `weak_signal` |
-| `far` | typische Hop-Zahl (häufigste, sonst Mittel) ≥ `max_hops` bei ≥ `far_min_samples` Werten, nur aus gemessenen Hops: direkt gehört oder Schätzung durch Route Records bestätigt (`values.basis` `direct`/`route`, [Hops](#hops)); unbestätigte Schätzungen ergeben keinen Grund, sondern `unrated` `far`/`hops_estimated` | `watch` | `far` |
-| `route_unstable` | Routenwechsel (aufeinanderfolgende unterschiedliche bereinigte Route Records, Rohwerte höchstens 2 Tage) ≥ `route_events_min` und in einer gleitenden Stunde des Zeitraums ≥ `route_changes` (Spitzen zählen, kein Mittel über den Zeitraum); `values` `max_per_hour`, `hour_start`, `hour_end`, `reference.window` `sliding_hour`; `route_changes` 0 schaltet die Prüfung ab | `watch` | `route_unstable` |
-| `route_flapping` | ≥ `flapping_changes` (12) Routenwechsel in einem gleitenden Fenster von `flapping_window_min` (10) min (11 ergeben noch keinen Hinweis) | `info` | `route_unstable` |
-| `path_varies` | ≥ `path_varies_min_frames` (20) Frames mit letztem Hop und kein letzter Hop mit ≥ `path_varies_share_pct` (70) % Anteil | `info` | `path_varies` |
-| `slow_route` | Gerät hinter einem Relais mit `slow`, `failing` oder `unreliable` (Relais aus der letzten Route, sonst letzter Hop mit ≥ 50 % Anteil); `values` `relay`, `relay_name`, `relay_category`, `relay_flags`, `via` (`route_record`/`last_hop`). Wird auch berechnet, wenn nur das Gerät abgefragt wird | `watch`, `suspected` | `slow_route` |
-| `behind_weak_relay` | Relais wie bei `slow_route` mit beobachtetem `weak_signal` | `info` | `behind_weak_relay` |
-| `route_search` | Bestätigungen mit `NWK_NO_ROUTE` ≥ `route_search_ms`; diese Werte fehlen in p50/p95 | `info`, `suspected` | – |
-| `dup_repeats` | ≥ `dup_min` wiederholte Report-Nummern | `watch` | `dup_repeats` |
-| `offline` | Z2M-Verfügbarkeit `offline` (nur bei `availability_check` und Zeiträumen, die jetzt enden); Dauer = jetzt − späterer Zeitpunkt aus „offline gemeldet“ und letztem Lebenszeichen; ohne beide unbekannt und damit nicht dauerhaft | `critical`, wenn ≥ `persist_min`, sonst `watch` | `offline` |
-| `missing_reports` | Profil erwartet `report_interval_min` und seit dem letzten Lebenszeichen ist mindestens ein Intervall vergangen (wie Kennzahl `missing_reports` `count` ≥ 1); ohne bekanntes Lebenszeichen `unrated` `missing_reports`/`no_sign_of_life` | `warning` | `silent` |
-| `low_availability` | Lebenszeichen-Anteil < `min_availability_pct` | `watch` | `offline` |
-| `rejoins` | höchste Zunahme von `leave_count` (Austritte, auf die eine Neuanmeldung folgt) laut `bridge/health` innerhalb einer gleitenden Stunde im Zeitraum ≥ `rejoins` und > 0 (`values` `count` = Höchstwert je Stunde, `total` = Zunahme im Zeitraum, `hour_start`; `reference.window` `sliding_hour`). Die Zeit einer Zunahme ist der Empfang des `bridge/health`, das sie zeigt; dieselbe Auswertung im Core gilt für alle Ansichten | `watch` | `rejoins` |
-| `address_changes` | Zunahme von `network_address_changes` laut `bridge/health` im Zeitraum > 0 | `watch` | `address_changes` |
-| `silent_router` | Router mit `messages` = 0 in `bridge/health` | `watch` | `silent`, `not_answering` |
-| `pairing_failed` | gescheiterte Kopplung | `watch`, `suspected` | – |
+| `slow` | p50 ≥ `response_ms` or p95 ≥ `response_p95_ms` of the response time, route discoveries taken out | `warning` if persisting ≥ `persist_min`, otherwise `watch` | `slow` |
+| `watch` | p50 ≥ `watch_ms` or p95 ≥ `watch_p95_ms`, but not `slow` | `watch` | `watch` |
+| `failing` | ≥ `failing_min_attempts` requests, unanswered ≥ `failing_pct` %. Not counted (neither attempt nor failure, reported under `values.not_counted`): `coordinator_timeout` (not a device error) and, for end devices, `expired` (sleeping device did not ask its parent in time); if nothing is left: `unrated` `answers`/`only_not_device_failures` | `critical` if persisting, otherwise `watch` | `failing`; `not_answering` takes failed attempts out of the rating completely |
+| `unreliable` | ≥ `unreliable_min_attempts` requests (counted as for `failing`), unanswered ≥ `failed_pct` % or retries ≥ `retry_pct` per 100 requests; `values.by` names the trigger, `values.error_classes` the most frequent error class | `warning` if persisting, otherwise `watch` | `unreliable` |
+| `losing_reports` | ≥ `losing_min_missed` lost reports and share ≥ `lost_pct` %, only with reliable counting | `warning` if persisting, otherwise `watch` | `losing_reports` |
+| `held_back` | p50 of the Z2M processing time ≥ `held_back_ms` with ≥ `held_back_min_reports` values; not for devices with `debounce` in `bridge/info` (their time includes the debounce): then `unrated` `held_back`/`debounced` | `watch` | `held_back` |
+| `weak_signal` | LQI mean < `min_lqi` or RSSI mean ≤ `min_rssi`, only if the device is heard directly: with last hops only if all frames in the period had `self`, otherwise mean hops < 1.5 (fixed); never from the coordinator's view of a relay. Without hop values and last hops only `suspected`, because the link of a relay may be meant then | `info` if all requests (≥ `min_samples`) were answered and retries are below `retry_pct`/2, or if only `suspected` (missing hop data, for example with adapters without a last hop, does not make a device conspicuous), otherwise `watch` | `weak_signal` |
+| `far` | typical hop count (most frequent, otherwise mean) ≥ `max_hops` with ≥ `far_min_samples` values, only from measured hops: heard directly or estimate confirmed by route records (`values.basis` `direct`/`route`, [Hops](#hops)); unconfirmed estimates give no reason but `unrated` `far`/`hops_estimated` | `watch` | `far` |
+| `route_unstable` | route changes (consecutive differing cleaned route records, raw values at most 2 days) ≥ `route_events_min` and within one sliding hour of the period ≥ `route_changes` (peaks count, no average over the period); `values` `max_per_hour`, `hour_start`, `hour_end`, `reference.window` `sliding_hour`; `route_changes` 0 switches the check off | `watch` | `route_unstable` |
+| `route_flapping` | ≥ `flapping_changes` (12) route changes within a sliding window of `flapping_window_min` (10) min (11 do not yet give a hint) | `info` | `route_unstable` |
+| `path_varies` | ≥ `path_varies_min_frames` (20) frames with a last hop and no last hop with a share ≥ `path_varies_share_pct` (70) % | `info` | `path_varies` |
+| `slow_route` | device behind a relay with `slow`, `failing` or `unreliable` (relay from the last route, otherwise last hop with a share ≥ 50 %); `values` `relay`, `relay_name`, `relay_category`, `relay_flags`, `via` (`route_record`/`last_hop`). Also computed when only the device is queried | `watch`, `suspected` | `slow_route` |
+| `behind_weak_relay` | relay as for `slow_route` with an observed `weak_signal` | `info` | `behind_weak_relay` |
+| `route_search` | confirmations with `NWK_NO_ROUTE` ≥ `route_search_ms`; these values are missing in p50/p95 | `info`, `suspected` | – |
+| `dup_repeats` | ≥ `dup_min` repeated report numbers | `watch` | `dup_repeats` |
+| `offline` | Z2M availability `offline` (only with `availability_check` and periods that end now); duration = now − the later of "reported offline" and the last sign of life; without both unknown and thus not persistent | `critical` if ≥ `persist_min`, otherwise `watch` | `offline` |
+| `missing_reports` | the profile expects `report_interval_min` and at least one interval has passed since the last sign of life (like metric `missing_reports` `count` ≥ 1); without a known sign of life `unrated` `missing_reports`/`no_sign_of_life` | `warning` | `silent` |
+| `low_availability` | share of signs of life < `min_availability_pct` | `watch` | `offline` |
+| `rejoins` | largest increase of `leave_count` (leaves followed by a rejoin) according to `bridge/health` within one sliding hour in the period ≥ `rejoins` and > 0 (`values` `count` = maximum per hour, `total` = increase in the period, `hour_start`; `reference.window` `sliding_hour`). The time of an increase is the receipt of the `bridge/health` that shows it; the same evaluation in the core applies to all views | `watch` | `rejoins` |
+| `address_changes` | increase of `network_address_changes` according to `bridge/health` in the period > 0 | `watch` | `address_changes` |
+| `silent_router` | router with `messages` = 0 in `bridge/health` | `watch` | `silent`, `not_answering` |
+| `pairing_failed` | failed pairing | `watch`, `suspected` | – |
 
-Empfehlungen (`recommendations`) sind keine Gründe: `interference_or_distance`, wenn das Signal gut ist (LQI ≥ `min_lqi`, RSSI über `min_rssi`, ≥ `min_samples` Werte) und die Wiederholungen trotzdem ≥ `retry_pct` liegen.
+Recommendations (`recommendations`) are not reasons: `interference_or_distance` if the signal is good (LQI ≥ `min_lqi`, RSSI above `min_rssi`, ≥ `min_samples` values) and the retries are still ≥ `retry_pct`.
 
-Abweichungen vom Altprojekt: Hops und Signal werden als Mittelwert statt als typischer Wert bewertet (Kennzahlen); die Wiederholungsquote bezieht sich auf Anfragen statt auf Frames; `weak_signal` gilt nur für direkt gehörte Geräte, weil der Coordinator sonst die Verbindung des letzten Routers misst.
+Differences from the former project: hops and signal are rated as a mean instead of a typical value (metrics); the retry rate refers to requests instead of frames; `weak_signal` only applies to directly heard devices, because otherwise the coordinator measures the link of the last router.
 
-### Ausschlüsse und Mindestmengen
+### Exclusions and minimum counts
 
-Ein ausgeschlossener Warnschlüssel (`excluded_warnings`) entfernt nur den Grund; er steht mit `excluded_by` unter `excluded`, der Messwert bleibt in den Kennzahlen. Die Regel-Mindestmengen (`failing_min_attempts`, `unreliable_min_attempts`, `route_events_min`, `far_min_samples`) gelten, solange das Gerät kein eigenes `min_samples` hat; ein eigenes (Geräte- oder Profilebene) ersetzt sie. Liegt die Gesamtzahl der Messwerte unter einem eigenen `min_samples`, oder ist das Gerät in der Einschwingzeit, entfallen alle messwertbasierten Gründe (`slow`, `watch`, `failing`, `unreliable`, `losing_reports`, `held_back`, `route_unstable`, `far`, `weak_signal`, `dup_repeats`, `route_search`) und stehen unter `suppressed`; Tatsachen von Zigbee2MQTT (`offline`, Health, Pairing) bleiben.
+An excluded warning key (`excluded_warnings`) only removes the reason; it is listed with `excluded_by` under `excluded`, the measured value stays in the metrics. The rule minimum counts (`failing_min_attempts`, `unreliable_min_attempts`, `route_events_min`, `far_min_samples`) apply as long as the device has no own `min_samples`; an own one (device or profile level) replaces them. If the total number of measured values is below an own `min_samples`, or the device is in the settling time, all reasons based on measured values (`slow`, `watch`, `failing`, `unreliable`, `losing_reports`, `held_back`, `route_unstable`, `far`, `weak_signal`, `dup_repeats`, `route_search`) are dropped and listed under `suppressed`; facts from Zigbee2MQTT (`offline`, health, pairing) remain.
 
-Feste Werte (neu, nicht einstellbar): ein Gerät gilt ab mittleren 1,5 Hops als „über Router gehört“, sofern keine letzten Hops vorliegen (sonst, sobald ein Frame nicht `self` hatte); „überträgt zuverlässig trotz schwachem Signal“ heißt alle Anfragen beantwortet und Wiederholungen unter der Hälfte von `retry_pct`; eine zweite Fehlerklasse wird genannt, wenn sie mindestens ein Drittel der Fehlschläge ausmacht; Rohwerte (Routensuche, Routenwechsel) werden höchstens 2 Tage zurück gelesen.
+Fixed values (new, not configurable): a device counts as "heard via routers" from a mean of 1.5 hops, provided there are no last hops (otherwise as soon as one frame did not have `self`); "transmits reliably despite a weak signal" means all requests answered and retries below half of `retry_pct`; a second error class is named if it makes up at least a third of the failures; raw values (route discovery, route changes) are read at most 2 days back.
 
-Vorrang der Regel-Mindestmengen: Mit Standard-`min_samples` 5 ist ein Gerät mit 4 Anfragen, davon 2 unbeantwortet, `failing` und nicht `insufficient`.
+Precedence of the rule minimum counts: with the default `min_samples` 5, a device with 4 requests, 2 of them unanswered, is `failing` and not `insufficient`.
 
-### Dauer, Hysterese, Einschwingzeit
+### Duration, hysteresis, settling time
 
-- **Dauer:** Für `failing`, `unreliable`, `slow` und `losing_reports` misst die Engine die längste ununterbrochene Folge gestörter Speicherintervalle (`5m`, ab 2 Tagen `1h`) im Zeitraum; Lücken dazwischen zählen nicht mit. Gestört ist ein Intervall, das für sich die Profilgrenze erreicht: Anteil unbeantworteter Anfragen (ohne `coordinator_timeout`, bei Endgeräten ohne `expired`) ≥ `failed_pct`, Wiederholungen je Anfrage ≥ `retry_pct`, mindestens ein verlorener Report, bzw. Mittel ≥ `response_ms` oder Maximum ≥ `response_p95_ms`. Ab `persist_min` ist die Störung `persistent`; eine kurze Störung bleibt `watch`. Ohne messbare Dauer gilt sie als kurz. Die Quote selbst gilt über den ganzen Zeitraum; ein kurzer Totalausfall in 24 h kann darunter bleiben.
-- **Hysterese:** Eine neue Stufe wird erst gemeldet, wenn sie `hysteresis_evaluations` Auswertungen in Folge gilt; dann entsteht ein Ereignis `rating_changed`. Der Zustand der Hysterese übersteht Neustarts (siehe unten, `azd-diagnosis.json`). Verschwindet ein gestörtes Gerät (entfernt), schließt ein `rating_changed` mit `category` `removed` die Störung. Die Auswertung läuft alle `evaluate_every_min` Minuten über den Zeitraum `period` (Hintergrundschleife prüft alle 30 s; im Replay auf der Replay-Uhr im Ingest-Pfad, deterministisch).
-- **Einschwingzeit:** Nach einem Neustart von Zigbee2MQTT (`bridge/state` offline → online), Sammler (`collector_restarted`) oder Coordinator (`coordinator_reset`) ist ein Gerät `settling`, bis `settle_min` vergangen sind und seit dem Neustart `min_samples` Messwerte vorliegen.
-- **Hysterese über Neustarts (`azd-diagnosis.json`):** Je Gerät merkt die Engine die zuletzt gemeldete Stufe und eine noch wartende Stufe mit ihrer Zahl an Auswertungen ([`state.py`](../core/src/azd_core/diagnosis/state.py)). Gespeichert werden je Instanz `saved_at` und nur Geräte, die nicht „normal ohne wartende Stufe“ sind (`{ieee: [gemeldet, wartend, Anzahl]}`), in `azd-diagnosis.json` neben der Datenbank (HA `/config/azd/`). **Warum:** Aus den Ereignissen `rating_changed` allein ließ sich nur die gemeldete Stufe wiederherstellen; eine wartende Stufe begann nach jedem Neustart von vorn, und eine offene Störung ging verloren, wenn Größengrenze oder Aufbewahrung ihr Ereignis gelöscht hatten. **Schreiblast:** geschrieben wird nur nach einer Änderung der Bewertungszustände oder der Instanzen, frühestens 15 min nach ihr (Änderungen dazwischen teilen sich einen Schreibvorgang) und beim Beenden, atomar; ohne gestörtes Gerät und ohne entfernte Instanz entsteht keine Datei. Eine Instanz kommt erst nach vollständiger Wiederherstellung in die Datei; bis dahin bleibt ihr alter Eintrag unverändert. Beim Start gilt die Datei; Ereignisse `rating_changed` nach ihrem `saved_at` (Absturz nach einer Änderung) setzen die gemeldete Stufe und verwerfen die wartende. Ohne Eintrag der Instanz in der Datei (erster Start nach dem Update) wird wie bisher aus den Ereignissen wiederhergestellt. Einträge gelöschter Instanzen fallen beim Start weg; unlesbare Dateien werden als `.broken` beiseitegelegt, ungültige Einträge übersprungen (höchstens 20 000 Geräte). Ohne Datenbankpfad (Replay, Tests) nur im Arbeitsspeicher. Test: `tests/core/test_diagnosis_state.py`.
+- **Duration:** For `failing`, `unreliable`, `slow` and `losing_reports` the engine measures the longest uninterrupted run of disturbed storage intervals (`5m`, from 2 days `1h`) in the period; gaps in between do not count. An interval is disturbed if it reaches the profile limit on its own: share of unanswered requests (without `coordinator_timeout`, for end devices without `expired`) ≥ `failed_pct`, retries per request ≥ `retry_pct`, at least one lost report, or mean ≥ `response_ms` or maximum ≥ `response_p95_ms`. From `persist_min` on the disturbance is `persistent`; a short disturbance stays `watch`. Without a measurable duration it counts as short. The rate itself applies over the whole period; a short total outage in 24 h can stay below it.
+- **Hysteresis:** A new level is only reported once it has applied for `hysteresis_evaluations` evaluations in a row; then an event `rating_changed` arises. The hysteresis state survives restarts (see below, `azd-diagnosis.json`). If a disturbed device disappears (removed), a `rating_changed` with `category` `removed` closes the disturbance. The evaluation runs every `evaluate_every_min` minutes over the period `period` (the background loop checks every 30 s; in replay on the replay clock in the ingest path, deterministically).
+- **Settling time:** After a restart of Zigbee2MQTT (`bridge/state` offline → online, in memory and as event `z2m_restarted`) or of the coordinator (`coordinator_reset`), a device is `settling` until `settle_min` has passed and `min_samples` measured values exist since the restart. A new run of only the collector (`collector_restarted`, for example after a reinstallation or update while Zigbee2MQTT stays online) does not trigger a settling time: it changes nothing in the radio network, the rating continues with the existing data; its recording gap stays recorded as `data_gap` (`source` `collector_restart`). **Why:** After a reinstallation of the collector all devices otherwise stood at "Not enough data", although hours of history were stored. Limit: if Zigbee2MQTT restarts while AZD is not running, AZD sees neither `bridge/state` offline nor `z2m_restarted`; then there is no settling time.
+- **Rating before the restart:** If a device in the settling time would have no reason of its own (category `insufficient` only because of `settling`), the engine shows its rating over a period of the same length that ends immediately before the restart. It is computed from the stored values like every rating (nothing stored in addition) and carries `before_restart` `{restart_at, cause, start, end}`; `start`/`end` of the device are then those of the earlier period, the reason `settling` comes last in `reasons`. If the device could not be rated before either (too few values, or still in the settling time of an earlier restart), it stays `insufficient`. Facts after the restart (e.g. `offline`) take precedence: then the current rating applies. As soon as enough measured values exist since the restart, the engine rates anew. The background rating leaves devices with `before_restart` out of the hysteresis: the old rating shown creates no `rating_changed` and thus no notification, neither a new disturbance nor an all-clear. **Why:** Rarely sending devices stood as "Not enough data" for a long time after every real restart, and a reported disturbance could be reported as fixed during the settling time and reported again afterwards.
+- **Hysteresis across restarts (`azd-diagnosis.json`):** Per device the engine remembers the last reported level and a still pending level with its number of evaluations ([`state.py`](../core/src/azd_core/diagnosis/state.py)). Stored per instance are `saved_at` and only devices that are not "normal without a pending level" (`{ieee: [reported, pending, count]}`), in `azd-diagnosis.json` next to the database (HA `/config/azd/`). **Why:** From the `rating_changed` events alone only the reported level could be restored; a pending level started from scratch after every restart, and an open disturbance got lost if size limit or retention had deleted its event. **Write load:** written only after a change of the rating states or the instances, at the earliest 15 min after it (changes in between share one write) and on shutdown, atomically; without a disturbed device and without a removed instance no file is created. An instance only goes into the file after complete restoration; until then its old entry stays unchanged. At startup the file applies; `rating_changed` events after its `saved_at` (crash after a change) set the reported level and drop the pending one. Without an entry of the instance in the file (first start after the update), restoration from the events happens as before. Entries of deleted instances are dropped at startup; unreadable files are set aside as `.broken`, invalid entries skipped (at most 20,000 devices). Without a database path (replay, tests) in memory only. Test: `tests/core/test_diagnosis_state.py`.
 
-### Routensuche
+### Route discovery
 
-Bestätigungen mit `NWK_NO_ROUTE` und Bestätigungszeit ≥ `route_search_ms` gelten als Routensuche. Ihre Zahl k wird aus den Rohwerten gezählt; reichen diese nicht über den ganzen Zeitraum (Rohwerte höchstens 2 Tage), wird aus den Dauerklassen geschätzt (`values.estimated`). Vor p50/p95 der Antwortzeit werden die k größten Werte des Histogramms entfernt; das ist eine Näherung, weil Antwortzeit und Bestätigungszeit verschiedene Beobachtungen sind.
+Confirmations with `NWK_NO_ROUTE` and a confirmation time ≥ `route_search_ms` count as route discovery. Their number k is counted from the raw values; if these do not cover the whole period (raw values at most 2 days), it is estimated from the duration classes (`values.estimated`). Before p50/p95 of the response time the k largest values of the histogram are removed; this is an approximation, because response time and confirmation time are different observations.
 
-### Netzzustand und Pairing
+### Network state and pairing
 
-Aus `bridge/health` liest die Engine je Gerät nur `leave_count`, `network_address_changes` und `messages`, aus `bridge/event` nur `device_joined` und `device_leave` mit IEEE. Die Health-Zähler laufen in Zigbee2MQTT seit Start oder letztem Reset; die Engine merkt sich, wann sich ein Zähler geändert hat, und zählt die Zunahmen im Zeitraum (`reference` `period`). Der erste je gesehene Wert hat keinen bekannten Anfang (Start von Zigbee2MQTT oder letzter Reset, vielleicht vor Tagen) und ist nur die Basis: gezählt wird ab diesem Zeitpunkt (`reference` `since_first_seen`, `since` = erster Wert). Ein kleinerer Wert als zuvor gilt als Reset und zählt ab 0. Ein `device_leave` `pairing_leave_min_s` bis `pairing_leave_max_s` Sekunden nach `device_joined` ergibt das Ereignis `pairing_failed`. Health-Werte und Lebenszeichen liegen nur im Arbeitsspeicher; nach einem Neustart fehlen sie bis zur nächsten Meldung.
+From `bridge/health` the engine reads only `leave_count`, `network_address_changes` and `messages` per device, from `bridge/event` only `device_joined` and `device_leave` with IEEE. The health counters run in Zigbee2MQTT since start or last reset; the engine remembers when a counter changed and counts the increases in the period (`reference` `period`). The first value ever seen has no known beginning (start of Zigbee2MQTT or last reset, perhaps days ago) and is only the baseline: counting starts from this point (`reference` `since_first_seen`, `since` = first value). A smaller value than before counts as a reset and counts from 0. A `device_leave` `pairing_leave_min_s` to `pairing_leave_max_s` seconds after `device_joined` gives the event `pairing_failed`. Health values and signs of life are kept in memory only; after a restart they are missing until the next report.
 
-### Engine-Einstellungen
+### Engine settings
 
-Gespeichert als `engine` im Abschnitt `diagnostics` der Konfiguration (HA `.storage/azd.settings`), nur Werte, die vom Standard abweichen; geprüft wie die Profile. Ändern über `diagnostics/engine/update` ([API.md](API.md#diagnose-engine)). Herkunft: `former` = Altprojekt `const.py`, `decision` = bewusste Festlegung des Projekts, `new` = neu festgelegt.
+Stored as `engine` in the section `diagnostics` of the configuration (HA `.storage/azd.settings`), only values that differ from the default; checked like the profiles. Changed via `diagnostics/engine/update` ([API.md](API.md#diagnosis-engine)). Origin: `former` = former project `const.py`, `decision` = deliberate choice of the project, `new` = newly defined.
 
-| Feld | Standard | Bereich | Einheit | Herkunft | Bedeutung |
+| Field | Default | Range | Unit | Origin | Meaning |
 |---|---|---|---|---|---|
-| `period` | `24h` | `1h`, `24h`, `7d`, `14d` | – | new | Bewertungszeitraum, gleich dem Standard von `stats/summary` |
-| `evaluate_every_min` | 5 | 1–60 | min | new | Abstand der Hintergrundbewertung (ein Speicherintervall) |
-| `hysteresis_evaluations` | 2 | 1–10 | Anzahl | decision | Auswertungen, die eine neue Stufe halten muss |
-| `persist_min` | 30 | 5–1440 | min | decision | ab dieser Dauer ist eine Störung dauerhaft |
-| `settle_min` | 15 | 0–240 | min | decision | Einschwingzeit nach Neustart |
-| `route_search_ms` | 6000 | 1000–60000 | ms | decision | Bestätigungszeit, ab der `NWK_NO_ROUTE` eine Routensuche ist |
-| `pairing_leave_min_s`, `pairing_leave_max_s` | 12, 20 | 1–600 | s | decision | Fenster für gescheiterte Kopplung; min ≤ max |
-| `held_back_ms` | 100 | 1–60000 | ms | former | p50 der Z2M-Verarbeitungszeit für `held_back` |
-| `held_back_min_reports` | 5 | 1–100000 | Anzahl | former | Mindestmenge für `held_back` |
-| `failing_min_attempts` | 4 | 1–100000 | Anzahl | former | Mindestanfragen für `failing` |
-| `unreliable_min_attempts` | 5 | 1–100000 | Anzahl | former | Mindestanfragen für `unreliable` |
-| `losing_min_missed` | 3 | 1–100000 | Anzahl | former | Mindestzahl verlorener Reports |
-| `route_events_min` | 12 | 1–100000 | Anzahl | former | Mindestzahl Routenwechsel |
-| `far_min_samples` | 10 | 1–100000 | Anzahl | former | Mindestzahl Hop-Werte für `far` |
-| `dup_min` | 30 | 1–100000 | Anzahl | former | Mindestzahl wiederholter Reports |
-| `dependency_min_share_pct` | 50 | 1–100 | % | decision | Mindestanteil eines Routers an den Frames eines Geräts für „abhängig“ |
-| `dependency_min_messages` | 10 | 1–100000 | Anzahl | decision | Mindestzahl Frames über den Router für „abhängig“ |
-| `dependency_max_age_h` | 24 | 1–336 | h | decision | letzte Nutzung höchstens so lange her für „abhängig“ |
-| `bottleneck_pct` | 60 | 1–100 | % | former | Engpass: mehr als dieser Anteil der Geräte mit Pfaddaten hängt vom Router ab |
-| `flapping_changes` | 12 | 2–1000 | Anzahl | decision | Routenwechsel im Fenster für `route_flapping` |
-| `flapping_window_min` | 10 | 1–1440 | min | decision | gleitendes Fenster für `route_flapping` |
-| `path_varies_min_frames` | 20 | 1–100000 | Anzahl | former | Mindestzahl Frames mit letztem Hop für `path_varies` |
-| `path_varies_share_pct` | 70 | 1–100 | % | former | `path_varies`, wenn kein letzter Hop diesen Anteil erreicht |
-| `short_view_changes` | 20 | 1–10000 | Anzahl | decision | Routenwechsel in 2 h, ab denen die Pfadansicht automatisch 2 h zeigt |
+| `period` | `24h` | `1h`, `24h`, `7d`, `14d` | – | new | rating period, equal to the default of `stats/summary` |
+| `evaluate_every_min` | 5 | 1–60 | min | new | interval of the background rating (one storage interval) |
+| `hysteresis_evaluations` | 2 | 1–10 | count | decision | evaluations a new level must hold |
+| `persist_min` | 30 | 5–1440 | min | decision | from this duration a disturbance is persistent |
+| `settle_min` | 15 | 0–240 | min | decision | settling time after a restart |
+| `route_search_ms` | 6000 | 1000–60000 | ms | decision | confirmation time from which `NWK_NO_ROUTE` is a route discovery |
+| `pairing_leave_min_s`, `pairing_leave_max_s` | 12, 20 | 1–600 | s | decision | window for a failed pairing; min ≤ max |
+| `held_back_ms` | 100 | 1–60000 | ms | former | p50 of the Z2M processing time for `held_back` |
+| `held_back_min_reports` | 5 | 1–100000 | count | former | minimum count for `held_back` |
+| `failing_min_attempts` | 4 | 1–100000 | count | former | minimum requests for `failing` |
+| `unreliable_min_attempts` | 5 | 1–100000 | count | former | minimum requests for `unreliable` |
+| `losing_min_missed` | 3 | 1–100000 | count | former | minimum number of lost reports |
+| `route_events_min` | 12 | 1–100000 | count | former | minimum number of route changes |
+| `far_min_samples` | 10 | 1–100000 | count | former | minimum number of hop values for `far` |
+| `dup_min` | 30 | 1–100000 | count | former | minimum number of repeated reports |
+| `dependency_min_share_pct` | 50 | 1–100 | % | decision | minimum share of a router in the frames of a device for "dependent" |
+| `dependency_min_messages` | 10 | 1–100000 | count | decision | minimum number of frames via the router for "dependent" |
+| `dependency_max_age_h` | 24 | 1–336 | h | decision | last use at most this long ago for "dependent" |
+| `bottleneck_pct` | 60 | 1–100 | % | former | bottleneck: more than this share of the devices with path data depends on the router |
+| `flapping_changes` | 12 | 2–1000 | count | decision | route changes in the window for `route_flapping` |
+| `flapping_window_min` | 10 | 1–1440 | min | decision | sliding window for `route_flapping` |
+| `path_varies_min_frames` | 20 | 1–100000 | count | former | minimum number of frames with a last hop for `path_varies` |
+| `path_varies_share_pct` | 70 | 1–100 | % | former | `path_varies` if no last hop reaches this share |
+| `short_view_changes` | 20 | 1–10000 | count | decision | route changes in 2 h from which the path view automatically shows 2 h |
 
-### Testbewertung
+### Test rating
 
-`rate_test` bewertet ein manuelles Testergebnis (Antwortzeiten, Fehlversuche, Wiederholungen) mit denselben Grenzwerten des wirksamen Profils (`slow`/`watch`, `failing`, `unreliable`). Die Zählungen bleiben unverändert; mit ausgeschlossenem `not_answering` werden Fehlversuche gezeigt, lassen den Test aber nicht scheitern.
+`rate_test` rates a manual test result (response times, failed attempts, retries) with the same limits of the effective profile (`slow`/`watch`, `failing`, `unreliable`). The counts stay unchanged; with `not_answering` excluded, failed attempts are shown but do not make the test fail.
 
-## Routing-Analyse
+## Routing analysis
 
-Hops, letzter Hop, Router-Nutzung, Pfad und Parent je Gerät. Code: [`azd_core/routing/`](../core/src/azd_core/routing/) (`chains.py` Bereinigung, Fenster und feste Stufen, `precedence.py` Quellenvorrang, `usage.py` Router-Nutzung, `history.py` Routenverlauf, `state.py` zuletzt bekannte Route und Parent-Verlauf, `service.py` Abfragen). Abfragen: `routing/routers` und `routing/device` ([API.md](API.md#routing-analyse)). Alles ist passiv: AZD liest nur, was der Sammler beim Coordinator mitschneidet, und sendet nichts. Alle Werte sind die Sicht des Coordinators (`provenance` `coordinator`).
+Hops, last hop, router usage, path and parent per device. Code: [`azd_core/routing/`](../core/src/azd_core/routing/) (`chains.py` cleaning, windows and fixed levels, `precedence.py` source precedence, `usage.py` router usage, `history.py` route history, `state.py` last known route and parent history, `service.py` queries). Queries: `routing/routers` and `routing/device` ([API.md](API.md#routing-analysis)). Everything is passive: AZD only reads what the collector captures at the coordinator, and sends nothing. All values are the coordinator's view (`provenance` `coordinator`).
 
-### Quellen und Richtung
+### Sources and direction
 
-| Quelle | Beobachtung | Was sie zeigt | Grenzen |
+| Source | Observation | What it shows | Limits |
 |---|---|---|---|
-| Route Record (`ZDO_SRC_RTG_IND`) | `route_record` | vollständige Kette Gerät → Coordinator; Relais nächstes zum Gerät zuerst | kommt ab ZeroStack 1.0.1 nur bei Änderung von Route oder Parent (dedupliziert) und ist deshalb **kein Verkehrsmaß**; zählt nie als Nutzung eines Routers. „Kein neuer Route Record“ heißt meist „Route unverändert“, nicht „unbekannt“ |
-| letzter Hop (`AF_INCOMING_MSG` `srcaddr`) | `last_hop`, `hop_count` | welcher Knoten den Frame dem Coordinator übergab; `self` = Gerät direkt | nennt nur den letzten Relais, nie die Zwischenstationen. Hops = angenommener Startradius − Restradius + 1 (`assumed_initial_radius`, Standard 30): für direkt gehörte Frames `derived` und genau, sonst `estimated` |
-| Beitritt (`ZDO_TC_DEV_IND`) | `join_parent` | Parent beim Beitritt | nur beim Beitritt bzw. Neuanmeldung |
-| Nachbartabelle (`Mgmt_Lqi`) | – | Child-Einträge, Linkqualität je Abschnitt | noch nicht abgefragt; Felder dazu `unknown` mit `needs_neighbor_or_routing_table` |
-| Routingtabelle (`Mgmt_Rtg`) | – | Next Hop je Router-Ziel, nur Einträge `ACTIVE` | Momentaufnahme zum Abfragezeitpunkt, nicht für Endgeräte; nicht „systematisch zu niedrig“ und kein Maß für Verkehr |
+| Route record (`ZDO_SRC_RTG_IND`) | `route_record` | complete chain device → coordinator; relay closest to the device first | from ZeroStack 1.0.1 only arrives on a change of route or parent (deduplicated) and is therefore **not a traffic measure**; never counts as use of a router. "No new route record" usually means "route unchanged", not "unknown" |
+| Last hop (`AF_INCOMING_MSG` `srcaddr`) | `last_hop`, `hop_count` | which node handed the frame to the coordinator; `self` = device directly | only names the last relay, never the intermediate stations. Hops = assumed starting radius − remaining radius + 1 (`assumed_initial_radius`, default 30): `derived` and exact for directly heard frames, otherwise `estimated` |
+| Join (`ZDO_TC_DEV_IND`) | `join_parent` | parent at join | only at join or rejoin |
+| Neighbour table (`Mgmt_Lqi`) | – | child entries, link quality per segment | not yet queried; the related fields are `unknown` with `needs_neighbor_or_routing_table` |
+| Routing table (`Mgmt_Rtg`) | – | next hop per router destination, only entries `ACTIVE` | snapshot at query time, not for end devices; not "systematically too low" and not a measure of traffic |
 
-**Richtung:** Route Record und letzter Hop beschreiben nur den Weg **Gerät → Coordinator** (`direction` `device_to_coordinator`). Für den Hinweg Coordinator → Gerät gibt es passiv keine Quelle; die Anzeige darf ihn höchstens als „vermutlich Umkehrung“ (`reverse` `presumed_reverse`) zeigen. Nachbartabellen gelten in Richtung ihres Besitzers: ein Child-Eintrag in der Tabelle von Router R heißt „R ist Parent“; Endgeräte sind nie Parent.
+**Direction:** Route record and last hop only describe the path **device → coordinator** (`direction` `device_to_coordinator`). For the way out coordinator → device there is no passive source; the display may show it at most as "presumably the reverse" (`reverse` `presumed_reverse`). Neighbour tables apply in the direction of their owner: a child entry in the table of router R means "R is the parent"; end devices are never parents.
 
-**Bereinigung:** Aus jeder Relaisliste entfernt AZD den Coordinator (`0x0000` oder seine IEEE) und doppelte Relais (erstes Vorkommen bleibt). Gezählt wird je Instanz, gespeichert in `azd-routing.json` (`relay_cleaning`: `route_records`, `route_records_cleaned`, `coordinator_removed`, `duplicates_removed`, `devices_not_kept`). Ein Relais ohne bekannte IEEE bleibt `nwk:0x….` und erscheint als unbekannt, nie als ein Gerät, das die Adresse später bekommt.
+**Cleaning:** From every relay list AZD removes the coordinator (`0x0000` or its IEEE) and duplicate relays (the first occurrence stays). Counted per instance, stored in `azd-routing.json` (`relay_cleaning`: `route_records`, `route_records_cleaned`, `coordinator_removed`, `duplicates_removed`, `devices_not_kept`). A relay without a known IEEE stays `nwk:0x….` and appears as unknown, never as a device that gets the address later.
 
-### Quellenvorrang
+### Source precedence
 
-Für jede Aussage (Parent, Abschnitt eines Pfads) sammelt AZD Behauptungen `{value, source, rank, observed_at, reporter, estimated}` und entscheidet:
+For every statement (parent, segment of a path) AZD collects claims `{value, source, rank, observed_at, reporter, estimated}` and decides:
 
-| Rang | Quelle (`source`) |
+| Rank | Source (`source`) |
 |---|---|
 | 1 | `route_record` |
 | 2 | `join` |
 | 3 | `last_hop` |
-| 4 | `neighbor_table` (Child-Eintrag) |
-| 5 | `routing_table` (nur `ACTIVE`) |
+| 4 | `neighbor_table` (child entry) |
+| 5 | `routing_table` (only `ACTIVE`) |
 
-1. Je Quelle zählt die neueste Behauptung; bei gleichem Rang gewinnt die neuere.
-2. Eine höherrangige Quelle gewinnt, wenn sie nicht älter ist als jede abweichende niederrangige.
-3. Ist eine abweichende niederrangige Behauptung neuer, ist das Ergebnis `contradictory`: `value` ist `null`, beide stehen unter `claims`, die abweichenden unter `conflicts`. AZD rät nie.
-4. Übereinstimmende Quellen bestätigen sich (`confirmed`). Ohne Behauptung: `unknown`.
+1. Per source the newest claim counts; with equal rank the newer one wins.
+2. A higher-ranked source wins if it is not older than any differing lower-ranked one.
+3. If a differing lower-ranked claim is newer, the result is `contradictory`: `value` is `null`, both are listed under `claims`, the differing ones under `conflicts`. AZD never guesses.
+4. Matching sources confirm each other (`confirmed`). Without a claim: `unknown`.
 
-`reliability` kennt `confirmed`, `possibly_stale` (die letzte Route, wenn ein späterer letzter Hop nicht zu ihrem letzten Relais passt, `stale_reason` `later_last_hop_differs`), `contradictory`, `unknown` und `suspected` (nur eine Schätzung, siehe Parent; Anzeige „vermutet“, nie als Tatsache).
+`reliability` knows `confirmed`, `possibly_stale` (the last route if a later last hop does not match its last relay, `stale_reason` `later_last_hop_differs`), `contradictory`, `unknown` and `suspected` (only an estimate, see Parent; shown as "suspected", never as a fact).
 
 ### Parent
 
-Nur Endgeräte haben einen Parent im Sinne der Anzeige; bei Routern ist `parent.applicable` `false`. Quellen: erstes Relais des Route Records (ohne Relais: Coordinator), Beitritt, letzter Hop `self` (→ Coordinator) oder ein letzter Hop bei genau 2 Hops (→ dieser Router; nur gemessene Hops, also nicht aus dem angenommenen Startradius geschätzt, außer Route Records haben ihn bestätigt), Child-Einträge. Melden mehrere Router dasselbe Kind, ist der Parent `contradictory`, außer ein Route Record oder Beitritt ist neuer als alle Child-Einträge. **Vermuteter Parent** (Entscheidung vom 2026-12-23): Nennt keine Quelle den Parent, kam der letzte Frame aber nach geschätzter Hop-Zahl (angenommener Startradius, nicht durch Route Records bestätigt) über genau ein Relais, ist dieses Relais der vermutete Parent: `reliability` `suspected`, `certainty` `suspected`, `estimated` `true`, `suspected_reason` `last_hop_estimated_two_hops`. Er geht nicht in den Parent-Verlauf ein und gilt nie als Tatsache. Ohne Angabe ist der Parent `unknown` mit dem Hinweis `parent_unknown` und dem Zeitpunkt, zu dem das Gerät zuletzt gehört wurde; das ist kein Fehler (im echten Netz bei 7 von 59 Geräten). Der Parent-Verlauf (`history`) hält die letzten 20 Wechsel mit Quellen und Zeitraum.
+Only end devices have a parent in the sense of the display; for routers `parent.applicable` is `false`. Sources: first relay of the route record (without relays: coordinator), join, last hop `self` (→ coordinator) or a last hop at exactly 2 hops (→ this router; only measured hops, i.e. not estimated from the assumed starting radius unless route records have confirmed it), child entries. If several routers report the same child, the parent is `contradictory`, unless a route record or join is newer than all child entries. **Suspected parent** (decision of 2026-12-23): if no source names the parent, but the last frame came via exactly one relay according to the estimated hop count (assumed starting radius, not confirmed by route records), this relay is the suspected parent: `reliability` `suspected`, `certainty` `suspected`, `estimated` `true`, `suspected_reason` `last_hop_estimated_two_hops`. It does not go into the parent history and never counts as a fact. Without any information the parent is `unknown` with the hint `parent_unknown` and the time at which the device was last heard; this is not an error (in the real network for 7 of 59 devices). The parent history (`history`) keeps the last 20 changes with sources and period.
 
-**Child Aging:** Router mit der Koenkk-Z-Stack-Firmware schalten Child Aging ab (`zgChildAgingEnable = FALSE`) und behalten Child-Einträge, auch wenn das Kind längst gewechselt hat; der Coordinator verfährt für Xiaomi/Aqara ebenso. Ein Child-Eintrag trägt deshalb immer Abfragezeit und meldenden Router (`reporter`) und schlägt nie einen jüngeren Route Record.
+**Child aging:** routers with the Koenkk Z-Stack firmware switch child aging off (`zgChildAgingEnable = FALSE`) and keep child entries even if the child has long since moved; the coordinator does the same for Xiaomi/Aqara. A child entry therefore always carries the query time and the reporting router (`reporter`) and never beats a younger route record.
 
 ### Hops
 
-`hops.value` ist die Hop-Zahl des letzten Frames, `hops.distribution` die Verteilung im Zeitraum (`{hops, count, direct, estimated}`). Geschätzte Hops gelten als gemessen (`basis` `route`), wenn Route Records den angenommenen Startradius bestätigen: ein Zeuge ist ein Route Record, dem innerhalb von 2 s ein Frame mit dessen letztem Relais als letztem Hop folgt; er stimmt, wenn die geschätzten Hops gleich Relais + 1 sind. Bestätigt bei mindestens 3 stimmenden und mindestens dreimal so vielen stimmenden wie abweichenden Zeugen. Kamen alle Frames direkt, ist `basis` `direct`; sonst `assumed`. Die Hop-Tabelle des Coordinators (`table_hops`) wird nie gemischt. Ohne Fähigkeit `hops` des Sammlers (EmberZNet, andere Adapter) sind Hops, letzter Hop und Router-Nutzung `not_supported`; die übrige Diagnose läuft weiter.
+`hops.value` is the hop count of the last frame, `hops.distribution` the distribution in the period (`{hops, count, direct, estimated}`). Estimated hops count as measured (`basis` `route`) if route records confirm the assumed starting radius: a witness is a route record followed within 2 s by a frame with its last relay as the last hop; it matches if the estimated hops equal relays + 1. Confirmed with at least 3 matching witnesses and at least three times as many matching as differing ones. If all frames came directly, `basis` is `direct`; otherwise `assumed`. The hop table of the coordinator (`table_hops`) is never mixed in. Without the capability `hops` of the collector (EmberZNet, other adapters), hops, last hop and router usage are `not_supported`; the rest of the diagnosis keeps running.
 
-### Router-Nutzung und Abhängigkeit
+### Router usage and dependency
 
-Je Router zählt AZD die Geräte, deren Frames ihn als letzten Hop hatten: Anteil, Anzahl, Gesamtzahl und letzte Nutzung je Gerät. Ein Gerät ist **abhängig** (`dependent`), wenn der Anteil ≥ `dependency_min_share_pct` (50 %) bei ≥ `dependency_min_messages` (10) Nachrichten liegt und die letzte Nutzung höchstens `dependency_max_age_h` (24 h) zurückliegt, sonst **gelegentlich** (`occasional`). `uses` = abhängige Geräte. **Engpass:** mehr als `bottleneck_pct` (60 %) der Geräte mit Pfaddaten hängen von dem Router ab. **Kritische Abhängigkeit:** ein Gerät hängt von genau einem Router ab und keine Alternative wurde beobachtet (kein anderer letzter Hop, kein anderer letzter Relais im Route Record). Befund (`level` `finding`) ist das nur für Router und Geräte unbekannter Rolle; ein Endgerät hat normalerweise genau einen Parent, bei ihm ist es nur ein Hinweis (`hint`, Entscheidung vom 2026-12-23). Die Bezugsgröße des Engpasses sind die „Geräte mit Pfaddaten“ (`devices_with_path_data`); die Oberfläche nennt diese Zahl. Router ohne beobachteten Verkehr stehen getrennt mit „kein weitergeleiteter Verkehr beobachtet“ (`no_forwarded_traffic_observed`), nie „routet nicht“. Bei 99 % direkten Frames zeigt der Pfad keinen Relais: maßgeblich ist der letzte Hop mit dem größten Anteil, nicht der jüngste.
+Per router AZD counts the devices whose frames had it as the last hop: share, count, total and last use per device. A device is **dependent** (`dependent`) if the share is ≥ `dependency_min_share_pct` (50 %) with ≥ `dependency_min_messages` (10) messages and the last use is at most `dependency_max_age_h` (24 h) ago, otherwise **occasional** (`occasional`). `uses` = dependent devices. **Bottleneck:** more than `bottleneck_pct` (60 %) of the devices with path data depend on the router. **Critical dependency:** a device depends on exactly one router and no alternative was observed (no other last hop, no other last relay in the route record). This is a finding (`level` `finding`) only for routers and devices of unknown role; an end device normally has exactly one parent, for it it is only a hint (`hint`, decision of 2026-12-23). The reference quantity of the bottleneck is the "devices with path data" (`devices_with_path_data`); the interface names this number. Routers without observed traffic are listed separately with "no forwarded traffic observed" (`no_forwarded_traffic_observed`), never "does not route". With 99 % direct frames the path shows no relay: what counts is the last hop with the largest share, not the most recent one.
 
-### Pfad und Verlauf
+### Path and history
 
-Der Pfad (`path`) kommt aus dem letzten Route Record (`kind` `route_record`), sonst aus dem häufigsten letzten Hop (`last_hop`) und sonst `unknown`. Ohne Route Record erfindet AZD keine Zwischenstationen: zwischen Gerät und letztem Relais steht ein Abschnitt „unbekannt (n Hops)“ (`unknown`, `unknown_hops`). Jeder Abschnitt nennt Quelle, Zeitpunkt, Alter, Richtung, Verlässlichkeit und Linkqualität; Letztere ist nur für den letzten Abschnitt bekannt, wenn alle Frames des Senders direkt kamen, sonst `unknown`.
+The path (`path`) comes from the last route record (`kind` `route_record`), otherwise from the most frequent last hop (`last_hop`) and otherwise `unknown`. Without a route record AZD invents no intermediate stations: between device and last relay there is a segment "unknown (n hops)" (`unknown`, `unknown_hops`). Every segment names source, point in time, age, direction, reliability and link quality; the latter is only known for the last segment if all frames of the sender came directly, otherwise `unknown`.
 
-Der Verlauf (`history`) zeigt je Kette Zeitanteil, Zahl der Route Records, Zeiträume und passende Frames. Selten heißt ein Zeitanteil unter 2 %. Der Streifen (`stripe`) vergleicht je Minute den letzten Hop der Frames mit dem letzten Relais der geltenden Route (`match`, `deviates`, `no_route`, `no_data`); weichen mehr als 20 % der Minuten mit Frames ab, setzt AZD `banner`. Ohne gewählten Zeitraum zeigt `routing/device` 24 h, bei mindestens `short_view_changes` (20) Wechseln in den letzten 2 h automatisch 2 h mit Grund. Ein Routenwechsel ist ein Route Record mit anderer bereinigter Kette als der vorige; der erste Route Record eines Zeitraums wird mit der davor bekannten Route verglichen, weil ZeroStack ab 1.0.1 nur bei Änderung meldet. Weicht die klare Mehrheit (> 50 %) späterer Frames vom letzten Relais der Route ab, folgt der Pfad den Frames (`route_superseded`). Router, die nur als Zwischenrelais in Route Records vorkamen, tragen `seen_only_in_route_records` statt „kein weitergeleiteter Verkehr beobachtet“.
+The history (`history`) shows per chain the time share, number of route records, periods and matching frames. Rare means a time share below 2 %. The stripe (`stripe`) compares per minute the last hop of the frames with the last relay of the applicable route (`match`, `deviates`, `no_route`, `no_data`); if more than 20 % of the minutes with frames deviate, AZD sets `banner`. Without a chosen period `routing/device` shows 24 h, with at least `short_view_changes` (20) changes in the last 2 h automatically 2 h with a reason. A route change is a route record with a different cleaned chain than the previous one; the first route record of a period is compared with the route known before it, because ZeroStack from 1.0.1 only reports on change. If the clear majority (> 50 %) of later frames deviates from the last relay of the route, the path follows the frames (`route_superseded`). Routers that only appeared as intermediate relays in route records carry `seen_only_in_route_records` instead of "no forwarded traffic observed".
 
-### Zuletzt bekannte Route (`azd-routing.json`)
+### Last known route (`azd-routing.json`)
 
-Je Instanz und Gerät hält AZD die letzte Route (`relays`, `at`, `first_seen`, `records`), den letzten Beitritt, den letzten Hop, den Parent-Verlauf (höchstens 20) und die letzten 50 Routenwechsel. Die Datei liegt neben der Datenbank, wird beim Beenden und im Betrieb atomar geschrieben und übersteht Neustarts: nach einer neuen Route, einem neuen Beitritts-Parent, Parent-Eintrag oder einer neuen Quelle dafür, dem ersten letzten Hop eines Geräts und einem neuen letzten Hop eines Endgeräts höchstens einmal je Minute, sonst höchstens alle 15 min (`SAVE_PROGRESS_EVERY_MS`: neuere Zeitpunkte, Zähler und der letzte Hop von Routern, der in belebten Netzen ständig wechselt und mit dem nächsten Frame wiederkommt). Geschrieben wird nur beim Eingang eines Batches. Die Datei wird ohne `fsync` ersetzt: In einem belebten Heimnetz ändert sich fast jede Minute eine Route, und das Synchronisieren kostete mehr Schreiblast als die Datenbank. Nach einem Absturz liegt die Datei bis zu 1 min bei wesentlichen Änderungen und bis zu 15 min bei Zeitpunkten (`at`, `last`), Zählern (`records`, `relay_cleaning`) und letzten Hops von Routern zurück; das wird nicht aus der Datenbank nachgetragen. Nach einem Stromausfall bleibt auf ext4 (Standard) und btrfs die vorige oder die neue Datei erhalten; auf anderen Dateisystemen kann sie leer sein, wird dann als `.broken` beiseitegelegt, und der Routing-Zustand beginnt neu; Grenzen: 20 000 Geräte je Datei, 32 Relais je Kette, 32 MiB. Eine defekte oder zu große Datei wird als `.broken` beiseitegelegt, nicht gelöscht; unvollständige Einträge einzelner Geräte werden verworfen. Der Start läuft in jedem Fall weiter, und ein Fehler der Routing-Analyse kostet einen Batch nie seine Speicherung. Entfernte Instanzen werden vergessen. Rohwerte für Verlauf und Wechsel liest AZD höchstens 2 Tage zurück (`complete` zeigt, ob das reicht).
+Per instance and device AZD keeps the last route (`relays`, `at`, `first_seen`, `records`), the last join, the last hop, the parent history (at most 20) and the last 50 route changes. The file lies next to the database, is written atomically on shutdown and during operation and survives restarts: after a new route, a new join parent, parent entry or a new source for it, the first last hop of a device and a new last hop of an end device at most once per minute, otherwise at most every 15 min (`SAVE_PROGRESS_EVERY_MS`: newer points in time, counters and the last hop of routers, which changes constantly in busy networks and comes back with the next frame). It is only written when a batch arrives. The file is replaced without `fsync`: in a busy home network a route changes almost every minute, and synchronising cost more write load than the database. After a crash the file lags behind by up to 1 min for significant changes and up to 15 min for points in time (`at`, `last`), counters (`records`, `relay_cleaning`) and last hops of routers; this is not backfilled from the database. After a power failure, on ext4 (default) and btrfs the previous or the new file survives; on other file systems it can be empty, is then set aside as `.broken`, and the routing state starts anew; limits: 20,000 devices per file, 32 relays per chain, 32 MiB. A broken or too large file is set aside as `.broken`, not deleted; incomplete entries of single devices are dropped. Startup continues in any case, and an error of the routing analysis never costs a batch its storage. Removed instances are forgotten. AZD reads raw values for history and changes at most 2 days back (`complete` shows whether that is enough).
 
-### Feste Werte
+### Fixed values
 
-| Wert | Festlegung | Herkunft |
+| Value | Definition | Origin |
 |---|---|---|
-| LQI-Stufen | unter 50 `weak`, 50–99 `medium`, 100–149 `good`, ab 150 `strong`; eine Funktion für alle Ansichten | Festlegung des Projekts |
-| seltene Kette | Zeitanteil unter 2 % | neu |
-| Abweichungsbanner | mehr als 20 % der Minuten mit Frames | neu |
-| Zeugenfenster Radius | 2 s, mindestens 3 Zeugen, 3:1 | neu |
-| kurze Pfadansicht | 2 h | Festlegung des Projekts |
+| LQI levels | below 50 `weak`, 50–99 `medium`, 100–149 `good`, from 150 `strong`; one function for all views | choice of the project |
+| rare chain | time share below 2 % | new |
+| deviation banner | more than 20 % of the minutes with frames | new |
+| radius witness window | 2 s, at least 3 witnesses, 3:1 | new |
+| short path view | 2 h | choice of the project |
 
-### Routing-Kennzahlen
+### Routing metrics
 
-Jede Kennzahl der Routing-Analyse; ein Test hält die Tabelle gleich dem Katalog in [`routing/catalog.py`](../core/src/azd_core/routing/catalog.py).
+Every metric of the routing analysis; a test keeps the table equal to the catalog in [`routing/catalog.py`](../core/src/azd_core/routing/catalog.py).
 
-| Kennzahl | Bedeutung | Quelle | Ort im Ergebnis |
+| Metric | Meaning | Source | Place in the result |
 |---|---|---|---|
-| `router_share` | Anteil der Frames eines Geräts mit diesem Router als letztem Hop | letzter Hop | `routing/routers` `routers[].devices[].share` |
-| `router_messages` | Anzahl dieser Frames, Gesamtzahl des Geräts, Summe je Router | letzter Hop | `count`, `total`, `routers[].messages` |
-| `router_last_used` | letzte Nutzung je Gerät und Router | letzter Hop | `last_used` |
-| `router_uses` | abhängige und gelegentliche Geräte je Router | letzter Hop | `uses`, `occasional`, `critical_dependents` |
-| `bottleneck` | Router mit mehr als `bottleneck_pct` % abhängigen Geräten | letzter Hop | `routers[].bottleneck`, `bottlenecks` |
-| `critical_dependency` | Gerät mit genau einem Router ohne beobachtete Alternative | letzter Hop, Route Record | `critical_dependencies` |
-| `direct_share` | Anteil direkt gehörter Frames im Netz | letzter Hop | `direct_share` |
-| `router_link` | LQI und Antwortzeit des Routers selbst | Coordinator | `routers[].link`, `routers[].response_time` |
-| `last_hop_share` | Verteilung der letzten Hops eines Geräts | letzter Hop | `routing/device` `last_hop.shares[]` |
-| `hop_count` | Hops, Verteilung und Grundlage | Radius, Route Record | `hops` |
-| `segment_link` | Linkqualität je Pfadabschnitt | Coordinator (letzter Abschnitt) | `path.segments[].link` |
-| `chain_share` | Zeitanteil, Dauer und Route Records je Kette | Route Record | `history.chains[]` |
-| `last_hop_agreement` | Übereinstimmung letzter Hop und Route je Minute | letzter Hop, Route Record | `history.stripe`, `deviating_pct`, `banner` |
-| `route_changes` | Routenwechsel, Höchstwert je gleitender Stunde, Flattern | Route Record | `history.changes`; Gründe `route_unstable`, `route_flapping` |
-| `route_searches` | Bestätigungen mit `NWK_NO_ROUTE` für Anfragen an das Gerät | Sendebestätigung | `route_searches.count` |
-| `relay_cleaning` | Bereinigungszähler der Relaislisten | Route Record | `relay_cleaning` |
+| `router_share` | share of the frames of a device with this router as the last hop | last hop | `routing/routers` `routers[].devices[].share` |
+| `router_messages` | number of these frames, total of the device, sum per router | last hop | `count`, `total`, `routers[].messages` |
+| `router_last_used` | last use per device and router | last hop | `last_used` |
+| `router_uses` | dependent and occasional devices per router | last hop | `uses`, `occasional`, `critical_dependents` |
+| `bottleneck` | router with more than `bottleneck_pct` % dependent devices | last hop | `routers[].bottleneck`, `bottlenecks` |
+| `critical_dependency` | device with exactly one router and no observed alternative | last hop, route record | `critical_dependencies` |
+| `direct_share` | share of directly heard frames in the network | last hop | `direct_share` |
+| `router_link` | LQI and response time of the router itself | coordinator | `routers[].link`, `routers[].response_time` |
+| `last_hop_share` | distribution of the last hops of a device | last hop | `routing/device` `last_hop.shares[]` |
+| `hop_count` | hops, distribution and basis | radius, route record | `hops` |
+| `segment_link` | link quality per path segment | coordinator (last segment) | `path.segments[].link` |
+| `chain_share` | time share, duration and route records per chain | route record | `history.chains[]` |
+| `last_hop_agreement` | agreement of last hop and route per minute | last hop, route record | `history.stripe`, `deviating_pct`, `banner` |
+| `route_changes` | route changes, maximum per sliding hour, flapping | route record | `history.changes`; reasons `route_unstable`, `route_flapping` |
+| `route_searches` | confirmations with `NWK_NO_ROUTE` for requests to the device | send confirmation | `route_searches.count` |
+| `relay_cleaning` | cleaning counters of the relay lists | route record | `relay_cleaning` |
 
-## Netzwerkkarte
+## Network map
 
-**Was:** Nachbar- und Routingtabellen je Router, Kartenlayout und Scan-Zusammenfassung je Instanz ([`networkmap/`](../core/src/azd_core/networkmap/)). **Warum:** siehe [API.md](API.md#netzwerkkarte). Befehle: [API.md](API.md#netzwerkkarte).
+**What:** Neighbour and routing tables per router, map layout and scan summary per instance ([`networkmap/`](../core/src/azd_core/networkmap/)). **Why:** see [API.md](API.md#network-map). Commands: [API.md](API.md#network-map).
 
-**Tabellen (`tables.py`):** je Router eine Tabelle mit `owner`, `at`, `source` (`azd_scan` eigener Scan, `z2m_request` Rückfall über `bridge/request/networkmap`, `z2m_observed` fremd angeforderte Z2M-Karte), `status` (`ok`, `failed`, `not_supported`, `offline_skipped`, `not_asked`), `reason`, `neighbors[]` (`{ieee, nwk, type, relationship, lqi, depth}`; `lqi` `null` = nicht gemessen, nie 0) und – nur mit „Routen mit auslesen“ – `routes_status`, `routes_at`, `routes[]` (`{destination, destination_ieee, status, next_hop, next_hop_ieee}`). Nur Einträge mit Status `ACTIVE` der Routing-Tabelle des Coordinators gehen in die Routing-Analyse ein: als Quelle `routing_table` (niedrigster Rang) mit der Abfragezeit der Tabelle für den letzten Abschnitt zum Coordinator (vermuteter Rückweg); fehlt jede andere Pfadquelle, ist es der einzige bekannte Abschnitt, der Rest bleibt „unbekannt“. Ein Router, der in einem neuen Scan nicht antwortet oder übersprungen wird, behält seine letzte erfolgreiche Tabelle mit ihrem Alter; `reason` nennt den Fehlschlag und die API zeigt ihn als `last_query`. Alte Routen bleiben, wenn nur die Routing-Tabelle fehlschlug.
+**Tables (`tables.py`):** one table per router with `owner`, `at`, `source` (`azd_scan` own scan, `z2m_request` fallback via `bridge/request/networkmap`, `z2m_observed` Z2M map requested by someone else), `status` (`ok`, `failed`, `not_supported`, `offline_skipped`, `not_asked`), `reason`, `neighbors[]` (`{ieee, nwk, type, relationship, lqi, depth}`; `lqi` `null` = not measured, never 0) and – only with "Also read routes" – `routes_status`, `routes_at`, `routes[]` (`{destination, destination_ieee, status, next_hop, next_hop_ieee}`). Only entries with status `ACTIVE` of the coordinator's routing table go into the routing analysis: as source `routing_table` (lowest rank) with the query time of the table for the last segment to the coordinator (presumed way back); if every other path source is missing, it is the only known segment, the rest stays "unknown". A router that does not answer in a new scan or is skipped keeps its last successful table with its age; `reason` names the failure and the API shows it as `last_query`. Old routes stay if only the routing table failed.
 
-**Z2M-Rohkarte:** `links[]` mit `target` = befragter Router, `source` = Nachbar, `linkquality`, `relationship` (0–3), `depth`, `routes[]`; `nodes[]` mit `failed` (`lqi`, `routingTable`) und `lastSeen`. `lastSeen` ist in Millisekunden seit 1970 (ISO-Text wird ebenfalls gelesen und in ms umgerechnet); die API liefert jede Zeit in ms (`last_seen_unit: "ms"`). Die Normalisierung zählt jede verworfene Zeile (`audit`): `links`, `links_used`, `dropped_invalid`, `dropped_unknown_owner`, `dropped_self`, `dropped_relationship` (> 3), `dropped_over_limit`, `lqi_missing`, `routes`, `routes_dropped`. Obergrenzen: 512 Einträge je Tabelle, 2000 Tabellen je Karte; Antworten auf `bridge/request/networkmap` bis 16 MiB (eine Karte mit 89 Geräten hat rund 280 KB). Eine Antwort auf `bridge/response/…` wird genau einmal dekodiert und dann geteilt (Anfrageschicht, Mitlesen der Karte, Zählwerte der beobachteten Aufgabe); vorher bis zu dreimal. Das Dekodieren bleibt auf der Ereignisschleife: Der JSON-Decoder von Python hält das GIL, ein Worker-Thread hielte die Schleife genauso lange an (gemessen). Die Tabellen baut ein Worker-Thread. Messung mit einer Karte von 600 Geräten (2 MB) auf einem ruhigen Rechner: längste Lücke der Ereignisschleife vorher rund 25 ms, nachher rund 14 ms (mit Dekodieren im Thread rund 12 ms).
+**Z2M raw map:** `links[]` with `target` = queried router, `source` = neighbour, `linkquality`, `relationship` (0–3), `depth`, `routes[]`; `nodes[]` with `failed` (`lqi`, `routingTable`) and `lastSeen`. `lastSeen` is in milliseconds since 1970 (ISO text is read as well and converted to ms); the API delivers every time in ms (`last_seen_unit: "ms"`). The normalisation counts every dropped row (`audit`): `links`, `links_used`, `dropped_invalid`, `dropped_unknown_owner`, `dropped_self`, `dropped_relationship` (> 3), `dropped_over_limit`, `lqi_missing`, `routes`, `routes_dropped`. Upper limits: 512 entries per table, 2000 tables per map; answers to `bridge/request/networkmap` up to 16 MiB (a map with 89 devices is about 280 KB). An answer on `bridge/response/…` is decoded exactly once and then shared (request layer, reading along the map, counts of the observed task); before, up to three times. Decoding stays on the event loop: Python's JSON decoder holds the GIL, a worker thread would stall the loop just as long (measured). A worker thread builds the tables. Measurement with a map of 600 devices (2 MB) on a quiet computer: longest gap of the event loop before about 25 ms, after about 14 ms (with decoding in the thread about 12 ms).
 
-**Verbindungen (`view.py`):** `observed` aus Route Record oder letztem Hop, `possible` aus Nachbartabellen, `historical` für Routenwechsel der letzten 24 h (höchstens 3 je Gerät), `unknown` für einen Pfad mit unbekannter Hop-Zahl. Bei drei und mehr Hops ohne bekannte Zwischenstationen gibt es keine Zwischenlinie. Der LQI einer Kante ist der kleinste gemessene Wert beider Seiten; „schwach“ heißt LQI unter dem kleineren `min_lqi` der wirksamen Profile beider Enden (Standard 50); die Stufen sind fest (< 50 schwach, < 100 mittel, < 150 gut, sonst stark). Standardmäßig zeigt die Karte je Router die 3 stärksten Nachbarverbindungen; Parent-/Kind-Beziehungen bleiben immer sichtbar.
+**Links (`view.py`):** `observed` from route record or last hop, `possible` from neighbour tables, `historical` for route changes of the last 24 h (at most 3 per device), `unknown` for a path with an unknown hop count. With three or more hops without known intermediate stations there is no intermediate line. The LQI of an edge is the smallest measured value of both sides; "weak" means LQI below the smaller `min_lqi` of the effective profiles of both ends (default 50); the levels are fixed (< 50 weak, < 100 medium, < 150 good, otherwise strong). By default the map shows the 3 strongest neighbour links per router; parent/child relationships always stay visible.
 
-**Layout (`layout.py`):** deterministisch und serverseitig: Coordinator bei (0, 0), Router auf Ringen nach Tiefe (Radius 180 + 140 je Stufe, Winkel aus einem SHA-256 der IEEE oder neben dem Anker), Endgeräte im Abstand 58 um ihren Parent, ohne Parent auf einem eigenen Ring; Mindestabstand 30 über eine Spiralsuche im Raster. Neue Knoten verschieben bekannte nicht; Offline-Router ohne Position stehen in der nicht gespeicherten Zone `offline`. Gezogene Knoten sind gepinnt; „Neu anordnen“ behält gepinnte (`keep_pinned`). Solange eine Instanz noch keine beantwortete Nachbartabelle hat (fehlgeschlagene oder übersprungene zählen nicht), ist das Layout vorläufig (nur aus Pfaden): Es wird nicht gespeichert (auch nicht ungepinnt gezogene Knoten), und mit der ersten beantworteten Tabelle werden alle nicht gepinnten Knoten neu gesetzt (`layout_version` steigt). Beim gestreamten Scan ist das die erste Tabelle des Scans, meist die des Coordinators; später eintreffende Router-Tabellen setzen bereits platzierte Knoten nicht mehr um.
+**Layout (`layout.py`):** deterministic and on the server: coordinator at (0, 0), routers on rings by depth (radius 180 + 140 per level, angle from a SHA-256 of the IEEE or next to the anchor), end devices at a distance of 58 around their parent, without a parent on a ring of their own; minimum distance 30 via a spiral search in a grid. New nodes do not move known ones; offline routers without a position are placed in the zone `offline`, which is not stored. Dragged nodes are pinned; "Rearrange" keeps pinned ones (`keep_pinned`). As long as an instance has no answered neighbour table yet (failed or skipped ones do not count), the layout is provisional (only from paths): it is not stored (not even nodes dragged without pinning), and with the first answered table all unpinned nodes are placed anew (`layout_version` increases). In the streamed scan this is the first table of the scan, usually the coordinator's; router tables arriving later no longer move nodes already placed.
 
-**Kräftemodell (`frontend/src/views/map-force.ts`):** Die Positionen des Cores sind Startwerte. Im Browser rechnet ein deterministisches Kräftemodell (ohne Zufall, gleiche Eingabe, gleiche Ruhelage): Federn je Verbindung (beobachteter Weg stärker als mögliche, schwache und nicht gemessene schwächer, frühere und unbekannte kaum; Endgerät–Parent kurz und fest), Abstoßung zwischen Routern über einen Barnes-Hut-Baum, schwache Abstoßung aller Knoten in kurzer Reichweite über ein Raster, Mindestabstand zwischen Routern (Platz für Gruppe und Beschriftung), sanfter Zug zur Mitte, stärker für Knoten ohne Verbindung. Die Simulation kühlt ab und hält bei Ruhe an (keine Rechenlast im Ruhezustand). Die Ruhelage meldet der Browser mit Schreibrecht in einem Aufruf `network_map/layout/settle`; der Core merkt sie als `settled` (Menge `settled` in `azd-networkmap.json`, gespeichert wie die übrigen Positionen erst nach der ersten beantworteten Tabelle). Beim Öffnen bleiben `settled`, gepinnte und Offline-Zonen-Knoten fest; nur neue oder neu berechnete Knoten schwingen ein, daher verschiebt ein neues Gerät die übrigen nicht. Ziehen löst die Nachbarn bis zwei Verbindungen weit; nach dem Loslassen wird der Knoten gepinnt und die neue Ruhelage der Nachbarn gespeichert. „Neu anordnen“ verwirft `settled` mit den ungepinnten Positionen, die Karte schwingt frei neu ein. Ein Filter rechnet nur die sichtbaren Knoten in einem eigenen, nicht gespeicherten Layout; ohne Filter gelten wieder die gespeicherten Positionen (nur ein unter Filter gezogener und abgelegter Knoten wird wie sonst gepinnt und gespeichert). Eine Ruhelage, die zu einem Stand vor dem letzten „Neu anordnen“ gehört (`layout_version`), verwirft der Core. Ohne Schreibrecht (z. B. Lovelace-Karte) rechnet der Browser dieselbe Ruhelage, speichert sie aber nicht.
+**Force model (`frontend/src/views/map-force.ts`):** The positions of the core are starting values. In the browser a deterministic force model computes (no randomness, same input, same resting state): springs per link (observed route stronger than possible ones, weak and unmeasured ones weaker, earlier and unknown ones barely; end device–parent short and stiff), repulsion between routers via a Barnes–Hut tree, weak short-range repulsion of all nodes via a grid, minimum distance between routers (room for group and label), gentle pull towards the centre, stronger for nodes without links. The simulation cools down and stops at rest (no computing load at rest). The browser with write permission reports the resting state in one call `network_map/layout/settle`; the core remembers it as `settled` (set `settled` in `azd-networkmap.json`, stored like the other positions only after the first answered table). On opening, `settled`, pinned and offline zone nodes stay fixed; only new or newly computed nodes swing in, so a new device does not move the others. Dragging loosens the neighbours up to two links away; after releasing, the node is pinned and the new resting state of the neighbours is stored. "Rearrange" discards `settled` together with the unpinned positions, the map settles freely anew. A filter computes only the visible nodes in a layout of its own that is not stored; without a filter the stored positions apply again (only a node dragged and dropped under a filter is pinned and stored as usual). The core discards a resting state that belongs to a state before the last "Rearrange" (`layout_version`). Without write permission (e.g. Lovelace card) the browser computes the same resting state but does not store it.
 
-**Scan (`scan.py`):** Router strikt nacheinander, Coordinator zuerst, Offline-Router zuletzt mit einem Versuch (oder mit `skip_offline` übersprungen, Status `offline_skipped`). Vor jedem Router 1 s Pause; jede Seite einzeln, bei Zeitlimit eine Wiederholung nach 5 s. Zeitlimit je Antwort nach Adapter: Z-Stack 10 s, Ember 15 s, sonst 15 s. Endgeräte werden sofort mit `end_device` abgelehnt. Ein Kanalaufruf, der sein Zeitlimit um mehr als 5 s überschreitet, zählt als Zeitüberschreitung. Router ohne `Mgmt_Rtg` (`not_supported`) werden gemerkt (`rtg_unsupported`) und nicht erneut gefragt, bis `network_map/unsupported/reset`. Obergrenze: Ein Kanalaufruf dauert höchstens Zeitlimit + 5 s; ein Router, der nicht antwortet, kostet damit bis zu 1 s Pause + 2 × (Zeitlimit + 5) + 5 s (Z-Stack 36 s, Ember 46 s). Die Routing-Tabelle wird nur gefragt, wenn die Nachbartabelle kam; antwortet dann nur sie nicht, kommen weitere 2 × (Zeitlimit + 5) + 6 s dazu. Das ist mehr als die Formel des Altprojekts (Ziele/2 × 45 s). Fest begrenzt ist die ganze Aufgabe: gestreamt nach `max(120, ⌈n/2⌉ × 45)` s (mit Routen doppelt), im Rückfall nach dem Muster von Zigbee2MQTT (`(n + 1) × (1 + 2 × Zeitlimit + 5)` s, mit Routen doppelt, mindestens 120 s) plus 60 s; dazu kommen jeweils 30 min für das Warten auf den Funk hinter anderen Aufgaben. Die Aufgabengrenze ist die Summe; ist der Funk sofort frei, steht diese Zeit dem Scan selbst zur Verfügung. Das ist der schlechteste Fall. Erreicht ein gestreamter Scan mit vielen toten Routern die Aufgabengrenze, endet die Aufgabe mit Zeitüberschreitung; bis dahin gelesene Tabellen bleiben, die übrigen Router behalten ihren vorigen Stand. Sperrzeit zwischen manuellen Scans `operations.map_scan_min_interval_s` (Standard 600 s, 0–86400).
+**Scan (`scan.py`):** streamed via the table requests of the collector (`collector.py`, capability `table_requests`, [contract](SAMMLER_VERTRAG.md#table-queries)), otherwise fallback to Zigbee2MQTT's map. Routers strictly one after the other, coordinator first, offline routers last with one attempt (or skipped with `skip_offline`, status `offline_skipped`). A pause of 1 s before every router; every page separately (the next starts behind all entries sent in the previous one, including dropped ones), on timeout one retry after 5 s. Timeout per answer by adapter: Z-Stack 10 s, Ember 15 s, otherwise 15 s. End devices are rejected immediately with `end_device`. A channel call that exceeds its timeout by more than 10 s counts as a timeout. `not_supported`, `end_device`, `rejected`, `unknown_device` and `unavailable` stay without retry; a page with a different start index than requested is retried. Routers without `Mgmt_Rtg` (`not_supported`) are remembered (`rtg_unsupported`) and not asked again until `network_map/unsupported/reset`. Upper limit: a channel call takes at most timeout + 10 s; a router that does not answer thus costs up to 1 s pause + 2 × (timeout + 10) + 5 s (Z-Stack 46 s, Ember 56 s). The routing table is only requested if the neighbour table arrived; if only it does not answer, another 2 × (timeout + 10) + 6 s are added. This is more than the formula of the former project (destinations/2 × 45 s). The whole task has a fixed limit: streamed after `max(120, ⌈n/2⌉ × 45)` s (doubled with routes), in the fallback following the pattern of Zigbee2MQTT (`(n + 1) × (1 + 2 × timeout + 5)` s, doubled with routes, at least 120 s) plus 60 s; in each case 30 min are added for waiting for the radio behind other tasks. The task limit is the sum; if the radio is free at once, this time is available to the scan itself. This is the worst case. `network_map/get` delivers the waiting limit without radio waiting (streamed the task limit, in the fallback the pattern of Zigbee2MQTT without the 60 s, like "waiting x of y s" in the running scan) in advance as `scan_estimate`; the interface names it in the hint before the scan. In the fallback Zigbee2MQTT reports no intermediate state; the progress stays at 0 until the end and carries `mode` `not_streamed`, the interface then shows a hint instead of "0 of n". If a streamed scan with many dead routers reaches the task limit, the task ends with a timeout; tables read until then stay, the remaining routers keep their previous state. Lock time between manual scans `operations.map_scan_min_interval_s` (default 600 s, 0–86400).
 
-**Speicher `azd-networkmap.json`** neben der Datenbank (wie `azd-routing.json`, atomar geschrieben, unlesbare Datei wird beiseitegelegt): je Instanz `tables`, `positions` (`{ieee: [x, y, pinned]}`, höchstens 20000; ohne Tabellen nur gepinnte), `rtg_unsupported` (`{ieee: at}`), `scan` (letzte Zusammenfassung), `audit`, `layout_version`. Geschrieben 5 s nach einer Änderung und beim Beenden; eine entfernte Instanz wird vergessen. Beim Laden wird jeder Tabelleneintrag geprüft (IEEE, Beziehung, LQI 0–255, Netzwerkadressen, Routenstatus); beschädigte Einträge fallen weg, der Rest der Tabelle bleibt.
+**Storage `azd-networkmap.json`** next to the database (like `azd-routing.json`, written atomically, an unreadable file is set aside): per instance `tables`, `positions` (`{ieee: [x, y, pinned]}`, at most 20000; without tables only pinned ones), `rtg_unsupported` (`{ieee: at}`), `scan` (last summary), `audit`, `layout_version`. Written 5 s after a change and on shutdown; a removed instance is forgotten. On loading every table entry is checked (IEEE, relationship, LQI 0–255, network addresses, route status); damaged entries are dropped, the rest of the table stays.
 
-## Infrastruktur
+## Infrastructure
 
-**Was:** Regeln, die ein Problem der Infrastruktur von Problemen einzelner Geräte trennen, und was während eines solchen Problems mit den Bewertungen geschieht ([`infrastructure/`](../core/src/azd_core/infrastructure/)). **Warum:** Ein hängender Coordinator, ein Massenausfall, ein offline gemeldetes Zigbee2MQTT oder eine gestörte Erfassung sind keine Geräteausfälle. Befehle: [API.md](API.md#infrastruktur-und-coordinator).
+**What:** Rules that separate a problem of the infrastructure from problems of single devices, and what happens to the ratings during such a problem ([`infrastructure/`](../core/src/azd_core/infrastructure/)). **Why:** A hanging coordinator, a mass outage, a Zigbee2MQTT reported offline or a disturbed capture are not device outages. Commands: [API.md](API.md#infrastructure-and-coordinator).
 
-### Regeln
+### Rules
 
-Ausgewertet alle 10 s je Instanz (im Replay im Takt der Wiedergabe), aus Zählungen je Minute im Arbeitsspeicher; nichts davon sendet etwas. Die Regeln sind reine Funktionen in [`rules.py`](../core/src/azd_core/infrastructure/rules.py), jede gibt die verglichenen Werte und Schwellen mit aus.
+Evaluated every 10 s per instance (in replay at the pace of playback), from counts per minute in memory; none of this sends anything. The rules are pure functions in [`rules.py`](../core/src/azd_core/infrastructure/rules.py), each also returns the compared values and thresholds.
 
-| Art (`kind`) | Ereignis | `certainty` | Bedingung | Wirkung auf Geräte |
+| Kind (`kind`) | Event | `certainty` | Condition | Effect on devices |
 |---|---|---|---|---|
-| `capture_disturbed` | `capture_disturbed` | `observed` | Broker getrennt, oder seit `capture_silence_s` kein Sammler-Paket, obwohl Zigbee2MQTT nicht offline ist und kein geplanter Eingriff läuft (Stille zählt erst ab Rückkehr von Zigbee2MQTT bzw. Broker) | alle „nicht ausreichend bewertbar“ |
-| `z2m_offline` | `communication_interrupted` | `observed` | `bridge/state` offline, außer bei einem geplanten Eingriff (Energy Scan) | alle „nicht ausreichend bewertbar“ |
-| `coordinator_unresponsive` | `infrastructure_problem` | `suspected` | im Fenster `hang_window_min` mindestens `hang_failed_pct` % von mindestens `hang_min_sends` Sendungen fehlgeschlagen **oder** mindestens `hang_srsp_timeouts` SRSP-Zeitüberschreitungen **oder** ein im Fenster fehlgeschlagener Ende-zu-Ende-Test (unabhängige Größe; Signal `e2e_failed`; nur mit Fehlercode `timeout`, `not_sent` oder `channel_access_failure`, nicht bei Fehlern des Geräts oder seiner Route wie `no_route` oder `mac_no_ack`), **und** Frame-Rate unter `hang_frame_rate_pct` % des Mittels der `hang_baseline_min` Minuten davor (nur mit mindestens `hang_baseline_min_frames` Frames dort; ohne bekannte frühere Rate nie). Hat ein Ende-zu-Ende-Test im Fenster geantwortet (`e2e_answered`), greift die Regel nicht, weil der Weg nachweislich antwortet; sie erkennt einen später beginnenden Hänger dann höchstens ein Fenster später. Fehlgeschlagen = Ergebnis außer `ok` und `expired` | alle „nicht ausreichend bewertbar“ |
-| `mass_outage` | `mass_outage` | `observed` | mindestens `mass_outage_min_devices` und mindestens `mass_outage_pct` % der Geräte mit aktiver Verfügbarkeitsprüfung von Zigbee2MQTT (Router, die nicht batteriebetrieben sind, und netzbetriebene Geräte; ohne Coordinator) innerhalb des Fensters offline gegangen; die dichteste Gruppe zählt. Fenster: `mass_outage_window_s`, mindestens aktives Zeitlimit plus `max_jitter` aus `bridge/info` (`config.availability.active`) plus 60 s (`details.window_s`). Es zählt nur ein live gesehener Wechsel von online nach offline: keine gespeicherten Zustände beim Start, kein unveränderter Zustand und nichts in den 60 s nach `bridge/state` „online“, in denen Zigbee2MQTT alle Zustände erneut meldet (Messung 1) | die betroffenen Geräte „nicht ausreichend bewertbar“; ein Ereignis statt vieler |
-| `host_transport` | `infrastructure_problem` | `suspected` | im Fenster `host_window_min` mindestens `host_rejections_min` Z-Stack-Ablehnungen `INVALIDPARAMETER` (0x02) oder mindestens `host_duplicates_min` `APS_DUPLICATE_ENTRY` (0xB8) | `failing` und `unreliable` werden unterdrückt |
-| Hinweis `bridge_late` | – | – | p95 der Verarbeitungszeit in Zigbee2MQTT ≥ `bridge_late_p95_ms` bei mindestens `bridge_late_min_samples` Werten im Fenster `flags_window_min`; Geräte mit `debounce` (aus `bridge/info`, `config.devices` bzw. `config.device_options`) zählen nicht, weil ihre Zeit die Entprellung enthält | keine (netzweiter Hinweis) |
-| Hinweis `bridge_busy` | – | – | p99 der geschätzten Verzögerung der Ereignisschleife ≥ `bridge_busy_p99_ms`; geschätzt je Minute als größte minus kleinste Verarbeitungszeit (ein konstantes `debounce` fällt heraus, eine Lastspitze hebt nur ihr Minutenfenster und damit das Maximum) | `held_back` wird unterdrückt |
-| Hinweis `mqtt_slow` | – | – | p95 der geschätzten MQTT-Laufzeit ≥ `mqtt_slow_p95_ms` bei mindestens `mqtt_slow_min_samples` Paketen; Laufzeit = Empfang minus Sendezeit des Pakets, abzüglich des kleinsten Werts der letzten Stunde (Uhrenabweichung fällt heraus) | keine |
+| `capture_disturbed` | `capture_disturbed` | `observed` | broker disconnected, or no collector batch for `capture_silence_s` although Zigbee2MQTT is not offline and no planned intervention is running (silence only counts from the return of Zigbee2MQTT or broker) | all "not enough data to rate" |
+| `z2m_offline` | `communication_interrupted` | `observed` | `bridge/state` offline, except during a planned intervention (energy scan) | all "not enough data to rate" |
+| `coordinator_unresponsive` | `infrastructure_problem` | `suspected` | within the window `hang_window_min` at least `hang_failed_pct` % of at least `hang_min_sends` sends failed **or** at least `hang_srsp_timeouts` SRSP timeouts **or** an end-to-end test failed within the window (independent quantity; signal `e2e_failed`; only with error code `timeout`, `not_sent` or `channel_access_failure`, not for errors of the device or its route such as `no_route` or `mac_no_ack`), **and** frame rate below `hang_frame_rate_pct` % of the mean of the `hang_baseline_min` minutes before (only with at least `hang_baseline_min_frames` frames there; never without a known earlier rate). If an end-to-end test answered within the window (`e2e_answered`), the rule does not apply, because the path demonstrably answers; it then detects a hang that starts later at most one window later. Failed = result other than `ok` and `expired` | all "not enough data to rate" |
+| `mass_outage` | `mass_outage` | `observed` | at least `mass_outage_min_devices` and at least `mass_outage_pct` % of the devices with an active availability check by Zigbee2MQTT (routers that are not battery powered, and mains-powered devices; without the coordinator) went offline within the window; the densest group counts. Window: `mass_outage_window_s`, at least the active timeout plus `max_jitter` from `bridge/info` (`config.availability.active`) plus 60 s (`details.window_s`). Only a change from online to offline seen live counts: no stored states at startup, no unchanged state and nothing in the 60 s after `bridge/state` "online", in which Zigbee2MQTT reports all states again (measurement 1) | the affected devices "not enough data to rate"; one event instead of many |
+| `host_transport` | `infrastructure_problem` | `suspected` | within the window `host_window_min` at least `host_rejections_min` Z-Stack rejections `INVALIDPARAMETER` (0x02) or at least `host_duplicates_min` `APS_DUPLICATE_ENTRY` (0xB8) | `failing` and `unreliable` are suppressed |
+| Hint `bridge_late` | – | – | p95 of the processing time in Zigbee2MQTT ≥ `bridge_late_p95_ms` with at least `bridge_late_min_samples` values in the window `flags_window_min`; devices with `debounce` (from `bridge/info`, `config.devices` or `config.device_options`) do not count, because their time includes the debounce | none (network-wide hint) |
+| Hint `bridge_busy` | – | – | p99 of the estimated delay of the event loop ≥ `bridge_busy_p99_ms`; estimated per minute as the largest minus the smallest processing time (a constant `debounce` drops out, a load peak only raises its minute window and thus the maximum) | `held_back` is suppressed |
+| Hint `mqtt_slow` | – | – | p95 of the estimated MQTT transit time ≥ `mqtt_slow_p95_ms` with at least `mqtt_slow_min_samples` batches; transit time = receipt minus send time of the batch, minus the smallest value of the last hour (clock skew drops out) | none |
 
-**Beginn und Ende:** Ein Problem beginnt, sobald die Bedingung erfüllt ist; bei Fensterregeln trägt das Startereignis die Erkennungszeit und `details.from` den Beginn des Fensters; bei Tatsachen wie `z2m_offline` tragen Startereignis und `details.from` den gemeldeten Zeitpunkt. Tatsachen enden sofort, Fensterregeln erst, wenn die Bedingung 60 s lang nicht mehr gilt (fester Wert, keine Einstellung). Das Endereignis hat `details.phase = "end"`, `to` und `duration_ms`. Offene Probleme stehen in `azd-infrastructure.json` neben der Datenbank und überstehen einen Neustart.
+**Start and end:** A problem starts as soon as the condition is met; for window rules the start event carries the detection time and `details.from` the start of the window; for facts such as `z2m_offline` start event and `details.from` carry the reported point in time. Facts end immediately, window rules only once the condition has no longer applied for 60 s (fixed value, no setting). The end event has `details.phase = "end"`, `to` and `duration_ms`. Open problems are kept in `azd-infrastructure.json` next to the database and survive a restart.
 
-**Bewertung während eines Problems:** Statt „fällt aus“ oder „offline“ wird ein Gerät `insufficient`, erster Grund ist die Art des Problems (`severity: info`, `infrastructure: true`, `reference.correlation_id`); weggenommene Gründe stehen in `suppressed`, das Gerät nennt das Problem unter `infrastructure {kind, since, correlation_id}` ([`override.py`](../core/src/azd_core/infrastructure/override.py)). Die Hysterese der betroffenen Geräte ruht: Es entstehen keine `rating_changed`-Ereignisse. Für „stabil seit“ zählen die Zeiträume der Probleme als Störung.
+**Rating during a problem:** Instead of "failing" or "offline", a device becomes `insufficient`, the first reason is the kind of problem (`severity: info`, `infrastructure: true`, `reference.correlation_id`); removed reasons are listed in `suppressed`, the device names the problem under `infrastructure {kind, since, correlation_id}` ([`override.py`](../core/src/azd_core/infrastructure/override.py)). The hysteresis of the affected devices rests: no `rating_changed` events arise. For "stable since" the periods of the problems count as disturbances.
 
-**Zusammenhang:** Ereignisse einer Störung (Startereignisse, `z2m_restarted`, `collector_restarted`, `coordinator_reset`, `transport_failure`, `stack_status`, `data_gap`) teilen eine `correlation_id`. Die Gruppe bleibt offen, solange ein Problem offen ist oder innerhalb `stabilization_min` ein weiteres Ereignis folgt; danach entsteht `stabilized`.
+**Correlation:** Events of one disturbance (start events, `z2m_restarted`, `collector_restarted`, `coordinator_reset`, `transport_failure`, `stack_status`, `data_gap`) share a `correlation_id`. The group stays open as long as a problem is open or another event follows within `stabilization_min`; afterwards `stabilized` arises.
 
-### Eigendiagnose
+### Self-diagnosis
 
-| Wert | Herkunft |
+| Value | Origin |
 |---|---|
-| Speichermedium | `/sys/dev/block/MAJ:MIN` der Datenbankdatei; kennt `/sys` die Gerätenummer nicht (btrfs vergibt anonyme Nummern), die Quelle des Einhängepunkts aus `/proc/self/mountinfo` über `/sys/class/block/<name>`; bei Partitionen das Laufwerk: `mmcblk*` mit `device/type` `SD` → SD-Karte, `MMC` → eMMC; `nvme*` → NVMe; Pfad über USB → USB (unsicher); `sd*`/`hd*` mit `queue/rotational` 1 → Festplatte, 0 → SSD; `vd*`/`xvd*`/virtio → virtuell (unsicher); sonst oder ohne Blockgerät (Container, Netzlaufwerk) unbekannt. Hinweis „Rohdaten kürzer aufbewahren“ bei SD-Karte, USB, unbekannt oder unsicher (nicht bei virtuell); geändert wird nichts. Nur in Home Assistant fragt bei denselben Medien die allererste Einrichtung nach `raw_retention_hours` (Auswahl 6, 12, 24, 48 h, vorausgewählt 24; `SETUP_RETENTION_*` in `infrastructure/medium.py`), solange noch kein Eintrag und kein gespeicherter Abschnitt `storage` existiert |
-| Schreibmenge | Feld 7 von `stat` des Laufwerks (geschriebene Sektoren à 512 Byte) beim Start und alle 10 min, hochgerechnet auf einen Tag, frühestens nach 10 min; gilt für das ganze Laufwerk, nicht nur AZD |
-| Sammler-Daten | `receiving` (Paket jünger als `capture_silence_s`), `quiet`, `unknown`; nach erkannter Installation `setting_up` für `collector_setup_s`, danach `installed_no_data` |
-| Lücken | `data_gap` mit `details.source`: `mqtt_disconnected` (Broker getrennt, `from`/`to`), `transport_queue` (vom Transport verworfene Nachrichten, `dropped_messages`; die HA-Warteschlange meldet sie im `TransportState.dropped`), `azd_stopped` (AZD lief länger als `azd_gap_min_s` nicht, aus dem Lebenszeichen in `azd-infrastructure.json`, `from`/`to`), `collector_restart` (zwischen letztem Paket des alten und erstem des neuen Sammler-Laufs, `from`/`to`), `collector_dropped` (vom Sammler verworfene Ereignisse, `dropped_events`); dazu wie bisher fehlende Pakete (`missing_batches`) und `storage_buffer` |
+| Storage medium | `/sys/dev/block/MAJ:MIN` of the database file; if `/sys` does not know the device number (btrfs assigns anonymous numbers), the source of the mount point from `/proc/self/mountinfo` via `/sys/class/block/<name>`; for partitions the drive: `mmcblk*` with `device/type` `SD` → SD card, `MMC` → eMMC; `nvme*` → NVMe; path via USB → USB (uncertain); `sd*`/`hd*` with `queue/rotational` 1 → hard disk, 0 → SSD; `vd*`/`xvd*`/virtio → virtual (uncertain); otherwise or without a block device (container, network drive) unknown. Hint "keep raw data for a shorter time" for SD card, USB, unknown or uncertain (not for virtual); nothing is changed. Only in Home Assistant, for the same media, the very first setup asks for `raw_retention_hours` (choice of 6, 12, 24, 48 h, preselected 24; `SETUP_RETENTION_*` in `infrastructure/medium.py`), as long as no entry and no stored section `storage` exist yet |
+| Write volume | Field 7 of `stat` of the drive (sectors of 512 bytes written) at startup and every 10 min, projected to one day, at the earliest after 10 min; applies to the whole drive, not just AZD |
+| Collector data | `receiving` (batch younger than `capture_silence_s`), `quiet`, `unknown`; after a detected installation `setting_up` for `collector_setup_s`, afterwards `installed_no_data` |
+| Gaps | `data_gap` with `details.source`: `mqtt_disconnected` (broker disconnected, `from`/`to`), `transport_queue` (messages dropped by the transport, `dropped_messages`; the HA queue reports them in `TransportState.dropped`), `azd_stopped` (AZD did not run for longer than `azd_gap_min_s`, from the sign of life in `azd-infrastructure.json`, `from`/`to`), `collector_restart` (between the last batch of the old and the first of the new collector run, `from`/`to`), `collector_dropped` (events dropped by the collector, `dropped_events`); plus, as before, missing batches (`missing_batches`) and `storage_buffer` |
 
 
-### Infrastruktur-Kennzahlen
+### Infrastructure metrics
 
-Jede angezeigte Zahl der Infrastruktur- und Eigendiagnose; ein Test hält die Tabelle gleich dem Katalog in [`infrastructure/catalog.py`](../core/src/azd_core/infrastructure/catalog.py) und prüft, dass jede Zahl dieser Antworten zu einer Zeile gehört. Fehlende Werte sind `null` („nicht verfügbar“ bzw. „zu wenig Daten“), nie 0.
+Every displayed number of the infrastructure and self-diagnosis; a test keeps the table equal to the catalog in [`infrastructure/catalog.py`](../core/src/azd_core/infrastructure/catalog.py) and checks that every number of these answers belongs to a row. Missing values are `null` ("not available" or "not enough data"), never 0.
 
-| Kennzahl | Quelle | Methode | Bezugsgröße | Zeitraum | Einheit | Mindestmenge | Aussagekraft |
+| Metric | Source | Method | Reference | Period | Unit | Minimum | Meaning |
 |---|---|---|---|---|---|---|---|
-| `segment_duration` | je Abschnitt: Funk und Warteschlange aus dem Sammler (`round_trip_time`, `queue_time`), Z2M aus `z2m_processing_time`, MQTT geschätzt (Empfang minus Sendezeit des Pakets, abzüglich des Minimums der letzten Stunde), AZD gemessen im Core | `p50`, `p95` (Rang-Perzentil), `n` | Messwerte des Abschnitts; unter Last je Minute höchstens 250 per Reservoir-Stichprobe (gleiche Chance für jeden Wert, fester Startwert), höchstens 5 000 insgesamt, damit mindestens 20 min abgedeckt sind; Kleinst- und Größtwert jeder Minute bleiben immer erhalten, eine Lastspitze erreicht also stets `max` (`infrastructure/samples.py`); `n` zählt die behaltenen Werte, `oldest_at` nennt den ältesten (ist `flags_window_min` länger als die Abdeckung, beginnt sie dort) | `flags_window_min` (`window_ms`) | ms | 1 Wert, sonst `no_data` | typische und schlechteste Dauer je Abschnitt; `ha` wird nicht gemessen |
-| `z2m_processing` | `z2m_processing_time` (Sammler), ohne Geräte mit `debounce` (gilt ebenso für den Z2M-Abschnitt von `segment_duration` und für `loop_lag`) | `n`, `p50`, `p95`, `max` | Veröffentlichungen | `flags_window_min` | ms | `bridge_late_min_samples` für das Flag | Grundlage von `bridge_late` |
-| `loop_lag` | Fenster der Verarbeitungszeit als Näherung der Ereignisschleife von Z2M | `windows`, `p50`, `p99`, `max`; `estimated: true` | Fenster | `flags_window_min` | ms | 1 Fenster | Näherung, keine Messung der Schleife; eine Lastspitze erhöht nur `max` |
-| `mqtt_transit` | Sendezeit des Sammler-Pakets und Empfangszeit in AZD | `n`, `p50`, `p95`, `max`; `estimated: true` | Pakete | `flags_window_min` | ms | `mqtt_slow_min_samples` für das Flag | geschätzt, weil die Uhren abweichen können |
-| `messages_per_min` | empfangene MQTT-Nachrichten und Sammler-Beobachtungen je Minute | Summe der letzten 5 vollen Minuten / 5; `covered_min` = schon erfasste volle Minuten | Instanz | 5 volle Minuten | Nachrichten/min | 5 volle Minuten seit Beginn der Zählung, sonst `null` mit `state: "too_little_data"` | Last der Instanz; direkt nach dem Start „zu wenig Daten“ statt eines zu kleinen Werts |
-| `processing_ms` | Verarbeitungszeit eines Sammler-Pakets im Core | `n`, `p50`, `p95` | Pakete | 15 min | ms | 1 Paket, sonst `null` | Verzögerung durch AZD selbst |
-| `transport_queue` | Warteschlange des Transports: eigene Warteschlange je Instanz | `queued` = jetzt wartende Nachrichten, `queue_limit` = Grenze | Instanz | Zeitpunkt der Abfrage | Nachrichten | keine; ohne eigene Warteschlange oder ohne Verbindung `null` | steigt sie Richtung Grenze, kommt AZD nicht nach; Überlauf siehe `transport_dropped` |
-| `transport_dropped` | `TransportState.dropped` | verworfene Nachrichten seit Start des Transports | Instanz | seit Start des Transports | Anzahl | keine | wird zusätzlich als `data_gap` `transport_queue` gemeldet |
-| `data_gaps` | Normalisierer: `batches_lost`, `collector_dropped_events` | Zähler | Instanz | seit Start des Cores | Anzahl | keine | fehlende Sammler-Pakete und vom Sammler verworfene Ereignisse |
-| `internal_errors` | Zähler der Erfassung, der Regeln und der Diagnose-Engine; `evaluations` = Auswertungen der Regeln | Zähler | Core bzw. Instanz | seit Start des Cores | Anzahl | keine | Fehler in AZD selbst, nie im Netz |
-| `active_tasks` | Aufgabenverwaltung | laufende und wartende Aufgaben aller Instanzen | Core | Zeitpunkt der Abfrage | Anzahl | keine | belegte Aufgabenplätze; Grenze `max_active_tasks` |
-| `write_rate` | Feld 7 von `/sys/block/<laufwerk>/stat` | geschriebene Sektoren × 512 zwischen erster und letzter Probe, auf einen Tag hochgerechnet | Laufwerk der Datenbank (nicht nur AZD) | seit Start, Proben alle 10 min | Byte/Tag | 10 min zwischen zwei Proben, sonst `null` | Verschleiß bei SD-Karte und eMMC einschätzen |
-| `disk_life` | Supervisor (`disk_life_time`, nur HA OS) | Wert des Supervisors | Datenträger des Hosts | Zeitpunkt der Abfrage | % | keine; ohne Supervisor `null` | verbrauchte Lebensdauer des eMMC |
-| `host_uptime` | zugeordnete HA-Entität (nur HA): Zeitstempel des Starts oder Dauer mit Einheit | Sekunden seit dem Start bzw. umgerechnete Dauer | Coordinator-Board | Zeitpunkt der Abfrage; `observed_at` = letzte Änderung der Entität | s | keine; ohne Wert `null` | Laufzeit laut Board-Integration, Herkunft `host_entity` |
-| `host_board_temperature` | zugeordnete HA-Entität (nur HA, nur nach ausdrücklicher Auswahl) | Wert der Entität, auf 0,1 gerundet | Coordinator-Board | Zeitpunkt der Abfrage; `observed_at` | °C, °F oder K wie in HA | keine; ohne Zahl oder unbekannte Einheit `null` | erklärt Überhitzung des Coordinators; kein Messwert eines Zigbee-Geräts |
+| `segment_duration` | per segment: radio and queue from the collector (`round_trip_time`, `queue_time`), Z2M from `z2m_processing_time`, MQTT estimated (receipt minus send time of the batch, minus the minimum of the last hour), AZD measured in the core | `p50`, `p95` (rank percentile), `n` | measured values of the segment; under load at most 250 per minute by reservoir sampling (equal chance for every value, fixed seed), at most 5,000 in total, so that at least 20 min are covered; the smallest and largest value of every minute are always kept, so a load peak always reaches `max` (`infrastructure/samples.py`); `n` counts the values kept, `oldest_at` names the oldest (if `flags_window_min` is longer than the coverage, it starts there) | `flags_window_min` (`window_ms`) | ms | 1 value, otherwise `no_data` | typical and worst duration per segment; `ha` is not measured |
+| `z2m_processing` | `z2m_processing_time` (collector), without devices with `debounce` (also applies to the Z2M segment of `segment_duration` and to `loop_lag`) | `n`, `p50`, `p95`, `max` | publications | `flags_window_min` | ms | `bridge_late_min_samples` for the flag | basis of `bridge_late` |
+| `loop_lag` | windows of the processing time as an approximation of the Z2M event loop | `windows`, `p50`, `p99`, `max`; `estimated: true` | windows | `flags_window_min` | ms | 1 window | approximation, not a measurement of the loop; a load peak only raises `max` |
+| `mqtt_transit` | send time of the collector batch and receipt time in AZD | `n`, `p50`, `p95`, `max`; `estimated: true` | batches | `flags_window_min` | ms | `mqtt_slow_min_samples` for the flag | estimated, because the clocks may differ |
+| `messages_per_min` | received MQTT messages and collector observations per minute | sum of the last 5 full minutes / 5; `covered_min` = full minutes already recorded | instance | 5 full minutes | messages/min | 5 full minutes since counting began, otherwise `null` with `state: "too_little_data"` | load of the instance; "not enough data" right after startup instead of a value that is too small |
+| `processing_ms` | processing time of a collector batch in the core | `n`, `p50`, `p95` | batches | 15 min | ms | 1 batch, otherwise `null` | delay caused by AZD itself |
+| `transport_queue` | queue of the transport: own queue per instance | `queued` = messages waiting now, `queue_limit` = limit | instance | time of the query | messages | none; `null` without an own queue or without a connection | if it rises towards the limit, AZD cannot keep up; overflow see `transport_dropped` |
+| `transport_dropped` | `TransportState.dropped` | messages dropped since the transport started | instance | since the transport started | count | none | additionally reported as `data_gap` `transport_queue` |
+| `data_gaps` | normaliser: `batches_lost`, `collector_dropped_events` | counter | instance | since start of the core | count | none | missing collector batches and events dropped by the collector |
+| `internal_errors` | counters of capture, rules and diagnosis engine; `evaluations` = evaluations of the rules | counter | core or instance | since start of the core | count | none | errors in AZD itself, never in the network |
+| `active_tasks` | task management | running and waiting tasks of all instances | core | time of the query | count | none | occupied task slots; limit `max_active_tasks` |
+| `write_rate` | field 7 of `/sys/block/<drive>/stat` | sectors written × 512 between the first and last sample, projected to one day | drive of the database (not just AZD) | since startup, samples every 10 min | bytes/day | 10 min between two samples, otherwise `null` | estimate wear on SD card and eMMC |
+| `disk_life` | Supervisor (`disk_life_time`, HA OS only) | value of the Supervisor | medium of the host | time of the query | % | none; `null` without Supervisor | used lifetime of the eMMC |
+| `host_uptime` | assigned HA entity (HA only): timestamp of the start or duration with unit | seconds since the start or converted duration | coordinator board | time of the query; `observed_at` = last change of the entity | s | none; `null` without a value | uptime according to the board integration, provenance `host_entity` |
+| `host_board_temperature` | assigned HA entity (HA only, only after explicit selection) | value of the entity, rounded to 0.1 | coordinator board | time of the query; `observed_at` | °C, °F or K as in HA | none; `null` without a number or with an unknown unit | explains overheating of the coordinator; not a measured value of a Zigbee device |
 
-### Einstellungen
+### Settings
 
-Gespeichert als `infrastructure` im Abschnitt `diagnostics` (neben `engine` und den Profilen), nur Abweichungen vom Standard; geprüft wie die Profile; ändern über `infrastructure/settings/update`. Herkunft: `decision` = bewusste Festlegung des Projekts, `former` = Altprojekt `const.py`, `new` = Annahme dieser Phase (zur Bestätigung offen).
+Stored as `infrastructure` in the section `diagnostics` (next to `engine` and the profiles), only deviations from the default; checked like the profiles; changed via `infrastructure/settings/update`. Origin: `decision` = deliberate choice of the project, `former` = former project `const.py`, `new` = assumption of this phase (open for confirmation).
 
-| Feld | Standard | Bereich | Einheit | Herkunft | Bedeutung |
+| Field | Default | Range | Unit | Origin | Meaning |
 |---|---|---|---|---|---|
-| `hang_window_min` | 5 | 1–60 | min | decision | Fenster für fehlgeschlagene Sendungen und Frame-Rate |
-| `hang_min_sends` | 20 | 1–100000 | Anzahl | decision | Mindestzahl Sendungen, ab der der Anteil zählt |
-| `hang_failed_pct` | 90 | 1–100 | % | decision | Anteil fehlgeschlagener Sendungen |
-| `hang_srsp_timeouts` | 5 | 1–100000 | Anzahl | new | SRSP-Zeitüberschreitungen, die als „gehäuft“ gelten |
-| `hang_frame_rate_pct` | 10 | 1–100 | % | decision | Frame-Rate unter diesem Anteil des Vergleichszeitraums |
-| `hang_baseline_min` | 60 | 10–240 | min | decision | Länge des Vergleichszeitraums vor dem Fenster |
-| `hang_baseline_min_frames` | 30 | 1–100000 | Anzahl | new | Frames im Vergleichszeitraum, ab denen eine Rate bekannt ist |
-| `mass_outage_pct` | 30 | 1–100 | % | decision | Anteil der Geräte, die zusammen offline gehen |
-| `mass_outage_min_devices` | 5 | 2–100000 | Anzahl | decision | Mindestzahl Geräte |
-| `mass_outage_window_s` | 720 | 10–3600 | s | decision | Zeitfenster für „zusammen“; wirksam mindestens das aktive Zeitlimit von Zigbee2MQTT plus Jitter plus 60 s (Messung 1) |
-| `host_window_min` | 5 | 1–60 | min | new | Fenster für Ablehnungen und Duplikate |
-| `host_rejections_min` | 10 | 1–100000 | Anzahl | new | `INVALIDPARAMETER` im Fenster |
-| `host_duplicates_min` | 10 | 1–100000 | Anzahl | new | `APS_DUPLICATE_ENTRY` im Fenster |
-| `flags_window_min` | 15 | 1–60 | min | new | Fenster der Hinweise und der Wegabschnitte; höchstens so lang, wie die Stichproben aufbewahrt werden (60 min); früher gespeicherte Werte bis 240 gelten als 60 |
-| `bridge_late_p95_ms` | 50 | 1–60000 | ms | former | p95 der Verarbeitung in Zigbee2MQTT |
-| `bridge_late_min_samples` | 20 | 1–100000 | Anzahl | former | Mindestzahl Werte für `bridge_late` |
-| `bridge_busy_p99_ms` | 100 | 1–60000 | ms | former | p99 der geschätzten Verzögerung der Ereignisschleife |
-| `mqtt_slow_p95_ms` | 100 | 1–60000 | ms | former | p95 der geschätzten MQTT-Laufzeit |
-| `mqtt_slow_min_samples` | 5 | 1–100000 | Anzahl | former | Mindestzahl Pakete für `mqtt_slow` |
-| `capture_silence_s` | 180 | 30–3600 | s | new | Stille, ab der die Erfassung als gestört gilt (drei Lebenszeichen des Sammlers) |
-| `collector_setup_s` | 180 | 30–3600 | s | former | Einrichtungszeit nach der Installation |
-| `stabilization_min` | 15 | 1–1440 | min | decision | ruhige Zeit bis `stabilized` |
-| `azd_gap_min_s` | 120 | 10–86400 | s | new | Stillstand von AZD, ab dem eine Lücke entsteht |
-| `health_stale_min` | 25 | 1–1440 | min | new | `bridge/health` gilt danach als veraltet |
-| `health_check_timeout_s` | 10 | 1–120 | s | new | Frist von `bridge/health_check` |
-| `coordinator_check_timeout_s` | 120 | 10–600 | s | former | Frist von `coordinator/check` (gemessen 43 s) |
+| `hang_window_min` | 5 | 1–60 | min | decision | window for failed sends and frame rate |
+| `hang_min_sends` | 20 | 1–100000 | count | decision | minimum number of sends from which the share counts |
+| `hang_failed_pct` | 90 | 1–100 | % | decision | share of failed sends |
+| `hang_srsp_timeouts` | 5 | 1–100000 | count | new | SRSP timeouts that count as "frequent" |
+| `hang_frame_rate_pct` | 10 | 1–100 | % | decision | frame rate below this share of the comparison period |
+| `hang_baseline_min` | 60 | 10–240 | min | decision | length of the comparison period before the window |
+| `hang_baseline_min_frames` | 30 | 1–100000 | count | new | frames in the comparison period from which a rate is known |
+| `mass_outage_pct` | 30 | 1–100 | % | decision | share of the devices that go offline together |
+| `mass_outage_min_devices` | 5 | 2–100000 | count | decision | minimum number of devices |
+| `mass_outage_window_s` | 720 | 10–3600 | s | decision | time window for "together"; effectively at least the active timeout of Zigbee2MQTT plus jitter plus 60 s (measurement 1) |
+| `host_window_min` | 5 | 1–60 | min | new | window for rejections and duplicates |
+| `host_rejections_min` | 10 | 1–100000 | count | new | `INVALIDPARAMETER` within the window |
+| `host_duplicates_min` | 10 | 1–100000 | count | new | `APS_DUPLICATE_ENTRY` within the window |
+| `flags_window_min` | 15 | 1–60 | min | new | window of the hints and the path segments; at most as long as the samples are kept (60 min); earlier stored values up to 240 count as 60 |
+| `bridge_late_p95_ms` | 50 | 1–60000 | ms | former | p95 of the processing in Zigbee2MQTT |
+| `bridge_late_min_samples` | 20 | 1–100000 | count | former | minimum number of values for `bridge_late` |
+| `bridge_busy_p99_ms` | 100 | 1–60000 | ms | former | p99 of the estimated delay of the event loop |
+| `mqtt_slow_p95_ms` | 100 | 1–60000 | ms | former | p95 of the estimated MQTT transit time |
+| `mqtt_slow_min_samples` | 5 | 1–100000 | count | former | minimum number of batches for `mqtt_slow` |
+| `capture_silence_s` | 180 | 30–3600 | s | new | silence from which the capture counts as disturbed (three signs of life of the collector) |
+| `collector_setup_s` | 180 | 30–3600 | s | former | setup time after installation |
+| `stabilization_min` | 15 | 1–1440 | min | decision | quiet time until `stabilized` |
+| `azd_gap_min_s` | 120 | 10–86400 | s | new | AZD downtime from which a gap arises |
+| `health_stale_min` | 25 | 1–1440 | min | new | `bridge/health` counts as outdated after this |
+| `health_check_timeout_s` | 10 | 1–120 | s | new | deadline of `bridge/health_check` |
+| `coordinator_check_timeout_s` | 120 | 10–600 | s | former | deadline of `coordinator/check` (measured 43 s) |
 
-## Konfigurationsmodell v1
+## Firmware comparison
 
-[`config.py`](../core/src/azd_core/config.py). `parse_config(data)` prüft alles und meldet **alle** Befunde gemeinsam in `ConfigError.problems` (Pfadangaben wie `instances[0].id`). Unbekannte Schlüssel werden ignoriert.
+**What:** Detection of a firmware change of the coordinator and comparison of two periods of equal length before and after ([`firmware/`](../core/src/azd_core/firmware/), commands in [API.md](API.md#firmware-comparison)). **Why:** Whether an update improves or worsens the network should be readable from numbers, not from gut feeling.
+
+**State:** `azd-firmware.json` next to `azd.db` (replaced atomically, a broken file is set aside as `.broken` as with the other state files): per instance `current {type, revision, release}`, `since` and at most 50 changes `{at, from, to, event_id, published}`. `published: false` means the event was no longer stored before a stop; it is caught up at the next start with the same `id` (the storage skips an `id` that already exists). Without a database path (replay, tests) in memory only.
+
+**Principle:** Every metric is a rate or a location value, never a sum; more or less traffic after the update therefore does not distort the comparison. Daily rates refer to the recorded time (`recorded_ms`), not to the length of the period. The only source is stored data; no radio traffic arises.
+
+| Metric (`key`) | Unit | Source | Calculation | Not available if |
+|---|---|---|---|---|
+| `response_median`, `response_p95` | ms | `round_trip_time` of all devices | median and p95 as in `stats/summary` (instance value `response_time`) | capability `round_trips` not supported |
+| `unanswered_share` | % | `request_outcome` | unanswered requests per request | as above |
+| `retries_per_request` | per request | `retries` | adapter retries per request (instance value `retries.rate`) | capability `retries` not supported (EmberZNet) |
+| `mac_retry_share` | % | ZeroStack history | sends with a MAC retry per send at the first radio hop | without ZeroStack telemetry |
+| `report_loss_share` | % | `report_sequence`, `reports_missed` of all devices | missing reports per expected report, trusted like `report_gaps` (at least `reports_min_counted` counted frames, of which `reports_min_ok_pct` consecutive) | capability `sequence` not supported or the numbering does not behave like a counter |
+| `noack_share` | % | ZeroStack history | sends without MAC acknowledgement per send | without ZeroStack telemetry |
+| `rejoins_per_day` | per day | `join_parent` | (re)joins per recorded day | capability `join_parent` not supported and nothing counted |
+| `route_changes_per_day` | per day | `route_record` (5-minute values up to a length of 2 days, hourly values above) | path changes of all devices per recorded day: several paths in one interval count as one change each, an interval without any of the paths before it as one more (lower bound, counted the same way in both periods) | capability `route_records` not supported and nothing counted |
+| `disturbances_per_day` | per day | events | start of a disturbance per recorded day: `infrastructure_problem`, `mass_outage`, `communication_interrupted` (without `phase: end`), `coordinator_reset` (without `expected`), `transport_failure`, `stack_status` with `network_down`. Planned interventions and disturbances of the capture do not count | – |
+
+**Not enough data** (`insufficient_data`, no rating): a period recorded to less than 50 % (`min_coverage_pct`); fewer than 30 requests or answers (`min_requests`) for response time, unanswered requests and retries; fewer than 100 sends (`min_sent`) for the ZeroStack shares; values of the period deleted by retention. For count values fewer than 5 events together (`min_events`), unless both sides have none (then `unchanged`). A period without any value is `no_data` and is not rated either.
+
+**Rating:** For all metrics less is better. `unchanged` if the difference at most reaches the noise limit of the metric (5 ms median, 10 ms p95, 0.5 percentage points for requests, reports and missing acknowledgements, 1 percentage point for MAC retries, 0.02 retries per request, 0.5 events per day for rejoins and disturbances, 1 per day for path changes) or stays below 10 % of the value before (`threshold_pct`); otherwise `better` or `worse`. If one side is `not_available`, the metric is too.
+
+## Configuration model v1
+
+[`config.py`](../core/src/azd_core/config.py). `parse_config(data)` checks everything and reports **all** findings together in `ConfigError.problems` (path notation such as `instances[0].id`). Unknown keys are ignored.
 
 ### `CoreConfig`
 
-| Schlüssel | Typ | Standard | Regel |
+| Key | Type | Default | Rule |
 |---|---|---|---|
-| `schema_version` | int | – | muss `1` sein |
-| `instances` | Liste von `InstanceConfig` | `[]` | muss Liste sein |
-| `normalizer` | `NormalizerSettings` | Standardwerte | muss Objekt sein |
-| `storage` | `StorageSettings` | Standardwerte | muss Objekt sein |
-| `metrics` | `MetricsSettings` | Standardwerte | muss Objekt sein |
-| `diagnostics` | Diagnoseprofile, siehe [Diagnoseprofile](#diagnoseprofile), und Engine-Einstellungen unter `engine` ([Diagnose-Engine](#engine-einstellungen)) | keine eigenen Werte | wird vollständig geprüft, Befunde mit Pfad (`diagnostics.instances.<id>.devices.<ieee>.settings.max_hops: …`) |
-| `operations` | `OperationsSettings`: `max_active_tasks`, `max_wake_waiting`, `device_read_min_interval_s`, `history_limit`, Bereiche in [API.md](API.md#aufgaben-und-verlauf) | Standardwerte | muss Objekt sein, unbekannte Schlüssel und Werte außerhalb des Bereichs werden abgelehnt |
-| `energy_scan` | Einstellungen und Einrichtung der Management-Schnittstelle je Instanz ([API.md](API.md#energy-scan-und-kanalanalyse)) | keine Einrichtung | wird vollständig geprüft (Befunde mit Pfad `energy_scan.instances.<id>.service…`); keine Zugangsdaten |
+| `schema_version` | int | – | must be `1` |
+| `instances` | list of `InstanceConfig` | `[]` | must be a list |
+| `normalizer` | `NormalizerSettings` | default values | must be an object |
+| `storage` | `StorageSettings` | default values | must be an object |
+| `metrics` | `MetricsSettings` | default values | must be an object |
+| `diagnostics` | diagnostic profiles, see [Diagnostic profiles](#diagnostic-profiles), and engine settings under `engine` ([Diagnosis engine](#engine-settings)) | no own values | checked completely, findings with path (`diagnostics.instances.<id>.devices.<ieee>.settings.max_hops: …`) |
+| `operations` | `OperationsSettings`: `max_active_tasks`, `max_wake_waiting`, `device_read_min_interval_s`, `history_limit`, ranges in [API.md](API.md#tasks-and-history) | default values | must be an object, unknown keys and values out of range are rejected |
+| `energy_scan` | settings and setup of the management interface per instance ([API.md](API.md#energy-scan-and-channel-analysis)) | no setup | checked completely (findings with path `energy_scan.instances.<id>.service…`); no credentials |
 
 ### `InstanceConfig`
 
-| Schlüssel | Typ | Regel |
+| Key | Type | Rule |
 |---|---|---|
-| `id` | str | gültige UUID (kanonisiert) |
-| `name` | str | nicht leer, max. 100 Zeichen; wird getrimmt gespeichert |
-| `base_topic` | str | nicht leer, kein `/` am Anfang oder Ende, keine `+` oder `#` |
+| `id` | str | valid UUID (canonicalised) |
+| `name` | str | not empty, max. 100 characters; stored trimmed |
+| `base_topic` | str | not empty, no `/` at the start or end, no `+` or `#` |
 
-Eindeutigkeit: `id` und `base_topic` nur einmal. Den Broker bringt die HA-MQTT-Integration mit; eigene Broker (`BrokerConfig`) gibt es nicht mehr. Ein in älteren Daten gespeichertes Feld `broker` wird beim Lesen übergangen.
+Uniqueness: `id` and `base_topic` only once. The broker comes with the HA MQTT integration; own brokers (`BrokerConfig`) no longer exist. A field `broker` stored in older data is skipped on reading.
 
 ### `NormalizerSettings`
 
-| Schlüssel | Standard | Erlaubt | Wirkung |
+| Key | Default | Allowed | Effect |
 |---|---|---|---|
-| `max_future_skew_ms` | `300000` (5 min) | `0..3600000` | max. Zukunftsabweichung eines Ereignisses gegenüber `sent_at` |
-| `max_event_age_ms` | `86400000` (24 h) | `60000..2592000000` (30 d) | max. Alter eines Ereignisses gegenüber `sent_at` |
-| `assumed_initial_radius` | `30` | `1..255` | angenommener Start-Radius für die Hop-Schätzung |
-| `dedup_window` | `4096` | `16..1000000` | Anzahl gemerkter `(collector.id, seq)` zur Duplikaterkennung |
+| `max_future_skew_ms` | `300000` (5 min) | `0..3600000` | max. deviation of an event into the future compared with `sent_at` |
+| `max_event_age_ms` | `86400000` (24 h) | `60000..2592000000` (30 d) | max. age of an event compared with `sent_at` |
+| `assumed_initial_radius` | `30` | `1..255` | assumed starting radius for the hop estimate |
+| `dedup_window` | `4096` | `16..1000000` | number of remembered `(collector.id, seq)` for duplicate detection |
 
-Alle Werte Ganzzahlen, kein `bool`. Ist ein Wert ungültig, wird ein Befund gemeldet.
+All values integers, no `bool`. If a value is invalid, a finding is reported.
 
 ### `StorageSettings`
 
-| Schlüssel | Standard | Erlaubt | Wirkung |
+| Key | Default | Allowed | Effect |
 |---|---|---|---|
-| `raw_retention_hours` | `48` | `1..720` | Aufbewahrung Rohmessungen |
-| `rollup_5m_retention_days` | `14` | `1..365` | Aufbewahrung 5-Minuten-Werte |
-| `rollup_1h_retention_days` | `90` | `1..3650` | Aufbewahrung Stundenwerte |
-| `event_retention_days` | `90` | `1..3650` | Aufbewahrung Ereignisverlauf |
-| `max_size_mb` | `1024` | `16..1048576` | Obergrenze der Datenbank |
-| `flush_interval_s` | `120` | `1..300` | Abstand des gesammelten Schreibens; ein gespeicherter Wert `5` oder `60` (alte Standards) wird beim Laden auf `120` umgestellt, andere Werte bleiben (`upgrade_stored_config`) |
-| `buffer_limit` | `50000` | `1000..1000000` | höchstens gepufferte Beobachtungen |
+| `raw_retention_hours` | `48` | `1..720` | retention of raw measurements |
+| `rollup_5m_retention_days` | `14` | `1..365` | retention of 5-minute values |
+| `rollup_1h_retention_days` | `90` | `1..3650` | retention of hourly values |
+| `event_retention_days` | `90` | `1..3650` | retention of the event history |
+| `max_size_mb` | `1024` | `16..1048576` | size limit of the database |
+| `flush_interval_s` | `120` | `1..300` | interval of batched writing; a stored value `5` or `60` (old defaults) is switched to `120` on loading, other values stay (`upgrade_stored_config`) |
+| `buffer_limit` | `50000` | `1000..1000000` | maximum of buffered observations |
 
-Alle Werte Ganzzahlen, kein `bool`. Änderungen wirken beim nächsten Schreib- bzw. Aufräumschritt (`Storage.configure`).
+All values integers, no `bool`. Changes take effect at the next write or cleanup step (`Storage.configure`).
 
 ### `MetricsSettings`
 
-Mindestmengen der [Kennzahlen](#kennzahlen). Ganzzahlen, kein `bool`; wirken bei der nächsten Abfrage. Noch ohne eigene Oberfläche. In HA werden sie mit `.storage/azd.settings` gespeichert.
+Minimum counts of the [metrics](#metrics). Integers, no `bool`; take effect at the next query. No interface of their own yet. In HA they are stored with `.storage/azd.settings`.
 
-| Schlüssel | Standard | Erlaubt | Wirkung |
+| Key | Default | Allowed | Effect |
 |---|---|---|---|
-| `min_samples` | `5` | `1..1000` | Werte bzw. Anfragen, ab denen Perzentile, Quoten und Mittelwerte erscheinen (Altprojekt `LATENCY_MIN_SAMPLES`) |
-| `reports_min_counted` | `50` | `1..100000` | gezählte Report-Frames, ab denen `report_gaps` gilt |
-| `reports_min_ok_pct` | `90` | `1..100` | Mindestanteil `ok` in % für `report_gaps` |
-| `stable_min_history_min` | `60` | `1..10080` | Mindesthistorie in Minuten für `stable_since` |
+| `min_samples` | `5` | `1..1000` | values or requests from which percentiles, rates and means appear (former project `LATENCY_MIN_SAMPLES`) |
+| `reports_min_counted` | `50` | `1..100000` | counted report frames from which `report_gaps` applies |
+| `reports_min_ok_pct` | `90` | `1..100` | minimum share of `ok` in % for `report_gaps` |
+| `stable_min_history_min` | `60` | `1..10080` | minimum history in minutes for `stable_since` |
 
-### Geheimnisbehandlung
+### Secret handling
 
-Die Core-Konfiguration enthält keine Zugangsdaten (auch keine Broker-Passwörter); `CoreConfig.to_dict()` kann deshalb ungefiltert über die API gehen.
+The core configuration contains no credentials (not even broker passwords); `CoreConfig.to_dict()` can therefore go over the API unfiltered.

@@ -16,8 +16,10 @@ import { define, useHostElements } from "../../src/platform/elements.ts";
 // Registers the Lovelace card for ?mode=card.
 import "../../src/entry-card.ts";
 import { COLLECTOR_COMMANDS, FakeCollector } from "./collector-fake.ts";
+import { deviceHistory, HISTORY_COMMANDS } from "./device-history-fake.ts";
 import { DIAGNOSIS_COMMANDS, FakeDiagnosis } from "./diagnosis-fake.ts";
 import { EXPORT_COMMANDS, FakeExport } from "./export-fake.ts";
+import { FakeFirmware, FIRMWARE_COMMANDS } from "./firmware-fake.ts";
 import {
     bindingList,
     COORDINATOR,
@@ -99,6 +101,8 @@ class FakeServer {
     readonly map = new FakeNetworkMap(query.get("map"), query.get("mapnodes"), (event) => this.events.emit(event));
     /** Zigbee2MQTT log. */
     readonly log = new FakeLog();
+    /** Coordinator firmware; ?firmware=none|event. */
+    readonly firmware = new FakeFirmware(query.get("firmware"));
 
     /** Writing commands: recorded, answered like the core after Zigbee2MQTT replied. */
     manage(command: string, params: Record<string, unknown>): unknown {
@@ -204,7 +208,7 @@ class FakeServer {
             case "event/list":
                 return params.cursor
                     ? { events: [], next_cursor: null }
-                    : this.infra.events(events(this.deviceList), params);
+                    : this.firmware.events(this.infra.events(events(this.deviceList), params), params);
             case "instance/list":
                 return this.list;
             case "storage/settings":
@@ -229,6 +233,7 @@ class FakeServer {
                     return this.map.answer(command, params, this.deviceList);
                 }
                 if (LOG_COMMANDS.has(command)) return this.log.answer(command, params);
+                if (FIRMWARE_COMMANDS.has(command)) return this.firmware.answer(command, params);
                 if (INFRA_COMMANDS.has(command)) {
                     if (command in INFRA_IMPACTS) this.sent.push({ command, params });
                     return this.infra.answer(command, params);
@@ -244,6 +249,8 @@ class FakeServer {
                 if (command in MANAGE_IMPACTS) return this.manage(command, params);
                 if (EXPORT_COMMANDS.has(command)) return this.exports.answer(command, params, this.deviceList);
                 if (COLLECTOR_COMMANDS.has(command)) return this.collector.answer(command, params);
+                if (HISTORY_COMMANDS.has(command))
+                    return deviceHistory(params, this.deviceList, Date.UTC(2026, 11, 22, 18, 30));
                 if (DIAGNOSIS_COMMANDS.has(command))
                     return this.diagnosis.answer(command, params, this.deviceList, Date.UTC(2026, 11, 22, 18, 30));
                 if (ROUTING_COMMANDS.has(command))

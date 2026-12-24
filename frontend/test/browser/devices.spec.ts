@@ -228,7 +228,14 @@ test("the device page shows chips, diagnostics with origin, installed firmware a
     // Tab "Diagnose" first: only the chips the diagnosis needs.
     const tabs = page.getByRole("navigation", { name: "Bereiche des Geräts" });
     await expect(tabs.getByRole("link", { name: "Diagnose" })).toHaveAttribute("aria-current", "page");
-    await expect(head.locator(".chip")).toHaveText(["Online", "Endgerät", "Strom: Batterie", "Batterie schwach"]);
+    // The diagnosis is not unremarkable ("Beobachten"): its chip comes first.
+    await expect(head.locator(".chip")).toHaveText([
+        "Beobachten",
+        "Online",
+        "Endgerät",
+        "Strom: Batterie",
+        "Batterie schwach",
+    ]);
     // Battery below the threshold of the core: only the warning chip, no level.
     await expect(head.locator(".chip.warn", { hasText: "Batterie schwach" })).toBeVisible();
     // Percentages of the key metrics are shares of requests, no battery level.
@@ -273,7 +280,7 @@ test("the device page shows chips, diagnostics with origin, installed firmware a
 
 test("offline device shows its notice; long texts are shortened and can be expanded", async ({ page }) => {
     await page.goto(`/azd/devices/${HOME}/0x00158d0000000001?mode=ha`);
-    await expect(page.getByText("Zigbee2MQTT meldet dieses Gerät als offline.")).toBeVisible();
+    await expect(page.locator(".banner.warn", { hasText: "Laut Zigbee2MQTT offline" })).toBeVisible();
     await page.goto(`/azd/devices/${HOME}/0x00158d0000000005/manage?mode=ha`);
     const trunc = page.locator("azd-device azd-trunc").first();
     await expect(trunc.getByRole("button", { name: "mehr" })).toBeVisible();
@@ -293,7 +300,7 @@ test("the installed firmware version is one row of the details card", async ({ p
 
 test("an unknown device says so", async ({ page }) => {
     await page.goto(`/azd/devices/${HOME}/0x00158dffffffffff?mode=ha`);
-    await expect(page.getByText("Dieses Gerät ist nicht bekannt.")).toBeVisible();
+    await expect(page.getByText("Dieses Gerät kennt AZD nicht.")).toBeVisible();
 });
 
 test("tabs: groups and bindings, no firmware tab", async ({ page }) => {
@@ -413,9 +420,9 @@ test("T-007e screenshots: device tabs and the list with its column choice", asyn
 
 test("the coordinator page points to its own diagnosis instead of failing device metrics", async ({ page }) => {
     await page.goto(`/azd/devices/${HOME}/0x00124b0000000001?mode=ha`);
-    await expect(page.getByText("Der Coordinator wird nicht wie ein Gerät bewertet.", { exact: false })).toBeVisible();
+    await expect(page.getByText("Den Coordinator findest du in der Diagnose", { exact: false })).toBeVisible();
     await expect(page.locator("azd-metric-device, azd-device-route, azd-diagnosis-summary")).toHaveCount(0);
     await expect(page.locator(".banner.warn")).toHaveCount(0);
-    await page.getByRole("link", { name: "Zur Diagnose „Coordinator bis HA“" }).click();
+    await page.getByRole("link", { name: "Zu „Coordinator bis HA“" }).click();
     await expect(page).toHaveURL(/\/azd\/diagnosis\/coordinator/);
 });

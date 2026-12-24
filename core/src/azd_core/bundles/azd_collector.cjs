@@ -23,6 +23,8 @@ var index_exports = {};
 __export(index_exports, {
   CONFIG_TOPIC: () => CONFIG_TOPIC,
   EVENTS_TOPIC: () => EVENTS_TOPIC,
+  REQUEST_TOPIC: () => REQUEST_TOPIC,
+  RESPONSE_TOPIC: () => RESPONSE_TOPIC,
   dataRequestFailure: () => dataRequestFailure,
   default: () => AzdCollector,
   srspStatus: () => srspStatus
@@ -778,9 +780,67 @@ var EmberTap = class {
     this.#sink.emit({ type: "ash_errors", t: this.#sink.wall(), counts });
   }
 };
-
-// src/version.ts
-var VERSION = "1.0.0-beta.2";
+var EmberDiagnostics = class {
+  static {
+    __name(this, "EmberDiagnostics");
+  }
+  #tap;
+  constructor(tap) {
+    this.#tap = tap;
+  }
+  install() {
+    this.#tap.install();
+  }
+  deliversFrames() {
+    return this.#tap.has("frames");
+  }
+  drain() {
+    this.#tap.drain();
+  }
+  /** EZSP callbacks instead of a byte stream: replaces the Z-Stack values. */
+  capabilities(caps) {
+    const tap = this.#tap;
+    const set = /* @__PURE__ */ __name((name, [state, reason]) => caps.set(name, state, reason), "set");
+    const frames = tap.has("frames");
+    if (frames) caps.set("frames", "available", "EmberZNet incoming message callback (LQI and RSSI)");
+    set("rssi", tap.capability("frames", "EmberZNet lastHopRssi of every frame"));
+    caps.set("hops", "unsupported", "EmberZNet reports no last hop or radius per frame");
+    set("route_records", tap.capability("route_records", "EmberZNet route record callback"));
+    caps.set(
+      "coordinator_reset",
+      "unsupported",
+      "EmberZNet sends no reset indication; serial link failures are ncp_errors"
+    );
+    set("join_parent", tap.capability("join_parent", "EmberZNet trust center join callback"));
+    set("sequence", tap.capability("frames", "ZCL transaction numbers of received frames"));
+    caps.set("transport_errors", "unsupported", "UNPI framing is Z-Stack only; EmberZNet reports ash_errors");
+    caps.processing(frames, tap.capability("frames", "")[1]);
+    set("send_status", tap.capability("send_status", "EmberZNet messageSent (SLStatus)"));
+    set("confirm_time", tap.capability("confirm_time", "from ezspSendUnicast to its messageSent"));
+    caps.set("retries", "unsupported", "EmberZNet retries inside the NCP and reports none per request");
+    set("ash_errors", tap.capability("ash_errors", "error counters of the host's ASH layer"));
+    set("ncp_errors", tap.capability("ncp_errors", "ASH fatal errors and EZSP reset requests"));
+    set("stack_status", tap.capability("stack_status", "EmberZNet stack status callback"));
+    set("network_status", tap.capability("network_status", "EmberZNet network status callback"));
+  }
+  stop() {
+    this.#tap.uninstall();
+  }
+  retire() {
+    this.#tap.uninstall();
+  }
+};
+var emberDiagnostics = {
+  name: "ember",
+  create(ctx) {
+    if (ctx.adapter === null || ctx.adapterName !== "EmberAdapter") return null;
+    return new EmberDiagnostics(new EmberTap(ctx.adapter, ctx));
+  },
+  absent(caps) {
+    for (const name of ["ash_errors", "ncp_errors", "stack_status", "network_status"])
+      caps.set(name, "unsupported", "only the EmberZNet adapter reports this");
+  }
+};
 
 // src/zerostack.ts
 var SYS_SREQ = 33;
@@ -827,7 +887,18 @@ var NO_ACK = 127;
 var STATUS_NO_ROUTE = 205;
 var GROUP_GUARD_MAX = 64;
 var MAX_DEVICES = 1024;
-var FAILS_OFF = 3;
+var FAILS_PAUSE = 3;
+var RETRY_MAX_MS = 36e5;
+var LATE_WINDOW_MS = 3e4;
+function retryDelayMs(periodMs, fails) {
+  if (fails < FAILS_PAUSE) return periodMs;
+  return Math.min(RETRY_MAX_MS, periodMs * 2 ** (fails - FAILS_PAUSE + 1));
+}
+__name(retryDelayMs, "retryDelayMs");
+function freshHealth() {
+  return { fails: 0, error: null, paused: false, retryAt: null };
+}
+__name(freshHealth, "freshHealth");
 function zsCapsFrame(want) {
   return unpiFrame(SYS_SREQ, ZS_CAPS, [ZS_PROTOCOL, want & ZS_WANT_ALLOWED, ZS_WINDOW_HINT]);
 }
@@ -975,11 +1046,11 @@ var ZeroStack = class {
   #nodes = null;
   #topoAt = null;
   #topoN = null;
-  #topoFails = 0;
-  #topoOff = false;
-  #dupFails = 0;
-  #dupOff = false;
+  #topo = freshHealth();
+  #dup = freshHealth();
   #dupBusy = false;
+  /** The last request that ran into its limit: a reply to it is a late answer. */
+  #timedOut = null;
   #links = /* @__PURE__ */ new Map();
   #groupSends = /* @__PURE__ */ new Map();
   #chain = Promise.resolve();
@@ -1012,9 +1083,14 @@ var ZeroStack = class {
       return ["unsupported", "only a Z-Stack coordinator with herdsman's request queue can be asked"];
     return ["unknown", "not checked yet; the check is started by the user"];
   }
-  /** The coordinator's device table is read: per-device RSSI of the last frame. */
-  tableRssi() {
-    return this.#state === "on" && (this.#have & ZS_CAPS_TOPOLOGY) !== 0 && !this.#topoOff;
+  /**
+   * The coordinator's device table (per-device RSSI of the last frame): `on` while it
+   * is read, `paused` while reading it fails and is retried later, else `off`.
+   */
+  table() {
+    if (this.#state !== "on" || (this.#have & ZS_CAPS_TOPOLOGY) === 0) return "off";
+    if (((this.#features ?? 0) & ZS_CAPS_TOPOLOGY) === 0) return "off";
+    return this.#topo.paused ? "paused" : "on";
   }
   /** Reports the first state; sends nothing to the coordinator. */
   start() {
@@ -1215,8 +1291,8 @@ var ZeroStack = class {
       ...this.#state === "on" && this.#nodes !== null ? { nodes: this.#nodes } : {},
       ...this.#topoAt === null ? {} : { topo_at: this.#topoAt },
       ...this.#topoN === null ? {} : { topo_n: this.#topoN },
-      ...this.#topoOff ? { topo_off: true } : {},
-      ...this.#dupOff ? { dup_off: true } : {}
+      ...healthFields("topo", this.#topo),
+      ...healthFields("dup", this.#dup)
     };
     const { t: _t, ...rest } = event;
     const key = JSON.stringify(rest);
@@ -1325,6 +1401,8 @@ var ZeroStack = class {
         return;
       }
       this.#retries = 0;
+      this.#topo = freshHealth();
+      this.#dup = freshHealth();
       this.#have = caps2.have;
       this.#features = caps2.features;
       this.#nodes = caps2.nodes;
@@ -1425,7 +1503,10 @@ var ZeroStack = class {
         settle2(value);
       }, "resolve")
     };
-    pending.timer = this.#d.setTimeout(() => pending.resolve(null), ZS_TIMING.srspTimeoutMs);
+    pending.timer = this.#d.setTimeout(() => {
+      if (!pending.done) this.#timedOut = { cmd1, at: this.#d.wall() };
+      pending.resolve(null);
+    }, ZS_TIMING.srspTimeoutMs);
     this.#pending = pending;
     return { promise, cancel: /* @__PURE__ */ __name(() => pending.resolve(null), "cancel") };
   }
@@ -1546,8 +1627,29 @@ var ZeroStack = class {
   }
   #deliver(frame) {
     const pending = this.#pending;
-    if (pending === null || pending.cmd1 !== frame[3]) return;
+    if (pending === null || pending.cmd1 !== frame[3]) {
+      this.#lateAnswer(frame[3]);
+      return;
+    }
     pending.resolve(Uint8Array.from(frame.subarray(4, 4 + frame[1])));
+  }
+  /**
+   * A reply to a request that already ran into its limit: the coordinator answers,
+   * only too slowly. The failure is then reported as `slow_answer` instead of `timeout`.
+   */
+  #lateAnswer(cmd1) {
+    const timedOut = this.#timedOut;
+    if (timedOut === null || timedOut.cmd1 !== cmd1) return;
+    this.#timedOut = null;
+    const late = this.#d.wall() - timedOut.at + ZS_TIMING.srspTimeoutMs;
+    if (late > ZS_TIMING.srspTimeoutMs + LATE_WINDOW_MS) return;
+    const health = cmd1 === ZS_TOPOLOGY ? this.#topo : cmd1 === ZS_DUP_STATS ? this.#dup : null;
+    if (health === null || health.error !== "timeout") return;
+    health.error = "slow_answer";
+    this.#d.info(
+      `ZeroStack: a late answer to 0x${cmd1.toString(16)} came after ${late} ms (limit ${ZS_TIMING.srspTimeoutMs} ms)`
+    );
+    this.#report();
   }
   #stopPolling() {
     this.#clearTimer("topo");
@@ -1556,12 +1658,60 @@ var ZeroStack = class {
   }
   #armTopology(ms2) {
     this.#clearTimer("topo");
-    if (!this.#enabled() || this.#state !== "on" || this.#topoOff) return;
+    if (!this.#enabled() || this.#state !== "on") return;
     if ((this.#have & ZS_CAPS_TOPOLOGY) === 0 || ((this.#features ?? 0) & ZS_CAPS_TOPOLOGY) === 0) return;
-    this.#topoTimer = this.#d.setTimeout(() => {
-      this.#topoTimer = null;
-      void this.#run(() => this.#topology()).then(() => this.#armTopology(this.#topoInterval * 1e3));
-    }, ms2);
+    const wait = this.#topo.paused && this.#topo.retryAt !== null ? this.#retryWait(this.#topo) : ms2;
+    this.#topoTimer = this.#d.setTimeout(
+      () => {
+        this.#topoTimer = null;
+        void this.#run(() => this.#topology()).then(
+          () => this.#armTopology(retryDelayMs(this.#topoInterval * 1e3, this.#topo.fails))
+        );
+      },
+      Math.max(0, wait)
+    );
+  }
+  /**
+   * Time until the next try of a paused reading, at most RETRY_MAX_MS. The retry time
+   * is wall-clock time (it goes to the core); a clock set back must not push the next
+   * try further away than the longest gap, so it is moved closer (also in the report).
+   */
+  #retryWait(health) {
+    if (health.retryAt === null) return 0;
+    const now = this.#d.wall();
+    if (health.retryAt - now > RETRY_MAX_MS) health.retryAt = now + RETRY_MAX_MS;
+    return Math.max(0, health.retryAt - now);
+  }
+  /**
+   * One failed reading: counted; from the third in a row the reading is paused and
+   * tried again later (`retryDelayMs`). The first pause is a warning in the log.
+   */
+  #failed(which, health, error, periodMs) {
+    health.fails++;
+    health.error = error;
+    if (health.fails < FAILS_PAUSE) {
+      this.#report();
+      return;
+    }
+    const delay = retryDelayMs(periodMs, health.fails);
+    health.retryAt = this.#d.wall() + delay;
+    if (!health.paused) {
+      health.paused = true;
+      const what = which === "topo" ? "the device table (topology dump)" : "the duplicate counters";
+      this.#d.warn(
+        `ZeroStack: reading ${what} failed ${health.fails} times in a row (${error}); paused, next try in ${Math.round(delay / 1e3)} s with a growing gap`
+      );
+    }
+    this.#report();
+  }
+  #succeeded(which, health) {
+    if (health.fails === 0) return;
+    if (health.paused) {
+      const what = which === "topo" ? "device table" : "duplicate counters";
+      this.#d.info(`ZeroStack: the ${what} can be read again after ${health.fails} failures`);
+    }
+    Object.assign(health, freshHealth());
+    this.#report();
   }
   #armWindow() {
     this.#clearTimer("window");
@@ -1605,11 +1755,11 @@ var ZeroStack = class {
       let generation = null;
       let pages = 0;
       let restart = false;
-      let failed = false;
+      let failed = null;
       for (; ; ) {
         if (!this.#enabled() || this.#state !== "on") return;
         if (pages >= TOPO_MAX_PAGES) {
-          failed = true;
+          failed = "pages";
           break;
         }
         pages++;
@@ -1620,7 +1770,11 @@ var ZeroStack = class {
         );
         const page = raw === null ? null : parseTopologyPage(raw);
         if (page === null) {
-          failed = true;
+          failed = replyError(raw);
+          if (this.#topo.fails === 0)
+            this.#d.info(
+              `ZeroStack: device table page ${pages} (cursor ${cursor}) failed: ${failed}` + (raw === null ? "" : ` (${hex(raw.subarray(0, 16))})`)
+            );
           break;
         }
         if (generation !== null && page.generation !== generation && attempt === 0) {
@@ -1631,22 +1785,17 @@ var ZeroStack = class {
         entries.push(...page.entries);
         if (page.next === 65535) break;
         if (page.next <= cursor) {
-          failed = true;
+          failed = "cursor";
           break;
         }
         cursor = page.next;
       }
       if (restart) continue;
-      if (failed) {
-        this.#topoFails++;
-        if (this.#topoFails >= FAILS_OFF && !this.#topoOff) {
-          this.#topoOff = true;
-          this.#d.warn("ZeroStack: the topology dump failed three times in a row; off for this run");
-          this.#report();
-        }
+      if (failed !== null) {
+        this.#failed("topo", this.#topo, failed, this.#topoInterval * 1e3);
         return;
       }
-      this.#topoFails = 0;
+      this.#succeeded("topo", this.#topo);
       this.#acceptTopology(entries, generation ?? 0, pages);
       return;
     }
@@ -1676,7 +1825,8 @@ var ZeroStack = class {
   }
   /** Read and clear the duplicate counters once per window. */
   #readDuplicates() {
-    if (this.#state !== "on" || this.#dupOff || this.#dupBusy) return;
+    if (this.#state !== "on" || this.#dupBusy) return;
+    if (this.#dup.paused && this.#retryWait(this.#dup) > 0) return;
     if ((this.#have & ZS_CAPS_DUP_STATS) === 0 || ((this.#features ?? 0) & ZS_CAPS_DUP_STATS) === 0) return;
     this.#dupBusy = true;
     void this.#run(async () => {
@@ -1686,15 +1836,10 @@ var ZeroStack = class {
         const raw = await this.#exchange(znp, ZS_DUP_STATS, unpiFrame(SYS_SREQ, ZS_DUP_STATS, [0]));
         const stats = raw === null ? null : parseDupStats(raw);
         if (stats === null) {
-          this.#dupFails++;
-          if (this.#dupFails >= FAILS_OFF && !this.#dupOff) {
-            this.#dupOff = true;
-            this.#d.warn("ZeroStack: the duplicate counters failed three times in a row; off for this run");
-            this.#report();
-          }
+          this.#failed("dup", this.#dup, replyError(raw), ZS_TIMING.windowMs);
           return;
         }
-        this.#dupFails = 0;
+        this.#succeeded("dup", this.#dup);
         const entries = [];
         for (const e of stats.entries) {
           const ieee = this.#d.ieeeOf(e.nwk);
@@ -1709,6 +1854,86 @@ var ZeroStack = class {
     });
   }
 };
+var ZeroStackDiagnostics = class {
+  static {
+    __name(this, "ZeroStackDiagnostics");
+  }
+  #zs;
+  constructor(ctx) {
+    this.#zs = new ZeroStack(ctx.adapter, ctx.adapterName, {
+      emit: /* @__PURE__ */ __name((event) => {
+        ctx.emit(event);
+        if (event.type === "zerostack") ctx.capabilitiesChanged();
+      }, "emit"),
+      fault: /* @__PURE__ */ __name((error) => ctx.fault(error), "fault"),
+      info: /* @__PURE__ */ __name((message) => ctx.info(message), "info"),
+      warn: /* @__PURE__ */ __name((message) => ctx.warn(message), "warn"),
+      wall: /* @__PURE__ */ __name(() => ctx.wall(), "wall"),
+      setTimeout: /* @__PURE__ */ __name((fn, ms2) => ctx.setTimeout(fn, ms2), "setTimeout"),
+      clearTimeout: /* @__PURE__ */ __name((timer) => ctx.clearTimeout(timer), "clearTimeout"),
+      ieeeOf: /* @__PURE__ */ __name((nwk) => ctx.ieeeOf(nwk), "ieeeOf"),
+      hasStream: /* @__PURE__ */ __name(() => ctx.hasStream(), "hasStream")
+    });
+  }
+  /** Reports the first state; sends nothing to the coordinator. */
+  install() {
+    this.#zs.start();
+  }
+  capabilities(caps) {
+    const table = this.#zs.table();
+    if (table === "on")
+      caps.set(
+        "rssi",
+        "limited",
+        "only the last frame per device, from the coordinator's device table (ZeroStack)"
+      );
+    else if (table === "paused")
+      caps.set(
+        "rssi",
+        "unknown",
+        "the coordinator's device table cannot be read right now; it is tried again later"
+      );
+    caps.set("zerostack", ...this.#zs.capability());
+  }
+  onUnpiFrame(cmd0, cmd1, data) {
+    if (cmd0 === AF_DATA_CONFIRM[0] && cmd1 === AF_DATA_CONFIRM[1]) this.#zs.onConfirm(data);
+    else if (cmd0 === SYS_RESET_IND[0] && cmd1 === SYS_RESET_IND[1]) this.#zs.onReset();
+  }
+  /** The only two actions of the config topic (docs/SAMMLER_VERTRAG.md). */
+  onConfig(request) {
+    if (request.action === "zerostack_check") {
+      this.#zs.check();
+    } else if (request.action === "zerostack_config" && typeof request.telemetry === "boolean") {
+      const interval = intIn(request.topo_interval, TOPO_INTERVAL_MIN_S, TOPO_INTERVAL_MAX_S);
+      this.#zs.configure(request.telemetry, interval);
+    }
+  }
+  stop() {
+    return this.#zs.stop();
+  }
+  retire() {
+    this.#zs.retire();
+  }
+};
+var zeroStackDiagnostics = {
+  name: "zerostack",
+  create: /* @__PURE__ */ __name((ctx) => new ZeroStackDiagnostics(ctx), "create")
+};
+function replyError(raw) {
+  if (raw === null) return "timeout";
+  if (raw.length > 0 && raw[0] !== 0) return `status_0x${raw[0].toString(16).padStart(2, "0")}`;
+  return "malformed";
+}
+__name(replyError, "replyError");
+function healthFields(prefix, h) {
+  return {
+    ...h.paused ? { [`${prefix}_off`]: true } : {},
+    ...h.error === null ? {} : { [`${prefix}_error`]: h.error },
+    ...h.fails === 0 ? {} : { [`${prefix}_fails`]: h.fails },
+    ...h.paused && h.retryAt !== null ? { [`${prefix}_retry_at`]: h.retryAt } : {}
+  };
+}
+__name(healthFields, "healthFields");
 function hex(data) {
   return Array.from(data, (b) => b.toString(16).padStart(2, "0")).join("");
 }
@@ -1717,6 +1942,468 @@ function describe(error) {
   return `${error?.message ?? error}`;
 }
 __name(describe, "describe");
+
+// src/coordinators.ts
+var COORDINATOR_DIAGNOSTICS = [zeroStackDiagnostics, emberDiagnostics];
+
+// src/diagnostics.ts
+var ADAPTER_STOP_MS = 5e3;
+var STATES = /* @__PURE__ */ new Set(["available", "limited", "unsupported", "unknown"]);
+var DiagnosticsHub = class {
+  static {
+    __name(this, "DiagnosticsHub");
+  }
+  #specs;
+  #ctx;
+  #entries = [];
+  #installing = false;
+  #changedWhileInstalling = false;
+  constructor(specs, ctx) {
+    this.#specs = specs;
+    this.#ctx = {
+      ...ctx,
+      capabilitiesChanged: /* @__PURE__ */ __name(() => {
+        if (this.#installing) this.#changedWhileInstalling = true;
+        else ctx.capabilitiesChanged();
+      }, "capabilitiesChanged")
+    };
+  }
+  /** Creates every adapter, then installs each on its own: one that fails leaves the others running. */
+  install() {
+    this.#installing = true;
+    try {
+      for (const spec of this.#specs) {
+        const entry = { spec, d: null };
+        this.#entries.push(entry);
+        try {
+          entry.d = spec.create(this.#ctx);
+        } catch (error) {
+          this.#ctx.fault(error);
+        }
+      }
+      for (const { d } of this.#entries) if (d !== null) this.#guard(() => d.install());
+    } finally {
+      this.#installing = false;
+    }
+    if (this.#changedWhileInstalling) {
+      this.#changedWhileInstalling = false;
+      this.#ctx.capabilitiesChanged();
+    }
+  }
+  /** Names of the running adapters, for the start log. */
+  names() {
+    return this.#entries.filter((e) => e.d !== null).map((e) => e.spec.name);
+  }
+  deliversFrames() {
+    for (const { d } of this.#entries) {
+      if (d?.deliversFrames === void 0) continue;
+      try {
+        if (d.deliversFrames() === true) return true;
+      } catch (error) {
+        this.#ctx.fault(error);
+      }
+    }
+    return false;
+  }
+  /**
+   * Each adapter's capabilities are checked and staged first: an adapter that throws or
+   * reports an unknown state adds nothing, so the capability event stays valid.
+   */
+  capabilities(set, processing) {
+    for (const { spec, d } of this.#entries) {
+      const staged = [];
+      const caps = {
+        set: /* @__PURE__ */ __name((name, state, reason) => {
+          if (typeof name !== "string" || name.length === 0 || !STATES.has(state) || typeof reason !== "string")
+            throw new Error(`diagnostics adapter ${spec.name}: invalid capability ${String(name)}`);
+          staged.push([name, state, reason]);
+        }, "set"),
+        processing: /* @__PURE__ */ __name((frames, none) => staged.push(["z2m_processing", ...processing(frames, none)]), "processing")
+      };
+      try {
+        if (d !== null) d.capabilities(caps);
+        else spec.absent?.(caps);
+      } catch (error) {
+        this.#ctx.fault(error);
+        continue;
+      }
+      for (const [name, state, reason] of staged) set(name, state, reason);
+    }
+  }
+  drain() {
+    for (const { d } of this.#entries) if (d?.drain !== void 0) this.#guard(() => d.drain?.());
+  }
+  onUnpiFrame(cmd0, cmd1, data) {
+    for (const { d } of this.#entries)
+      if (d?.onUnpiFrame !== void 0) this.#guard(() => d.onUnpiFrame?.(cmd0, cmd1, data));
+  }
+  onConfig(request) {
+    for (const { d } of this.#entries) if (d?.onConfig !== void 0) this.#guard(() => d.onConfig?.(request));
+  }
+  /** One after the other, each bounded: a hanging adapter cannot hold up Zigbee2MQTT's shutdown. */
+  async stop() {
+    const entries = this.#entries;
+    this.#entries = [];
+    for (const { d } of entries) {
+      if (d === null) continue;
+      let stopped;
+      try {
+        stopped = d.stop();
+      } catch (error) {
+        this.#ctx.fault(error);
+        continue;
+      }
+      if (stopped === void 0) continue;
+      let timer = null;
+      const limit = new Promise((resolve) => {
+        timer = this.#ctx.setTimeout(resolve, ADAPTER_STOP_MS);
+      });
+      try {
+        await Promise.race([stopped, limit]);
+      } catch (error) {
+        this.#ctx.fault(error);
+      }
+      if (timer !== null) this.#ctx.clearTimeout(timer);
+    }
+  }
+  retire() {
+    const entries = this.#entries;
+    this.#entries = [];
+    for (const { d } of entries) if (d !== null) this.#guard(() => d.retire());
+  }
+  #guard(fn) {
+    try {
+      fn();
+    } catch (error) {
+      this.#ctx.fault(error);
+    }
+  }
+};
+
+// src/reads.ts
+var REQUEST_TOPIC = "bridge/azd/request";
+var RESPONSE_TOPIC = "bridge/azd/response";
+var RESPONSE_SCHEMA = "azd.collector.response";
+var RESPONSE_VERSION = 1;
+var ACTION_READ = "read_zcl_version";
+var ACTION_LQI = "mgmt_lqi";
+var ACTION_RTG = "mgmt_rtg";
+var LQI_TABLE_REQUEST = 49;
+var ROUTING_TABLE_REQUEST = 50;
+var ZDO_NOT_SUPPORTED = 132;
+var MAX_PAGE_ENTRIES = 64;
+var MAX_REQUEST_BYTES = 1024;
+var TIMEOUT_MIN_MS = 1e3;
+var TIMEOUT_MAX_MS = 6e4;
+var TIMEOUT_DEFAULT_MS = 1e4;
+var GUARD_MS = 2e3;
+var TABLE_GUARD_MS = 8e3;
+var SETTLE_MAX_MS = 3e4;
+var MAX_QUEUED = 8;
+var MIN_GAP_MS = 250;
+var SEEN_IDS = 64;
+var ID = /^[A-Za-z0-9_-]{1,64}$/;
+var GEN_BASIC = 0;
+function zdoSender(adapter) {
+  if (adapter === null) return null;
+  const send = adapter.sendZdo;
+  const overhead = adapter.hasZdoMessageOverhead;
+  if (typeof send !== "function" || typeof overhead !== "boolean") return null;
+  return {
+    send: /* @__PURE__ */ __name((ieee, nwk, cluster, payload, disableResponse) => Promise.resolve(send.call(adapter, ieee, nwk, cluster, payload, disableResponse)), "send"),
+    overhead
+  };
+}
+__name(zdoSender, "zdoSender");
+function tableRequest(overhead, start) {
+  return Buffer.from(overhead ? [0, start] : [start]);
+}
+__name(tableRequest, "tableRequest");
+var ReadChannel = class {
+  static {
+    __name(this, "ReadChannel");
+  }
+  #deps;
+  #queue = [];
+  #running = false;
+  #stopped = false;
+  #lastStart = Number.NEGATIVE_INFINITY;
+  #seen = [];
+  #wake = null;
+  constructor(deps) {
+    this.#deps = deps;
+  }
+  /** Reads waiting or running (for tests). */
+  get pending() {
+    return this.#queue.length + (this.#running ? 1 : 0);
+  }
+  /** A message on the request topic. Invalid ones without a usable id are ignored. */
+  handle(message) {
+    if (this.#stopped || typeof message !== "string" || message.length > MAX_REQUEST_BYTES) return;
+    let request;
+    try {
+      request = JSON.parse(message);
+    } catch {
+      return;
+    }
+    if (request === null || typeof request !== "object" || Array.isArray(request)) return;
+    const id = request.id;
+    if (typeof id !== "string" || !ID.test(id)) return;
+    if (this.#seen.includes(id)) return;
+    this.#seen.push(id);
+    if (this.#seen.length > SEEN_IDS) this.#seen.shift();
+    const ieee = ieeeOf(request.ieee);
+    const action = request.action;
+    const table = action === ACTION_LQI || action === ACTION_RTG;
+    const timeout = request.timeout_ms === void 0 ? TIMEOUT_DEFAULT_MS : intIn(request.timeout_ms, TIMEOUT_MIN_MS, TIMEOUT_MAX_MS);
+    const start = request.start === void 0 ? 0 : intIn(request.start, 0, 255);
+    const allowed = /* @__PURE__ */ new Set(["id", "action", "ieee", "timeout_ms", ...table ? ["start"] : []]);
+    const tableAction = table ? action : void 0;
+    if (action !== ACTION_READ && !table || ieee === null || timeout === null || start === null || Object.keys(request).some((key) => !allowed.has(key))) {
+      this.#answer(id, ieee, { ok: false, code: "rejected" }, tableAction);
+      return;
+    }
+    if (this.#queue.length >= MAX_QUEUED) {
+      this.#answer(id, ieee, { ok: false, code: "channel_busy" }, tableAction);
+      return;
+    }
+    this.#queue.push({ id, action, ieee, timeoutMs: timeout, start });
+    this.#next();
+  }
+  /** Nothing more is started or answered; a running read ends on its own. */
+  stop() {
+    this.#stopped = true;
+    this.#queue = [];
+    if (this.#wake !== null) this.#deps.clearTimeout(this.#wake);
+    this.#wake = null;
+  }
+  #next() {
+    if (this.#running || this.#stopped || this.#wake !== null) return;
+    const job = this.#queue.shift();
+    if (job === void 0) return;
+    const wait = this.#lastStart + MIN_GAP_MS - this.#deps.now();
+    if (wait > 0) {
+      this.#queue.unshift(job);
+      this.#wake = this.#deps.setTimeout(() => {
+        this.#wake = null;
+        this.#next();
+      }, wait);
+      return;
+    }
+    this.#running = true;
+    this.#lastStart = this.#deps.now();
+    void this.#run(job).catch((error) => this.#deps.fault(error)).finally(() => {
+      this.#running = false;
+      this.#next();
+    });
+  }
+  async #run(job) {
+    if (job.action !== ACTION_READ) {
+      await this.#runTable(job);
+      return;
+    }
+    const device = this.#find(job.ieee, false);
+    if (device === null) {
+      this.#answer(job.id, job.ieee, { ok: false, code: "unknown_device" });
+      return;
+    }
+    const endpoint = basicEndpoint(device);
+    if (endpoint === null) {
+      this.#answer(job.id, job.ieee, { ok: false, code: "no_endpoint" });
+      return;
+    }
+    const read = endpoint.read;
+    const start = this.#deps.now();
+    let call;
+    try {
+      call = Promise.resolve(
+        read.call(endpoint, "genBasic", ["zclVersion"], {
+          disableRecovery: true,
+          sendPolicy: "immediate",
+          timeout: job.timeoutMs
+        })
+      );
+    } catch (error) {
+      call = Promise.reject(error);
+    }
+    const outcome = call.then(
+      () => ({ ok: true, ms: ms(this.#deps.now() - start) }),
+      (error) => {
+        const code = classifyError(error);
+        const radio = code === "no_route" || code === "no_ack" || code === "expired" || code === "busy";
+        const status = radio ? null : zclStatus(error);
+        if (status !== null) return { ok: true, ms: ms(this.#deps.now() - start), zclStatus: status };
+        return { ok: false, code: code === null || code === "ok" ? "other" : code };
+      }
+    );
+    await this.#settle(job, outcome);
+  }
+  /** Answers the outcome, or `no_result` when it does not settle in time. */
+  async #settle(job, outcome) {
+    const action = job.action === ACTION_READ ? void 0 : job.action;
+    const guard = action === void 0 ? GUARD_MS : TABLE_GUARD_MS;
+    const guarded = await this.#within(outcome, job.timeoutMs + guard);
+    this.#answer(job.id, job.ieee, guarded ?? { ok: false, code: "no_result" }, action);
+    if (guarded === null) {
+      await this.#within(outcome, SETTLE_MAX_MS);
+    }
+  }
+  /**
+   * One page of the neighbour or routing table: the same `sendZdo` call with the same
+   * bytes as zigbee-herdsman's `Device.lqi()`/`routingTable()`, which Zigbee2MQTT's
+   * network map uses. herdsman waits for the answer with the adapter's own time limit.
+   */
+  async #runTable(job) {
+    const device = this.#find(job.ieee, true);
+    const zh = device?.zh;
+    const nwk = nwkOf(zh?.networkAddress);
+    if (device === null || nwk === null) {
+      this.#answer(job.id, job.ieee, { ok: false, code: "unknown_device" }, job.action);
+      return;
+    }
+    if (zh?.type === "EndDevice") {
+      this.#answer(job.id, job.ieee, { ok: false, code: "end_device" }, job.action);
+      return;
+    }
+    const disabled = device.options?.disabled === true;
+    if (zh?.type !== "Router" && zh?.type !== "Coordinator" || disabled) {
+      this.#answer(job.id, job.ieee, { ok: false, code: "rejected" }, job.action);
+      return;
+    }
+    const zdo = this.#deps.zdo();
+    if (zdo === null) {
+      this.#answer(job.id, job.ieee, { ok: false, code: "rejected" }, job.action);
+      return;
+    }
+    const lqi = job.action === ACTION_LQI;
+    const cluster = lqi ? LQI_TABLE_REQUEST : ROUTING_TABLE_REQUEST;
+    const start = this.#deps.now();
+    let call;
+    try {
+      call = zdo.send(job.ieee, nwk, cluster, tableRequest(zdo.overhead, job.start), false);
+    } catch (error) {
+      call = Promise.reject(error);
+    }
+    const outcome = call.then(
+      (response) => {
+        const elapsed = ms(this.#deps.now() - start);
+        const [status, body] = Array.isArray(response) ? response : [void 0, void 0];
+        if (status === ZDO_NOT_SUPPORTED) return { ok: false, code: "not_supported" };
+        if (status !== 0) {
+          const zdoStatus = intIn(status, 0, 255);
+          return zdoStatus === null ? { ok: false, code: "other" } : { ok: false, code: "zdo_status", zdoStatus };
+        }
+        const page = tablePage(body, lqi);
+        return page === null ? { ok: false, code: "other" } : { ok: true, ms: elapsed, page };
+      },
+      (error) => {
+        const code = classifyError(error);
+        return { ok: false, code: code === null || code === "ok" ? "other" : code };
+      }
+    );
+    await this.#settle(job, outcome);
+  }
+  /** The promise's value, or null when it does not settle within `limit` ms. */
+  async #within(promise, limit) {
+    let timer = null;
+    const expired = new Promise((resolve) => {
+      timer = this.#deps.setTimeout(() => resolve(null), limit);
+    });
+    try {
+      return await Promise.race([promise, expired]);
+    } finally {
+      if (timer !== null) this.#deps.clearTimeout(timer);
+    }
+  }
+  #find(ieee, coordinator) {
+    for (const device of this.#deps.devices()) {
+      const zh = device?.zh;
+      if (zh === void 0 || ieeeOf(zh.ieeeAddr ?? device.ieeeAddr) !== ieee) continue;
+      if (zh.type === "Coordinator" && !coordinator) return null;
+      return device;
+    }
+    return null;
+  }
+  #answer(id, ieee, result, action) {
+    if (this.#stopped) return;
+    const response = {
+      schema: RESPONSE_SCHEMA,
+      version: RESPONSE_VERSION,
+      collector: { id: this.#deps.collectorId, version: this.#deps.collectorVersion },
+      id,
+      t: this.#deps.wall(),
+      ok: result.ok
+    };
+    if (ieee !== null) response.ieee = ieee;
+    if (action !== void 0) response.action = action;
+    if (result.ms !== void 0) response.ms = result.ms;
+    if (result.code !== void 0) response.code = result.code;
+    if (result.zclStatus !== void 0) response.zcl_status = result.zclStatus;
+    if (result.zdoStatus !== void 0) response.zdo_status = result.zdoStatus;
+    if (result.page !== void 0) {
+      response.total = result.page.total;
+      response.start = result.page.start;
+      response.count = result.page.count;
+      response.entries = result.page.entries;
+    }
+    void this.#deps.publish(JSON.stringify(response)).catch((error) => this.#deps.fault(error));
+  }
+};
+function basicEndpoint(device) {
+  const endpoints = device.zh.endpoints;
+  if (!Array.isArray(endpoints) || endpoints.length === 0) return null;
+  const withBasic = endpoints.find(
+    (ep) => Array.isArray(ep?.inputClusters) && ep.inputClusters.includes(GEN_BASIC)
+  );
+  const endpoint = withBasic ?? endpoints[0];
+  return typeof endpoint?.read === "function" ? endpoint : null;
+}
+__name(basicEndpoint, "basicEndpoint");
+function zclStatus(error) {
+  const e = error;
+  const text = `${e?.message ?? error ?? ""}`;
+  const match = /\bStatus '([A-Z_]+)'/.exec(text);
+  return match ? match[1] : null;
+}
+__name(zclStatus, "zclStatus");
+function field(entry, key, max) {
+  return intIn(entry[key], 0, max);
+}
+__name(field, "field");
+function tablePage(body, lqi) {
+  if (body === null || typeof body !== "object") return null;
+  const b = body;
+  const total = intIn(lqi ? b.neighborTableEntries : b.routingTableEntries, 0, 255);
+  const start = intIn(b.startIndex, 0, 255);
+  const list = b.entryList;
+  if (total === null || start === null || !Array.isArray(list)) return null;
+  const entries = [];
+  for (const raw of list.slice(0, MAX_PAGE_ENTRIES)) {
+    const e = raw !== null && typeof raw === "object" ? raw : {};
+    if (lqi) {
+      entries.push({
+        ieee: ieeeOf(e.eui64),
+        nwk: nwkOf(e.nwkAddress),
+        device_type: field(e, "deviceType", 3),
+        relationship: field(e, "relationship", 7),
+        depth: field(e, "depth", 255),
+        lqi: field(e, "lqi", 255)
+      });
+    } else {
+      const status = typeof e.status === "string" && /^[A-Z_]{1,40}$/.test(e.status) ? e.status : "UNKNOWN";
+      entries.push({
+        destination: nwkOf(e.destinationAddress),
+        status,
+        next_hop: nwkOf(e.nextHopAddress)
+      });
+    }
+  }
+  return { total, start, count: list.length, entries };
+}
+__name(tablePage, "tablePage");
+
+// src/version.ts
+var VERSION = "1.0.0-beta.3";
 
 // src/index.ts
 var EVENTS_TOPIC = "bridge/azd/events";
@@ -1790,8 +2477,6 @@ var AzdCollector = class {
   #reportedLength = 0;
   #transport = null;
   #reader = null;
-  /** EmberZNet sources (EZSP callbacks, ASH counters); null with any other adapter. */
-  #ember = null;
   #chunkAt = 0;
   #chunkMono = 0;
   #rawSeen = false;
@@ -1799,9 +2484,14 @@ var AzdCollector = class {
   #plainFrames = 0;
   #deviceMessages = false;
   #lastCaps = "";
-  /** ZeroStack check and opt-in telemetry; sends nothing unless the core asks. */
-  #zs = null;
+  /** Coordinator diagnostics adapters (coordinators.ts): EmberZNet, ZeroStack, ... */
+  #diagnostics = null;
+  #diagnosticsSpecs;
   #configTopic = null;
+  /** Read channel of the core's device tests; null until the request topic is known. */
+  #reads = null;
+  #requestTopic = null;
+  #runId = "";
   constructor(zigbee, mqtt, _state, _publishEntityState, eventBus, _enableDisableExtension, _restartCallback, _addExtension, settings, logger, options) {
     this.#zigbee = zigbee;
     this.#mqtt = mqtt;
@@ -1816,6 +2506,7 @@ var AzdCollector = class {
     this.#randomId = o.randomId ?? (() => (0, import_node_crypto.randomUUID)());
     this.#batchIntervalMs = o.batchIntervalMs;
     this.#heartbeatMs = o.heartbeatMs;
+    this.#diagnosticsSpecs = o.diagnostics;
   }
   /** Collector faults since start (for tests and the log). */
   get faults() {
@@ -1825,8 +2516,9 @@ var AzdCollector = class {
     if (this.#started) return;
     this.#started = true;
     try {
+      this.#runId = this.#randomId();
       this.#batcher = new Batcher({
-        collectorId: this.#randomId(),
+        collectorId: this.#runId,
         collectorVersion: VERSION,
         send: /* @__PURE__ */ __name((payload) => this.#send(payload), "send"),
         wall: this.#wall,
@@ -1835,7 +2527,7 @@ var AzdCollector = class {
         onError: /* @__PURE__ */ __name((error) => this.#fault(error), "onError"),
         beforeDrain: /* @__PURE__ */ __name(() => {
           this.#reportTransportErrors();
-          this.#ember?.drain();
+          this.#diagnostics?.drain();
         }, "beforeDrain"),
         ...this.#batchIntervalMs === void 0 ? {} : { intervalMs: this.#batchIntervalMs },
         ...this.#heartbeatMs === void 0 ? {} : { heartbeatMs: this.#heartbeatMs }
@@ -1850,7 +2542,8 @@ var AzdCollector = class {
       () => this.#listen(),
       () => this.#installHooks(),
       () => this.#snapshotAddresses(),
-      () => this.#installZeroStack(),
+      () => this.#installReads(),
+      () => this.#installDiagnostics(),
       () => this.#reportCapabilities()
     ]) {
       try {
@@ -1869,7 +2562,7 @@ var AzdCollector = class {
     if (!reduced) {
       try {
         this.#logger.info(
-          `${NAME} ${VERSION} started: adapter ${this.#adapterName ?? "unknown"}, raw stream ${this.#reader !== null}, EZSP callbacks ${this.#ember?.has("frames") === true}, round trips ${this.#roundTrips}; publishing on ${EVENTS_TOPIC}`
+          `${NAME} ${VERSION} started: adapter ${this.#adapterName ?? "unknown"}, raw stream ${this.#reader !== null}, coordinator diagnostics ${this.#diagnostics?.names().join("+") || "none"} (frames ${this.#diagnostics?.deliversFrames() === true}), round trips ${this.#roundTrips}; publishing on ${EVENTS_TOPIC}`
         );
       } catch {
       }
@@ -1885,11 +2578,13 @@ var AzdCollector = class {
         this.#fault(error);
       }
     }
-    const zs = this.#zs;
-    this.#zs = null;
-    if (zs !== null) {
+    this.#reads?.stop();
+    this.#reads = null;
+    const diagnostics = this.#diagnostics;
+    this.#diagnostics = null;
+    if (diagnostics !== null) {
       try {
-        await zs.stop();
+        await diagnostics.stop();
       } catch (error) {
         this.#fault(error);
       }
@@ -1934,9 +2629,11 @@ var AzdCollector = class {
   #retire(newerName) {
     this.#sharesListenerKey = newerName === this.constructor.name;
     this.#started = false;
-    const zs = this.#zs;
-    this.#zs = null;
-    zs?.retire();
+    this.#reads?.stop();
+    this.#reads = null;
+    const diagnostics = this.#diagnostics;
+    this.#diagnostics = null;
+    diagnostics?.retire();
     this.#uninstallHooks();
     const batcher = this.#batcher;
     if (batcher !== null) {
@@ -1977,7 +2674,8 @@ var AzdCollector = class {
     const base = current?.mqtt?.base_topic;
     if (typeof bus.onMQTTMessage === "function" && typeof base === "string") {
       this.#configTopic = `${base}/${CONFIG_TOPIC}`;
-      bus.onMQTTMessage(this, (data) => this.#guard(() => this.#onConfig(data)));
+      this.#requestTopic = `${base}/${REQUEST_TOPIC}`;
+      bus.onMQTTMessage(this, (data) => this.#guard(() => this.#onMessage(data)));
     }
     this.#attributeOutput = current?.advanced?.output === "attribute";
     if (typeof bus.onMQTTMessagePublished === "function" && typeof resolve === "function" && typeof base === "string") {
@@ -2010,13 +2708,15 @@ var AzdCollector = class {
     this.#emit({ type: "state_published", t: this.#wall(), ieee, proc_ms: ms(proc) });
   }
   /**
-   * A setting of the core on `<base>/bridge/azd/config`. Only two actions exist, both
-   * for ZeroStack; everything else is ignored. The topic is open to every client with
+   * A setting of the core on `<base>/bridge/azd/config`, handed to the coordinator
+   * diagnostics adapters. Only two actions exist, both for ZeroStack; everything else
+   * is ignored. The topic is open to every client with
    * write access to the broker: the worst such a client can do is a ping or switching
    * the telemetry, whose requests stay masked to the allowed bits (docs/SAMMLER_VERTRAG.md).
    */
   #onConfig(data) {
-    if (!this.#started || this.#zs === null || data?.topic !== this.#configTopic) return;
+    const diagnostics = this.#diagnostics;
+    if (!this.#started || diagnostics === null) return;
     const text = data.message;
     if (typeof text !== "string" || text.length > MAX_CONFIG_BYTES) return;
     let request;
@@ -2025,20 +2725,46 @@ var AzdCollector = class {
     } catch {
       return;
     }
-    if (request === null || typeof request !== "object") return;
-    if (request.action === "zerostack_check") {
-      this.#zs.check();
-    } else if (request.action === "zerostack_config" && typeof request.telemetry === "boolean") {
-      const interval = intIn(request.topo_interval, TOPO_INTERVAL_MIN_S, TOPO_INTERVAL_MAX_S);
-      this.#zs.configure(request.telemetry, interval);
-    }
+    if (request === null || typeof request !== "object" || Array.isArray(request)) return;
+    diagnostics.onConfig(request);
   }
-  #installZeroStack() {
-    const zs = new ZeroStack(this.#adapter, this.#adapterName, {
-      emit: /* @__PURE__ */ __name((event) => {
-        this.#emit(event);
-        if (event.type === "zerostack") this.#reportCapabilities();
-      }, "emit"),
+  /** A message below the base topic: only the config and the request topic are looked at. */
+  #onMessage(data) {
+    const topic = data?.topic;
+    if (topic === this.#configTopic) this.#onConfig(data);
+    else if (topic === this.#requestTopic && this.#started) this.#reads?.handle(data.message);
+  }
+  #installReads() {
+    if (this.#requestTopic === null || typeof this.#zigbee.devicesIterator !== "function") return;
+    this.#reads = new ReadChannel({
+      collectorId: this.#runId,
+      collectorVersion: VERSION,
+      devices: /* @__PURE__ */ __name(() => this.#zigbee.devicesIterator(), "devices"),
+      zdo: /* @__PURE__ */ __name(() => zdoSender(this.#adapter), "zdo"),
+      publish: /* @__PURE__ */ __name((payload) => this.#respond(payload), "publish"),
+      now: this.#now,
+      wall: this.#wall,
+      setTimeout: this.#setTimeout,
+      clearTimeout: this.#clearTimeout,
+      fault: /* @__PURE__ */ __name((error) => this.#fault(error), "fault")
+    });
+  }
+  /** An answer of the read channel, marked like the batches and never retained. */
+  async #respond(payload) {
+    if (!this.#started) return;
+    if (typeof this.#mqtt.isConnected === "function" && !this.#mqtt.isConnected()) return;
+    await this.#mqtt.publish(RESPONSE_TOPIC, payload, {
+      clientOptions: { retain: false, qos: 0 },
+      skipLog: true,
+      meta: { isEntityState: true }
+    });
+  }
+  /** The coordinator diagnostics adapters, each on its own (diagnostics.ts). */
+  #installDiagnostics() {
+    const hub = new DiagnosticsHub(this.#diagnosticsSpecs ?? COORDINATOR_DIAGNOSTICS, {
+      adapter: this.#adapter,
+      adapterName: this.#adapterName,
+      emit: /* @__PURE__ */ __name((event) => this.#emit(event), "emit"),
       fault: /* @__PURE__ */ __name((error) => this.#fault(error), "fault"),
       info: /* @__PURE__ */ __name((message) => {
         try {
@@ -2048,13 +2774,21 @@ var AzdCollector = class {
       }, "info"),
       warn: /* @__PURE__ */ __name((message) => this.#warn(message), "warn"),
       wall: this.#wall,
+      now: this.#now,
       setTimeout: this.#setTimeout,
       clearTimeout: this.#clearTimeout,
       ieeeOf: /* @__PURE__ */ __name((nwk) => this.#ieeeByNwk.get(nwk) ?? null, "ieeeOf"),
-      hasStream: /* @__PURE__ */ __name(() => this.#reader !== null, "hasStream")
+      remember: /* @__PURE__ */ __name((ieee, nwk) => this.#remember(ieee, nwk), "remember"),
+      frame: /* @__PURE__ */ __name((p, rssi, t, mono) => {
+        this.#rawSeen = true;
+        this.#frameRx(p, rssi, t, mono);
+      }, "frame"),
+      urgent: /* @__PURE__ */ __name(() => this.#flushNow(), "urgent"),
+      hasStream: /* @__PURE__ */ __name(() => this.#reader !== null, "hasStream"),
+      capabilitiesChanged: /* @__PURE__ */ __name(() => this.#reportCapabilities(), "capabilitiesChanged")
     });
-    this.#zs = zs;
-    zs.start();
+    this.#diagnostics = hub;
+    hub.install();
   }
   #guard(fn) {
     try {
@@ -2097,7 +2831,7 @@ var AzdCollector = class {
   }
   /** Fallback for adapters without a readable raw stream: LQI per device message. */
   #onDeviceMessage(data) {
-    if (this.#rawSeen || this.#ember?.has("frames") === true) return;
+    if (this.#rawSeen || this.#diagnostics?.deliversFrames() === true) return;
     const device = data?.device;
     if (device?.zh?.type === "Coordinator") return;
     const nwk = nwkOf(device?.zh?.networkAddress);
@@ -2186,7 +2920,6 @@ var AzdCollector = class {
         }
       }
     }
-    if (this.#adapterName === "EmberAdapter") this.#installEmber(adapter);
     const transport = adapter.transport;
     if (!zstack) {
       this.#streamReason = `adapter ${this.#adapterName} offers no Z-Stack byte stream`;
@@ -2199,24 +2932,6 @@ var AzdCollector = class {
       this.#transport = transport;
     }
   }
-  /** EmberZNet: the EZSP callbacks and ASH counters instead of a byte stream. */
-  #installEmber(adapter) {
-    const tap = new EmberTap(adapter, {
-      emit: /* @__PURE__ */ __name((event) => this.#emit(event), "emit"),
-      fault: /* @__PURE__ */ __name((error) => this.#fault(error), "fault"),
-      wall: this.#wall,
-      now: this.#now,
-      ieeeOf: /* @__PURE__ */ __name((nwk) => this.#ieeeByNwk.get(nwk) ?? null, "ieeeOf"),
-      remember: /* @__PURE__ */ __name((ieee, nwk) => this.#remember(ieee, nwk), "remember"),
-      frame: /* @__PURE__ */ __name((p, rssi, t, mono) => {
-        this.#rawSeen = true;
-        this.#frameRx(p, rssi, t, mono);
-      }, "frame"),
-      urgent: /* @__PURE__ */ __name(() => this.#flushNow(), "urgent")
-    });
-    this.#ember = tap;
-    tap.install();
-  }
   /** Send what is pending at once: Zigbee2MQTT may stop right after this event. */
   #flushNow() {
     const batcher = this.#batcher;
@@ -2225,12 +2940,6 @@ var AzdCollector = class {
   #uninstallHooks() {
     for (let i = this.#hooks.length - 1; i >= 0; i--) restore(this.#hooks[i], (e) => this.#fault(e));
     this.#hooks = [];
-    try {
-      this.#ember?.uninstall();
-    } catch (error) {
-      this.#fault(error);
-    }
-    this.#ember = null;
     try {
       if (this.#transport !== null) unlisten2(this.#transport, "data", this.#onRawData);
     } catch (error) {
@@ -2364,16 +3073,14 @@ var AzdCollector = class {
     } else if (cmd0 === ZDO_SRC_RTG_IND[0] && cmd1 === ZDO_SRC_RTG_IND[1]) {
       const route = parseSrcRtgInd(data);
       if (route !== null) this.#onRoute(route);
-    } else if (cmd0 === AF_DATA_CONFIRM[0] && cmd1 === AF_DATA_CONFIRM[1]) {
-      this.#zs?.onConfirm(data);
     } else if (cmd0 === SYS_RESET_IND[0] && cmd1 === SYS_RESET_IND[1]) {
       const reset = parseResetInd(data);
       if (reset !== null) this.#onReset(reset);
-      this.#zs?.onReset();
     } else if (cmd0 === ZDO_TC_DEV_IND[0] && cmd1 === ZDO_TC_DEV_IND[1]) {
       const join = parseTcDeviceInd(data);
       if (join !== null) this.#onJoin(join);
     }
+    this.#diagnostics?.onUnpiFrame(cmd0, cmd1, data);
   }, "#onRawFrame");
   /**
    * The coordinator restarted. herdsman 11.4.2 and later stops Zigbee2MQTT after an
@@ -2491,14 +3198,13 @@ var AzdCollector = class {
     );
     set("transport_errors", raw ? "available" : "unsupported", raw ? "dropped UNPI frames" : noStream);
     const processing = /* @__PURE__ */ __name((frames, none) => {
-      if (!frames) set("z2m_processing", "unsupported", none);
-      else if (!this.#published)
-        set("z2m_processing", "unsupported", "Zigbee2MQTT offers no publish event or entity lookup");
-      else if (this.#attributeOutput)
-        set("z2m_processing", "unsupported", "advanced.output is attribute: no device state message to time");
-      else set("z2m_processing", "available", "report frame to published device state");
+      if (!frames) return ["unsupported", none];
+      if (!this.#published) return ["unsupported", "Zigbee2MQTT offers no publish event or entity lookup"];
+      if (this.#attributeOutput)
+        return ["unsupported", "advanced.output is attribute: no device state message to time"];
+      return ["available", "report frame to published device state"];
     }, "processing");
-    processing(raw, noStream);
+    set("z2m_processing", ...processing(raw, noStream));
     const confirmState = this.#confirms ? "available" : "unsupported";
     const confirmReason = this.#confirms ? "Z-Stack AF_DATA_CONFIRM" : "only the Z-Stack adapter reports AF_DATA_CONFIRM (dataRequest not found)";
     set("send_status", confirmState, confirmReason);
@@ -2513,37 +3219,16 @@ var AzdCollector = class {
       this.#attempts ? "available" : "unsupported",
       this.#attempts ? "Z-Stack send attempts" : "only the Z-Stack adapter reports send attempts"
     );
-    if (this.#zs?.tableRssi())
-      set("rssi", "limited", "only the last frame per device, from the coordinator's device table (ZeroStack)");
-    else set("rssi", "unsupported", "the coordinator reports no RSSI per frame");
-    if (this.#zs !== null) set("zerostack", ...this.#zs.capability());
-    const ember = this.#ember;
-    if (ember === null) {
-      for (const name of ["ash_errors", "ncp_errors", "stack_status", "network_status"])
-        set(name, "unsupported", "only the EmberZNet adapter reports this");
-    } else {
-      const frames = ember.has("frames");
-      if (frames) set("frames", "available", "EmberZNet incoming message callback (LQI and RSSI)");
-      set("rssi", ...ember.capability("frames", "EmberZNet lastHopRssi of every frame"));
-      set("hops", "unsupported", "EmberZNet reports no last hop or radius per frame");
-      set("route_records", ...ember.capability("route_records", "EmberZNet route record callback"));
-      set(
-        "coordinator_reset",
-        "unsupported",
-        "EmberZNet sends no reset indication; serial link failures are ncp_errors"
-      );
-      set("join_parent", ...ember.capability("join_parent", "EmberZNet trust center join callback"));
-      set("sequence", ...ember.capability("frames", "ZCL transaction numbers of received frames"));
-      set("transport_errors", "unsupported", "UNPI framing is Z-Stack only; EmberZNet reports ash_errors");
-      processing(frames, ember.capability("frames", "")[1]);
-      set("send_status", ...ember.capability("send_status", "EmberZNet messageSent (SLStatus)"));
-      set("confirm_time", ...ember.capability("confirm_time", "from ezspSendUnicast to its messageSent"));
-      set("retries", "unsupported", "EmberZNet retries inside the NCP and reports none per request");
-      set("ash_errors", ...ember.capability("ash_errors", "error counters of the host's ASH layer"));
-      set("ncp_errors", ...ember.capability("ncp_errors", "ASH fatal errors and EZSP reset requests"));
-      set("stack_status", ...ember.capability("stack_status", "EmberZNet stack status callback"));
-      set("network_status", ...ember.capability("network_status", "EmberZNet network status callback"));
-    }
+    set("rssi", "unsupported", "the coordinator reports no RSSI per frame");
+    if (this.#reads !== null)
+      set("read_requests", "available", "read of genBasic zclVersion on request of the core");
+    else set("read_requests", "unsupported", "Zigbee2MQTT offers no MQTT message event or device list");
+    if (this.#reads === null)
+      set("table_requests", "unsupported", "Zigbee2MQTT offers no MQTT message event or device list");
+    else if (zdoSender(this.#adapter) === null)
+      set("table_requests", "unsupported", `adapter ${adapter} offers no ZDO send (sendZdo)`);
+    else set("table_requests", "available", "Mgmt_Lqi and Mgmt_Rtg pages on request of the core");
+    this.#diagnostics?.capabilities(set, processing);
     const key = JSON.stringify(caps);
     if (key === this.#lastCaps) return;
     this.#lastCaps = key;
@@ -2572,6 +3257,8 @@ __name(describe2, "describe");
 0 && (module.exports = {
   CONFIG_TOPIC,
   EVENTS_TOPIC,
+  REQUEST_TOPIC,
+  RESPONSE_TOPIC,
   dataRequestFailure,
   srspStatus
 });

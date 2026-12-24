@@ -4,7 +4,14 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { InstanceStatus } from "../../src/api/types.ts";
 import { Source } from "../../src/data/source.ts";
-import { CACHE_LIMIT, CACHE_VERSION, type KeyValueStore, Store } from "../../src/data/store.ts";
+import {
+    CACHE_LIMIT,
+    CACHE_VERSION,
+    HISTORY_REFRESH_MS,
+    type KeyValueStore,
+    PUSH_BATCH_MS,
+    Store,
+} from "../../src/data/store.ts";
 import { Translator } from "../../src/i18n.ts";
 import { type HistoryLike, Navigator, parentRoute, parsePath, routePath } from "../../src/router.ts";
 import { collectorFact, collectorMissing, mqttFact, storageFact, z2mFact } from "../../src/status-model.ts";
@@ -33,7 +40,12 @@ test("the device page has a path per tab; both lead back to the list (T-007e)", 
     assert.equal(routePath(manage.route, "/azd"), `/azd/devices/${home}/${ieee}/manage`);
     assert.equal(routePath({ ...manage.route, deviceTab: "diagnosis" }, "/azd"), `/azd/devices/${home}/${ieee}`);
     assert.deepEqual(parentRoute(manage.route), { view: "devices", tab: "list" });
+    const history = parsePath(`/azd/devices/${home}/${ieee}/history`, "/azd");
+    assert.deepEqual(history, { route: { view: "device", instanceId: home, ieee, deviceTab: "history" }, known: true });
+    assert.equal(routePath(history.route, "/azd"), `/azd/devices/${home}/${ieee}/history`);
+    assert.deepEqual(parentRoute(history.route), { view: "devices", tab: "list" });
     assert.equal(parsePath(`/azd/devices/${home}/${ieee}/other`, "/azd").known, false);
+    assert.equal(parsePath(`/azd/devices/${home}/${ieee}/diagnosis`, "/azd").known, false);
 });
 
 class FakeHistory implements HistoryLike {
@@ -169,6 +181,53 @@ test("the last known state is versioned, bounded and shown as outdated", () => {
         other.stop();
     }
     assert.ok(CACHE_LIMIT <= 512 * 1024);
+});
+
+test("a rating update reads the ZeroStack history again only every few minutes", async (t) => {
+    t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: 1_000_000 });
+    const calls: string[] = [];
+    let push: ((event: { api_version: number; type: string; data: Record<string, unknown> }) => void) | null = null;
+    const client = {
+        link: "connected" as const,
+        serverSubscriptions: 0,
+        call: (command: string) => {
+            calls.push(command);
+            return Promise.resolve({});
+        },
+        subscribe: (fn: typeof push) => {
+            push = fn;
+            return () => undefined;
+        },
+        onLink: () => () => undefined,
+        close: () => undefined,
+    };
+    const store = new Store(client as never, "k", null);
+    store.start();
+    try {
+        const params = { instance_id: "i", period: "14d" };
+        const stops = [
+            store.query("zerostack/history", params).onChange(() => undefined),
+            store.query("zerostack/devices", { instance_id: "i" }).onChange(() => undefined),
+        ];
+        const settle = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
+        await settle();
+        const count = (command: string): number => calls.filter((c) => c === command).length;
+        const before = count("zerostack/history");
+        const rated = async (): Promise<void> => {
+            push?.({ api_version: 1, type: "diagnosis_updated", data: { instance_id: "i" } });
+            t.mock.timers.tick(PUSH_BATCH_MS);
+            await settle();
+        };
+        await rated();
+        assert.equal(count("zerostack/history"), before, "read just now: not again");
+        assert.equal(count("zerostack/devices"), 2, "the live values follow every rating");
+        t.mock.timers.tick(HISTORY_REFRESH_MS);
+        await rated();
+        assert.equal(count("zerostack/history"), before + 1, "older than the limit: read again");
+        for (const stop of stops) stop();
+    } finally {
+        store.stop();
+    }
 });
 
 function instance(patch: Partial<InstanceStatus> = {}): InstanceStatus {

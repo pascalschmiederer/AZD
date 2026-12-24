@@ -1,87 +1,89 @@
-# Wechsel vom Altprojekt
+# Moving from the former project
 
-**Was:** Anleitung für den Umstieg von der bisherigen Integration `z2m` (Altprojekt, Fork von `nphil/z2m_ha`) auf Advanced Zigbee Diagnostics (`azd`), einschließlich Parallelbetrieb und Übernahme der Diagnoseeinstellungen.
-**Warum:** Wer vom Altprojekt kommt, soll seine Grenzwerte und Profile nicht neu eingeben müssen und beide Integrationen eine Zeit lang vergleichen können. Übernommen werden Basistopic und Diagnosekonfiguration, nicht die Messhistorie, weil sie auf einer anderen Messbasis beruht.
+**English** | [Deutsch](MIGRATION_ALTPROJEKT.de.md)
 
-## Was übernommen wird
+**What:** Guide for switching from the previous integration `z2m` (former project, fork of `nphil/z2m_ha`) to Advanced Zigbee Diagnostics (`azd`), including running both side by side and taking over the diagnostic settings.
+**Why:** Anyone coming from the former project should not have to enter their thresholds and profiles again, and should be able to compare both integrations for a while. The base topic and the diagnostic configuration are taken over, not the measurement history, because it rests on a different measurement basis.
 
-| Aus dem Altprojekt | In AZD | Übernommen |
+## What is taken over
+
+| From the former project | In AZD | Taken over |
 |---|---|---|
-| Basistopic (Config-Eintrag von `z2m`) | Basistopic der Instanz | als Vorschlag bei der manuellen Einrichtung |
-| Globale Grenzwerte (`defaults`) | Werte der Instanz | ja |
-| Eingebaute Profile (Router, Steckdosen, Lampen, Bewegung, Temperatur, Thermostate) | Standardprofile `router`, `plug`, `light`, `motion`, `climate_sensor`, `thermostat` | eigene Werte und ein geänderter Name; unveränderte Profile hinterlassen keinen Eintrag |
-| Eigene Profile | eigene Profile mit gleicher Kennung und gleichem Namen | ja; eine Kennung, die AZD selbst verwendet (etwa `router`), erhält das Präfix `former_` |
-| Gerätezuordnung und Gerätewerte (per IEEE-Adresse) | Geräteeinträge | ja; „kein Profil“ wird zu „automatisch“, wie bei allen Geräten ohne Eintrag (siehe unten) |
-| Warnungsausschlüsse | Warnungsausschlüsse | ja, dieselben 19 Warnungen |
-| Hintergrundprüfungen je Profil oder Gerät | Feld `background` | ja, außer der globale Schalter des Altprojekts stand auf „aus“: dann wird kein „ein“ übernommen |
-| Globaler Schalter der Hintergrundprüfungen | – | nein; AZD hat keinen solchen Schalter, Hintergrundprüfungen sind dort aus, bis sie eingeschaltet werden |
-| Messhistorie (Minuten-, Stunden-, Tageswerte), Routen, Energy Scans, Log | – | nein; andere Messbasis, AZD beginnt mit eigener Historie |
+| Base topic (config entry of `z2m`) | Base topic of the instance | as a suggestion during manual setup |
+| Global thresholds (`defaults`) | Values of the instance | yes |
+| Built-in profiles (routers, plugs, lights, motion, temperature, thermostats) | Standard profiles `router`, `plug`, `light`, `motion`, `climate_sensor`, `thermostat` | own values and a changed name; unchanged profiles leave no entry |
+| Own profiles | own profiles with the same ID and the same name | yes; an ID that AZD uses itself (such as `router`) gets the prefix `former_` |
+| Device assignment and device values (per IEEE address) | Device entries | yes; "no profile" becomes "automatic", as for all devices without an entry (see below) |
+| Warning exclusions | Warning exclusions | yes, the same 19 warnings |
+| Background checks per profile or device | Field `background` | yes, unless the global switch of the former project was "off": then no "on" is taken over |
+| Global switch of the background checks | – | no; AZD has no such switch, background checks are off there until they are switched on |
+| Measurement history (minute, hour, day values), routes, energy scans, log | – | no; different measurement basis, AZD starts with its own history |
 
-Unterschiede nach der Übernahme:
+Differences after the takeover:
 
-- Geräte ohne Profil im Altprojekt bekommen in AZD die automatische Zuordnung. Für sie galten im Altprojekt nur die globalen Werte; AZD ordnet sie nach Gerätetyp einem Standardprofil zu, das eigene Werte mitbringen kann (siehe nächster Punkt). Wer das nicht möchte, stellt das Profil des Geräts in AZD auf „kein Profil“.
-- Einem Gerät mit einem der eingebauten Profile gibt AZD zusätzlich die Werte seines Standardprofils, soweit das Altprojekt sie nicht selbst setzt, etwa das erwartete Meldeintervall von Batteriegeräten oder 1500/25000 ms Antwortzeit für Thermostate.
-- `min_lqi` hat in AZD den Standard 50 statt 55; ein im Altprojekt ausdrücklich gesetzter Wert bleibt.
-- `rejoins` zählt in AZD je gleitender Stunde statt je Health-Fenster von Zigbee2MQTT.
-- Felder: [DATENMODELL.md](DATENMODELL.md#diagnoseprofile).
+- Devices without a profile in the former project get the automatic assignment in AZD. In the former project only the global values applied to them; AZD assigns them to a standard profile by device type, which may bring its own values (see next point). If you do not want that, set the device's profile in AZD to "no profile".
+- A device with one of the built-in profiles also gets the values of its standard profile in AZD, as far as the former project does not set them itself, for example the expected report interval of battery devices or 1500/25000 ms response time for thermostats.
+- `min_lqi` defaults to 50 in AZD instead of 55; a value explicitly set in the former project stays.
+- `rejoins` counts per sliding hour in AZD instead of per health window of Zigbee2MQTT.
+- Fields: [DATENMODELL.md](DATENMODELL.md#diagnostic-profiles).
 
-Ein Wert, den AZD nicht annimmt, wird weggelassen und im Dialog mit Pfad genannt (englisch, wie in der API). Trifft die umbenannte Kennung eines eigenen Profils auf ein weiteres eigenes Profil gleicher Kennung, wird das zweite nicht übernommen und genannt. Ergibt die Übernahme als Ganzes einen Widerspruch (etwa `watch_ms` über `response_ms`), wird nichts übernommen.
+A value that AZD does not accept is left out and named in the dialog with its path (in English, as in the API). If the renamed ID of an own profile collides with another own profile of the same ID, the second one is not taken over and is named. If the takeover as a whole results in a contradiction (such as `watch_ms` above `response_ms`), nothing is taken over.
 
-## Vorgehen
+## Steps
 
-### 1. Sichern
+### 1. Back up
 
-Ein Backup von Home Assistant erstellen (**Einstellungen → System → Sicherungen**). Die Übernahme liest die Dateien des Altprojekts nur, ändert sie aber nicht.
+Create a Home Assistant backup (**Settings → System → Backups**). The takeover only reads the files of the former project and does not change them.
 
-### 2. AZD installieren und einrichten
+### 2. Install and set up AZD
 
-Installation und Einrichtung wie in [INSTALLATION_HA.md](INSTALLATION_HA.md). Die automatische Einrichtung findet die Zigbee2MQTT-Instanz selbst; bei der manuellen Einrichtung ist das Basistopic des Altprojekts vorausgefüllt. Danach den Sammler `azd_collector` installieren ([SAMMLER_INSTALLATION.md](SAMMLER_INSTALLATION.md)).
+Installation and setup as in [INSTALLATION_HA.md](INSTALLATION_HA.md). Automatic setup finds the Zigbee2MQTT instance by itself; in manual setup the base topic of the former project is pre-filled. Then install the collector `azd_collector` ([SAMMLER_INSTALLATION.md](SAMMLER_INSTALLATION.md)).
 
-### 3. Diagnoseeinstellungen übernehmen
+### 3. Take over the diagnostic settings
 
-**Einstellungen → Geräte & Dienste → Advanced Zigbee Diagnostics → Konfigurieren → Aus dem Altprojekt übernehmen.** Der Menüpunkt erscheint nur, wenn `/config/.storage/z2m.latency` existiert.
+**Settings → Devices & services → Advanced Zigbee Diagnostics → Configure → Take over from the former project.** The menu item only appears if `/config/.storage/z2m.latency` exists.
 
-1. Der Dialog zeigt, wie viele Werte, Profile und Geräteeinträge übernommen würden, das Basistopic des Altprojekts und was nicht übernommen wird. Bis hierhin ist nichts geändert.
-2. „Jetzt übernehmen“ anhaken und absenden. Die Werte landen in der Instanz dieses Eintrags. Werte, die in AZD bereits gesetzt sind und die das Altprojekt nicht setzt, bleiben; setzt das Altprojekt denselben Wert, gilt dessen Wert.
-3. Ergebnis in **Zigbee-Diagnose → Einstellungen → Diagnoseprofile** prüfen.
+1. The dialog shows how many values, profiles and device entries would be taken over, the base topic of the former project and what is not taken over. Nothing has changed up to this point.
+2. Tick "Take over now" and submit. The values end up in the instance of this entry. Values already set in AZD that the former project does not set stay; if the former project sets the same value, its value applies.
+3. Check the result under **Zigbee diagnostics → Settings → Diagnosis profiles**.
 
-Betreut das Altprojekt eine andere Zigbee2MQTT-Instanz als dieser Eintrag, zeigt der Dialog beide Basistopics; dann im passenden Eintrag übernehmen. Wiederholen ist möglich und überschreibt nur die übernommenen Werte.
+If the former project serves a different Zigbee2MQTT instance than this entry, the dialog shows both base topics; then take over in the matching entry. Repeating is possible and only overwrites the values taken over.
 
-Ohne Dialog geht es auch über die API: Befehl `diagnostics/former/import` ([API.md](API.md)).
+It also works without the dialog via the API: command `diagnostics/former/import` ([API.md](API.md)).
 
-### 4. Parallelbetrieb
+### 4. Running side by side
 
-Beide Integrationen können gleichzeitig laufen: AZD hat die eigene Domain `azd`, eigene Einträge, ein eigenes Panel (`/azd` statt `/z2m`) und eigene Dateien (`/config/azd/`, `/config/.storage/azd.settings`). Keine der beiden liest oder schreibt die Dateien der anderen; AZD liest `z2m.latency` nur bei der Übernahme.
+Both integrations can run at the same time: AZD has its own domain `azd`, its own entries, its own panel (`/azd` instead of `/z2m`) and its own files (`/config/azd/`, `/config/.storage/azd.settings`). Neither reads or writes the files of the other; AZD reads `z2m.latency` only during the takeover.
 
-Dabei beachten:
+Keep in mind:
 
-- Beide hängen eine Erweiterung in Zigbee2MQTT ein: das Altprojekt `z2m_ha_lqi.js` und `z2m_ha_timing.js`, AZD `azd_collector`. Zigbee2MQTT führt alle aus; das kostet etwas mehr Rechenzeit.
-- Hintergrundprüfungen und Netzwerktests des Altprojekts erzeugen Funkverkehr, den AZD als normalen Verkehr misst. Für einen sauberen Vergleich die Hintergrundprüfungen im Altprojekt abschalten.
-- Ein Kartenscan oder Energy Scan sollte nicht in beiden gleichzeitig laufen. Ein Energy Scan stoppt Zigbee2MQTT für rund 30 s; währenddessen fehlen beiden die Daten.
-- Benachrichtigungen und Reparaturen-Hinweise können doppelt kommen.
+- Both hook an extension into Zigbee2MQTT: the former project `z2m_ha_lqi.js` and `z2m_ha_timing.js`, AZD `azd_collector`. Zigbee2MQTT runs all of them; that costs a little more CPU time.
+- Background checks and network tests of the former project create radio traffic that AZD measures as normal traffic. For a clean comparison, switch off the background checks in the former project.
+- A map scan or energy scan should not run in both at the same time. An energy scan stops Zigbee2MQTT for about 30 s; during that time both are missing data.
+- Notifications and repair notices may arrive twice.
 
-### 5. Altprojekt entfernen
+### 5. Remove the former project
 
-Wenn AZD alles Benötigte zeigt:
+Once AZD shows everything you need:
 
-1. Den Eintrag des Altprojekts unter **Geräte & Dienste** löschen und es in HACS entfernen bzw. `config/custom_components/z2m/` löschen.
-2. Die Erweiterungen `z2m_ha_lqi.js` und `z2m_ha_timing.js` in Zigbee2MQTT entfernen (Oberfläche von Zigbee2MQTT, „Erweiterungen“). Das Altprojekt entfernt sie nicht selbst.
-3. Home Assistant neu starten.
-4. Optional die Dateien `/config/.storage/z2m.latency`, `z2m.energy_scans` und `z2m.log_restore` löschen. Ohne `z2m.latency` verschwindet der Menüpunkt zur Übernahme.
+1. Delete the entry of the former project under **Devices & services** and remove it in HACS or delete `config/custom_components/z2m/`.
+2. Remove the extensions `z2m_ha_lqi.js` and `z2m_ha_timing.js` in Zigbee2MQTT (Zigbee2MQTT interface, "Extensions"). The former project does not remove them itself.
+3. Restart Home Assistant.
+4. Optionally delete the files `/config/.storage/z2m.latency`, `z2m.energy_scans` and `z2m.log_restore`. Without `z2m.latency` the menu item for the takeover disappears.
 
-Zurück zum Altprojekt: AZD-Eintrag löschen, das Altprojekt wieder einrichten. Dessen Dateien sind unverändert, sofern sie nicht gelöscht wurden.
+Back to the former project: delete the AZD entry and set up the former project again. Its files are unchanged unless they were deleted.
 
-## Nachvollzug auf einer Testinstanz
+## Walk-through on a test instance
 
-Noch nicht auf einer Home-Assistant-Testinstanz nachvollzogen. Geprüft ist die Übernahme bisher mit einer Beispielkonfiguration des Altprojekts (aus dessen Code abgeleitet, künstliche Geräte; die eigene Prüfung des Altprojekts nimmt sie unverändert an): `tests/ha/daten_migration/altprojekt/z2m.latency`, Tests `tests/core/test_former.py` und `tests/ha/test_migration.py`.
+Not yet walked through on a Home Assistant test instance. So far the takeover has been checked with an example configuration of the former project (derived from its code, artificial devices; the former project's own validation accepts it unchanged): `tests/ha/daten_migration/altprojekt/z2m.latency`, tests `tests/core/test_former.py` and `tests/ha/test_migration.py`.
 
-Ablauf für den Nachvollzug (Testinstanz mit eingerichtetem Altprojekt, nicht das Produktivsystem):
+Procedure for the walk-through (test instance with the former project set up, not the production system):
 
-| Schritt | Erwartet | Ergebnis |
+| Step | Expected | Result |
 |---|---|---|
-| Im Altprojekt ein eigenes Profil anlegen, einem Gerät zuordnen, einen Wert eines Geräts überschreiben, eine Warnung ausschließen | gespeichert | offen |
-| AZD installieren, manuelle Einrichtung öffnen | Basistopic des Altprojekts vorausgefüllt | offen |
-| Konfigurieren → Aus dem Altprojekt übernehmen | Anzahl Werte, Profile, Geräte passt zum Altprojekt | offen |
-| Übernehmen, Diagnoseprofile in AZD öffnen | Profil, Zuordnung, Gerätewert und Ausschluss vorhanden | offen |
-| Beide eine Stunde parallel laufen lassen | beide Panels erreichbar, keine Fehler im Log | offen |
-| Altprojekt entfernen, Erweiterungen entfernen, neu starten | AZD läuft unverändert weiter | offen |
+| In the former project, create an own profile, assign it to a device, override a value of a device, exclude a warning | saved | open |
+| Install AZD, open manual setup | base topic of the former project pre-filled | open |
+| Configure → Take over from the former project | number of values, profiles, devices matches the former project | open |
+| Take over, open diagnosis profiles in AZD | profile, assignment, device value and exclusion present | open |
+| Let both run side by side for an hour | both panels reachable, no errors in the log | open |
+| Remove the former project, remove the extensions, restart | AZD keeps running unchanged | open |

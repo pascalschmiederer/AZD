@@ -40,12 +40,10 @@ test("overview: four cards with units and reasons, chart beside the infrastructu
     // observation time of the values.
     await expect(tile(page, "response_time")).toContainText("Stand 22.12.26");
     await expect(tile(page, "unanswered_requests")).toContainText("0,5 %");
-    await expect(tile(page, "unanswered_requests")).toContainText(
-        "6 von 1.210 Anfragen · davon 4 Zeitüberschreitungen",
-    );
+    await expect(tile(page, "unanswered_requests")).toContainText("6 von 1.210 · davon 4 Zeitüberschreitungen");
     // unsupported and not yet available values say so with a reason, never 0.
     await expect(tile(page, "retries")).toContainText("Nicht unterstützt");
-    await expect(tile(page, "retries")).toContainText("Sammler oder Coordinator liefern diese Angabe nicht.");
+    await expect(tile(page, "retries")).toContainText("Sammler oder Coordinator liefern diesen Wert nicht.");
     // "Netzwerk stabil seit" with a real value from the diagnosis engine.
     await expect(tile(page, "stable_since")).toContainText("19.12.26");
     await expect(tile(page, "stable_since")).toContainText("berechnet");
@@ -140,10 +138,27 @@ test("without data no number appears, only the reason", async ({ page }) => {
     await page.goto("/azd/?mode=ha&metrics=empty");
     await ready(page);
     await expect(tile(page, "response_time")).toContainText("Keine Daten");
-    await expect(tile(page, "response_time")).toContainText("Im Zeitraum wurde keine Anfrage beobachtet.");
+    await expect(tile(page, "response_time")).toContainText("Keine Anfragen gesehen.");
     await expect(tile(page, "response_time")).not.toContainText("0 ms");
     await expect(page.locator("azd-rtt-chart")).toHaveCount(0);
-    await expect(page.getByText("Im Zeitraum wurde keine Antwortzeit gemessen.").first()).toBeVisible();
+    await expect(page.getByText("Keine Antwortzeit gemessen.").first()).toBeVisible();
+});
+
+test("while disturbed, stable since names what is open and leads there", async ({ page }) => {
+    await page.goto("/azd/?mode=ha&metrics=disturbed");
+    await ready(page);
+    const card = tile(page, "stable_since");
+    await expect(card).toContainText("Gerade gestört");
+    await expect(card).toContainText("2 Geräte mit Warnung, 1 kritisch · Coordinator reagiert nicht · seit 22.12.26");
+    await expect(card).not.toContainText("Eine Störung ist noch offen");
+    await card.getByRole("link", { name: "2 Geräte mit Warnung" }).click();
+    await expect(page).toHaveURL(/\/azd\/diagnosis\/devices\/warning(\?|$)/);
+    await page.goBack();
+    await tile(page, "stable_since").getByRole("link", { name: "1 kritisch" }).click();
+    await expect(page).toHaveURL(/\/azd\/diagnosis\/devices\/critical(\?|$)/);
+    await page.goBack();
+    await tile(page, "stable_since").getByRole("link", { name: "Coordinator reagiert nicht" }).click();
+    await expect(page).toHaveURL(/\/azd\/diagnosis\/coordinator(\?|$)/);
 });
 
 test("device page: device metrics and its own chart", async ({ page }) => {
@@ -160,7 +175,7 @@ test("device page: device metrics and its own chart", async ({ page }) => {
 test("errors of the metric sources stay local; replay is marked", async ({ page }) => {
     await page.goto("/azd/?mode=ha&fail=stats/series&replay=1");
     await ready(page);
-    await expect(page.getByText("Kennzahlen konnten nicht geladen werden.").first()).toBeVisible();
+    await expect(page.getByText("Kennzahlen ließen sich nicht laden.").first()).toBeVisible();
     await expect(tile(page, "response_time")).toContainText("42 ms");
     await expect(page.locator(".chip.replay").first()).toHaveText("Replay");
 });

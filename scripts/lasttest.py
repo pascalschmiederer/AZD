@@ -1272,7 +1272,7 @@ def _steady_within_limit(
     days = {kind: steady[kind] / per_day[kind] if per_day[kind] else 0.0 for kind in steady}
     total = sum(steady.values())
     for kind, keep_ms in SHRINK_ORDER:
-        if total <= budget or not per_day[kind]:
+        if total <= budget or not per_day.get(kind):
             continue
         keep_days = keep_ms / 86_400_000
         cut = min(max(0.0, days[kind] - keep_days) * per_day[kind], total - budget)

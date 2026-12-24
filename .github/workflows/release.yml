@@ -1,0 +1,100 @@
+name: Release
+
+# Creates the GitHub release for a tag v<VERSION> pushed by the release script. The release
+# script builds azd.zip locally from the same files as the tagged commit and writes its SHA-256
+# into the tag annotation ("azd.zip SHA-256: <hex>"). Here the ZIP is built again from the
+# tagged commit with scripts/release-bauen.py (fixed timestamps, sorted entries, so the bytes
+# are reproducible); the release is created only if both checksums match and every check of
+# tests.yml and validate.yml passes on the tagged commit. Assets: azd.zip (installed by HACS,
+# see hacs.json) and SHA256SUMS. A beta is marked as pre-release only once a stable release
+# exists: HACS installs only releases that are not pre-releases and would otherwise offer a
+# commit, which cannot be installed (only the ZIP carries the core and the collector).
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  tests:
+    name: Tests
+    uses: ./.github/workflows/tests.yml
+
+  validate:
+    name: Validate
+    uses: ./.github/workflows/validate.yml
+
+  release:
+    name: Build, compare and publish
+    needs: [tests, validate]
+    # Pinned image: the ZIP is compared byte for byte with the local build.
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check tag, version and expected checksum
+        id: tag
+        run: |
+          tag="$GITHUB_REF_NAME"
+          # Fetch the tag object itself: only an annotated tag carries the checksum.
+          git fetch --no-tags --force origin "refs/tags/$tag:refs/tags/$tag"
+          if [ "$(git cat-file -t "refs/tags/$tag")" != "tag" ]; then
+            echo "::error::$tag is not an annotated tag of the release script"
+            exit 1
+          fi
+          if [ "$(git rev-parse "refs/tags/$tag^{commit}")" != "$(git rev-parse HEAD)" ]; then
+            echo "::error::the checked out commit is not the commit of $tag"
+            exit 1
+          fi
+          version="$(cat VERSION)"
+          if [ "v$version" != "$tag" ]; then
+            echo "::error file=VERSION::VERSION is $version, the tag is $tag"
+            exit 1
+          fi
+          message="$(git cat-file tag "refs/tags/$tag")"
+          sums="$(grep -E '^azd\.zip SHA-256: [0-9a-f]{64}$' <<<"$message" || true)"
+          if [ "$(grep -c . <<<"$sums")" != "1" ]; then
+            echo "::error::$tag carries no single line 'azd.zip SHA-256: <hex>'"
+            exit 1
+          fi
+          {
+            echo "version=$version"
+            echo "sha256=${sums#azd.zip SHA-256: }"
+          } >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+      - name: Build azd.zip and compare with the local build
+        env:
+          EXPECTED: ${{ steps.tag.outputs.sha256 }}
+          PYTHONDONTWRITEBYTECODE: "1"
+        run: |
+          python scripts/release-bauen.py tmp/release/azd.zip
+          actual="$(sha256sum tmp/release/azd.zip | cut -d ' ' -f 1)"
+          if [ "$actual" != "$EXPECTED" ]; then
+            echo "::error::azd.zip differs from the local build: $actual here, $EXPECTED in the tag"
+            exit 1
+          fi
+          printf '%s  azd.zip\n' "$actual" > tmp/release/SHA256SUMS
+          cat tmp/release/SHA256SUMS
+      - name: Create the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.tag.outputs.version }}
+        run: |
+          # Same rule as mark_as_prerelease in the release script: a beta is a pre-release
+          # only if a stable tag vX.Y.Z exists.
+          prerelease=()
+          tags="$(git ls-remote --tags --refs origin | cut -f 2)"
+          if [[ "$VERSION" == *-beta.* ]] \
+              && grep -Eq '^refs/tags/v[0-9]+\.[0-9]+\.[0-9]+$' <<<"$tags"; then
+            prerelease=(--prerelease)
+          fi
+          gh release create "$GITHUB_REF_NAME" tmp/release/azd.zip tmp/release/SHA256SUMS \
+            --verify-tag --title "AZD $VERSION" --notes "AZD $VERSION" "${prerelease[@]}"

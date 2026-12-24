@@ -37,6 +37,7 @@ from ..model import (
 from ..model.send_status import ZSTACK_NWK_NO_ROUTE, slstatus_label, zstack_label
 from ..ports import Clock, InboundMessage
 from ..zerostack.wire import ZeroStackEvent
+from .capability_gate import CapabilityChange, CapabilityGate
 from .contract import (
     AddressSeen,
     AshErrors,
@@ -195,6 +196,8 @@ class Normalizer:
         self.capability_reports = 0
         #: Collector run that sent the last capability report.
         self.capability_run: str | None = None
+        #: Which capability reports become events (no burst at starts, see the module).
+        self.capability_gate = CapabilityGate()
         #: ``sent_at`` of the last accepted batch (MQTT transit estimate).
         self.last_batch_sent_at: int | None = None
         # (device, source endpoint) -> (last TSN, its time)
@@ -224,6 +227,8 @@ class Normalizer:
             self.stats.batches_duplicate += 1
             return result
         self._remember(key)
+        if batch.collector_id != self.collector_run and (batch.collector_id not in self._last_seq):
+            self.capability_gate.run_started(batch.sent_at)
         self._track_sequence(batch, result)
         self.stats.batches_accepted += 1
         self.stats.last_batch_at = message.received_at
@@ -249,6 +254,8 @@ class Normalizer:
             except ModelError, ValueError:
                 # Passed the contract but violates a model invariant: count, never crash.
                 self.stats.events_invalid += 1
+        for change in self.capability_gate.settle(batch.sent_at):
+            result.events.append(self._capability_event(change))
         self.stats.observations_created += len(result.observations)
         return result
 
@@ -867,17 +874,21 @@ class Normalizer:
             capability = Capability(
                 name, CapabilityState(state), report.t, report.reasons.get(name)
             )
-            if self.capabilities.update(capability):
-                result.events.append(
-                    DiagnosticEvent(
-                        instance_id=self.instance_id,
-                        type=EventType.CAPABILITY_CHANGED,
-                        at=report.t,
-                        certainty=Certainty.OBSERVED,
-                        summary=f"Capability {name} is now {state}.",
-                        details={"capability": name, "state": state, "reason": capability.reason},
-                    )
-                )
+            # The current state is shown at once; the gate decides what is an event.
+            self.capabilities.update(capability)
+            change = self.capability_gate.report(name, state, report.t, capability.reason)
+            if change is not None:
+                result.events.append(self._capability_event(change))
+
+    def _capability_event(self, change: CapabilityChange) -> DiagnosticEvent:
+        return DiagnosticEvent(
+            instance_id=self.instance_id,
+            type=EventType.CAPABILITY_CHANGED,
+            at=change.at,
+            certainty=Certainty.OBSERVED,
+            summary=f"Capability {change.name} is now {change.state}.",
+            details={"capability": change.name, "state": change.state, "reason": change.reason},
+        )
 
     def _obs(
         self,

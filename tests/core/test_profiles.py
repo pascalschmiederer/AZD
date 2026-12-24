@@ -161,9 +161,13 @@ def test_fresh_installation_has_standard_and_fallback_profiles(make_core: CoreFa
         assert item["origin_note"], key
 
 
-def test_documentation_lists_every_field_and_profile() -> None:
-    text = (REPO / "docs" / "DATENMODELL.md").read_text(encoding="utf-8")
-    section = text.split("## Diagnoseprofile", 1)[1].split("\n## ", 1)[0]
+@pytest.mark.parametrize(
+    ("file", "title"),
+    [("DATENMODELL.md", "Diagnostic profiles"), ("DATENMODELL.de.md", "Diagnoseprofile")],
+)
+def test_documentation_lists_every_field_and_profile(file: str, title: str) -> None:
+    text = (REPO / "docs" / file).read_text(encoding="utf-8")
+    section = text.split(f"## {title}", 1)[1].split("\n## ", 1)[0]
     for key in (*FIELDS, *BUILTIN_PROFILES, *WARNINGS):
         assert f"`{key}`" in section, key
 

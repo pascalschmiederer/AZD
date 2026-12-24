@@ -16,6 +16,8 @@ import type {
     InstanceSelfDiagnosis,
     ZsDevice,
     ZsDevices,
+    ZsFigures,
+    ZsHistory,
     ZsTelemetry,
 } from "../../src/api/infrastructure-types.ts";
 import type { ApiEvent, DiagnosticEventInfo, SystemStatus } from "../../src/api/types.ts";
@@ -35,6 +37,7 @@ export const INFRA_COMMANDS = new Set([
     "zerostack/check",
     "zerostack/settings/update",
     "zerostack/devices",
+    "zerostack/history",
 ]);
 /** Impact of the writing commands (docs/API.md). */
 export const INFRA_IMPACTS: Record<string, string> = {
@@ -145,6 +148,16 @@ export class FakeInfrastructure {
                 notes: [],
                 period_ms: 86_400_000,
             };
+            // Only a hint of the coordinator, for a device with too few values.
+            devices[ieee(10)] = {
+                source: "coordinator_zerostack",
+                link: null,
+                topo: { last_hop: ieee(4), rssi: -91, lqi: 40, hops: 2, hops_kind: 0, age_s: 30, at: now - 2 * MIN },
+                dup: null,
+                direct: false,
+                notes: ["weak_signal"],
+                period_ms: 86_400_000,
+            };
         }
         return {
             instance_id: id,
@@ -152,6 +165,59 @@ export class FakeInfrastructure {
             topo_fresh: this.zs.state === "on",
             devices,
             period_ms: 86_400_000,
+        };
+    }
+
+    /** Stored telemetry like the core: one retried frame in four, one bucket every 5 min. */
+    private zsHistory(id: string, period: string, now: number): ZsHistory {
+        const span = { "1h": 3600_000, "24h": 86_400_000, "7d": 7 * 86_400_000, "14d": 14 * 86_400_000 }[period];
+        const resolution = period === "7d" || period === "14d" ? 3600_000 : 300_000;
+        const end = now - (now % resolution) + resolution;
+        const start = end - (span ?? 86_400_000);
+        const figures = (sent: number, retried: number, noack: number): ZsFigures => ({
+            n: sent,
+            sent,
+            fail: noack,
+            noack,
+            aps: 0,
+            retried,
+            mac: [sent - retried, retried, 0, 0],
+            retried_pct: sent ? Math.round((1000 * retried) / sent) / 10 : null,
+            noack_pct: sent ? Math.round((1000 * noack) / sent) / 10 : null,
+            rssi_mean: sent ? -80 : null,
+            rssi_min: sent ? -93 : null,
+            dup_aps: 0,
+            dup_nwk: 0,
+            topo_n: 0,
+            topo_rssi_mean: null,
+            topo_rssi_min: null,
+            topo_lqi_mean: null,
+            topo_direct_pct: null,
+        });
+        const on = id === HOME && this.zs.state === "on";
+        const buckets = on
+            ? [0, 1, 2].map((i) => ({ t: end - (3 - i) * resolution, ...figures(40, 10 + i * 5, 1) }))
+            : [];
+        return {
+            period,
+            start,
+            end,
+            resolution_ms: resolution,
+            ieee: null,
+            source: "coordinator_zerostack",
+            // Over 14 days three values were dropped by the storage (a gap).
+            complete: !(on && period === "14d"),
+            purged_before: null,
+            buckets,
+            summary: on ? figures(120, 45, 3) : figures(0, 0, 0),
+            instance: {
+                dup_overflow: 0,
+                topo_reads: on ? 3 : 0,
+                topo_entries_max: on ? 24 : 0,
+                dropped: on && period === "14d" ? 3 : 0,
+            },
+            devices: on ? [{ ieee: ieee(0), ...figures(40, 14, 1) }] : [],
+            device_count: on ? 1 : 0,
         };
     }
 
@@ -490,6 +556,8 @@ export class FakeInfrastructure {
                 return this.zsSwitch(id, params, now);
             case "zerostack/devices":
                 return this.zsDevices(id, now);
+            case "zerostack/history":
+                return this.zsHistory(id, String(params.period ?? "24h"), now);
         }
         throw new ApiCallError("unknown_command", command);
     }

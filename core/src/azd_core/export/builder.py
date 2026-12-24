@@ -72,10 +72,12 @@ NOTICE = (
     "Pseudonymized diagnostic export of Advanced Zigbee Diagnostics. Names, IEEE and "
     "network addresses, areas, host names, keys, credentials and tokens are not included; "
     "devices, groups and events carry artificial IDs valid only within this file. "
-    "Pseudonymization does not guarantee complete anonymity: device models, network "
-    "structure and timing can still allow conclusions. Review the file before sharing it. "
-    "/ Pseudonymisierung garantiert keine vollständige Anonymität; Datei vor der Weitergabe "
-    "prüfen."
+    "Pseudonymization does not guarantee complete anonymity: the device inventory (which "
+    "models, how many devices), network structure and timing can still allow conclusions, "
+    "for example about the size and equipment of a home. Review the file before sharing it. "
+    "/ Pseudonymisierung garantiert keine vollständige Anonymität: Gerätebestand (Modelle "
+    "und Anzahl), Netzaufbau und zeitliche Muster können Rückschlüsse erlauben, etwa auf "
+    "Größe und Ausstattung der Wohnung; Datei vor der Weitergabe prüfen."
 )
 _OUTCOMES = frozenset({*(o.value for o in RequestOutcome), COORDINATOR_TIMEOUT})
 #: ``unavailable_reason`` texts of the normalizer (docs/SAMMLER_VERTRAG.md), else "other".
@@ -135,6 +137,7 @@ EXPORTED_EVENT_TYPES = frozenset(
         EventType.Z2M_RESTARTED,
         EventType.STABILIZED,
         EventType.TEST_FAILED,
+        EventType.FIRMWARE_CHANGED,
     }
 )
 #: Sources of ``data_gap`` (normalizer, storage, infrastructure monitor).
@@ -905,7 +908,7 @@ class _Builder:
                 omitted["statistics.value_dropped"] += number
                 continue
             values[label] = values.get(label, 0) + number
-        return {
+        out: dict[str, Any] = {
             "count": agg["count"],
             "missing": agg["missing"],
             "degraded": agg["degraded"],
@@ -916,6 +919,15 @@ class _Builder:
             "mean": agg["mean"],
             "values": dict(sorted(values.items())),
         }
+        histogram = agg.get("histogram")
+        if isinstance(histogram, Mapping) and histogram:
+            # Duration classes (unit ms): counts without time, like min, mean and max.
+            out["histogram"] = {
+                str(index): number
+                for index, number in histogram.items()
+                if str(index).isdigit() and isinstance(number, int) and number >= 0
+            }
+        return out
 
     def _statistics(self, data: _Gathered, omitted: Counter[str]) -> dict[str, Any] | None:
         stats = data.statistics
@@ -1168,6 +1180,13 @@ def _test_details(d: _Details, _kind: EventType) -> None:
     d.out["reason"] = reason if isinstance(reason, str) and _TEST_REASON.match(reason) else None
 
 
+def _firmware_details(d: _Details, _kind: EventType) -> None:
+    # Type, revision and release of both versions: short technical tokens only.
+    for side in ("from", "to"):
+        for key in ("type", "revision", "release"):
+            d.out[f"{side}_{key}"] = msg.safe_token(d.raw.get(f"{side}_{key}"))
+
+
 #: Positive list of ``details`` per exported event type.
 _DETAIL_RULES: Mapping[EventType, Callable[[_Details, EventType], None]] = {
     EventType.DATA_GAP: _gap_details,
@@ -1189,6 +1208,7 @@ _DETAIL_RULES: Mapping[EventType, Callable[[_Details, EventType], None]] = {
     EventType.Z2M_RESTARTED: _restart_details,
     EventType.STABILIZED: _stabilized_details,
     EventType.TEST_FAILED: _test_details,
+    EventType.FIRMWARE_CHANGED: _firmware_details,
 }
 
 
@@ -1206,6 +1226,7 @@ _SUMMARIES: Mapping[EventType, str] = {
     EventType.Z2M_RESTARTED: "Zigbee2MQTT is online again after being offline.",
     EventType.STABILIZED: "The network is stable again.",
     EventType.TEST_FAILED: "A check requested in AZD failed.",
+    EventType.FIRMWARE_CHANGED: "The coordinator firmware changed.",
 }
 
 

@@ -84,14 +84,22 @@ export class AzdNetworkMap extends SafeElement {
                     grid-template-columns: minmax(0, 1fr);
                 }
             }
+            /* Map above, legend below it in the same frame: the legend never covers a
+               node (it used to lie over the lower edge, where the coordinator can sit). */
             .stage {
-                position: relative;
+                display: flex;
+                flex-direction: column;
                 height: min(72vh, 820px);
                 min-height: 380px;
                 border: 1px solid var(--divider-color, #e0e0e0);
                 border-radius: 12px;
                 background: var(--card-background-color, #fff);
                 overflow: hidden;
+            }
+            .area {
+                position: relative;
+                flex: 1 1 auto;
+                min-height: 0;
             }
             @media (max-width: 600px) {
                 .stage {
@@ -117,13 +125,9 @@ export class AzdNetworkMap extends SafeElement {
                 display: grid;
                 place-items: center;
             }
-            .over {
-                position: absolute;
-                left: 10px;
-                bottom: 10px;
-                right: 60px;
-                background: color-mix(in srgb, var(--card-background-color, #fff) 88%, transparent);
-                border-radius: 8px;
+            .under {
+                flex: none;
+                border-top: 1px solid var(--divider-color, #e0e0e0);
                 padding: 6px 10px;
             }
             .scanbar {
@@ -310,35 +314,37 @@ export class AzdNetworkMap extends SafeElement {
             ${this.renderTools(data, hitsList.length, selected, hitsList)}
             <div class="layout">
                 <div class="stage">
-                    <azd-map-canvas
-                        .nodes=${data.nodes}
-                        .edges=${data.edges}
-                        .selected=${selected}
-                        .highlight=${highlight}
-                        .dimmed=${dimmed}
-                        .excluded=${hidden}
-                        .hits=${hits}
-                        .badges=${badges}
-                        ?movable=${writeState(this.ctx) === "write"}
-                        label=${i18n.t("map.canvas_label", { nodes: data.nodes.length, edges: data.edges.length })}
-                        .describeNode=${(n: MapNode) => this.describeNode(data, n)}
-                        .describeEdge=${(e: MapEdge) => this.describeEdge(data, e, rssiOf)}
-                        @node-select=${(e: CustomEvent<{ ieee: string | null }>) => this.select(e.detail.ieee)}
-                        @node-move=${(e: CustomEvent<{ ieee: string; x: number; y: number }>) => void this.move(instanceId, e.detail)}
-                        @layout-settle=${(e: CustomEvent<{ positions: RestPosition[] }>) => void this.keepRest(instanceId, e.detail.positions)}
-                    ></azd-map-canvas>
-                    <div class="zoom">
-                        <button aria-label=${i18n.t("map.zoom_in")} @click=${() => this.canvas()?.zoom(1.3)}>
-                            <azd-icon .path=${mdiMagnifyPlusOutline}></azd-icon>
-                        </button>
-                        <button aria-label=${i18n.t("map.zoom_out")} @click=${() => this.canvas()?.zoom(1 / 1.3)}>
-                            <azd-icon .path=${mdiMagnifyMinusOutline}></azd-icon>
-                        </button>
-                        <button aria-label=${i18n.t("map.fit")} @click=${() => this.canvas()?.fit(true)}>
-                            <azd-icon .path=${mdiCrosshairsGps}></azd-icon>
-                        </button>
+                    <div class="area">
+                        <azd-map-canvas
+                            .nodes=${data.nodes}
+                            .edges=${data.edges}
+                            .selected=${selected}
+                            .highlight=${highlight}
+                            .dimmed=${dimmed}
+                            .excluded=${hidden}
+                            .hits=${hits}
+                            .badges=${badges}
+                            ?movable=${writeState(this.ctx) === "write"}
+                            label=${i18n.t("map.canvas_label", { nodes: data.nodes.length, edges: data.edges.length })}
+                            .describeNode=${(n: MapNode) => this.describeNode(data, n)}
+                            .describeEdge=${(e: MapEdge) => this.describeEdge(data, e, rssiOf)}
+                            @node-select=${(e: CustomEvent<{ ieee: string | null }>) => this.select(e.detail.ieee)}
+                            @node-move=${(e: CustomEvent<{ ieee: string; x: number; y: number }>) => void this.move(instanceId, e.detail)}
+                            @layout-settle=${(e: CustomEvent<{ positions: RestPosition[] }>) => void this.keepRest(instanceId, e.detail.positions)}
+                        ></azd-map-canvas>
+                        <div class="zoom">
+                            <button aria-label=${i18n.t("map.zoom_in")} @click=${() => this.canvas()?.zoom(1.3)}>
+                                <azd-icon .path=${mdiMagnifyPlusOutline}></azd-icon>
+                            </button>
+                            <button aria-label=${i18n.t("map.zoom_out")} @click=${() => this.canvas()?.zoom(1 / 1.3)}>
+                                <azd-icon .path=${mdiMagnifyMinusOutline}></azd-icon>
+                            </button>
+                            <button aria-label=${i18n.t("map.fit")} @click=${() => this.canvas()?.fit(true)}>
+                                <azd-icon .path=${mdiCrosshairsGps}></azd-icon>
+                            </button>
+                        </div>
                     </div>
-                    <div class="over">${mapLegend(this.ctx.i18n, data.edges)}</div>
+                    <div class="under">${mapLegend(this.ctx.i18n, data.edges)}</div>
                 </div>
                 <azd-card class="detail">${node ? this.renderDetail(data, node, categories) : this.renderSummary(data, shown)}</azd-card>
             </div>`;
@@ -363,8 +369,8 @@ export class AzdNetworkMap extends SafeElement {
             </div>
             ${
                 !running && write === "write"
-                    ? html`<p class="muted small">
-                          ${view.routes ? i18n.t("map.scan.routes_hint") : i18n.t("map.scan.hint")}
+                    ? html`<p class="muted small" data-scan-hint>
+                          ${this.scanHint(data)}
                           ${data.channel.streamed ? nothing : html` ${i18n.t("map.scan.not_streamed_hint")}`}
                           ${lock > 0 ? html` <strong>${i18n.t("map.scan.locked", { min: Math.ceil(lock / 60_000) })}</strong>` : nothing}
                       </p>`
@@ -372,16 +378,31 @@ export class AzdNetworkMap extends SafeElement {
             }`;
     }
 
-    /** Progress of the running scan: count, the query waited for, the last answer. */
+    /** Duration before a scan: the routers asked and the bound the scan waits for at most. */
+    private scanHint(data: NetworkMapResult): string {
+        const { i18n } = this.ctx;
+        const estimate = data.scan_estimate;
+        const minutes = (s: number) => i18n.number(Math.max(1, Math.ceil(s / 60)));
+        if (view.routes) return i18n.t("map.scan.routes_hint", { max: minutes(estimate.max_routes_s) });
+        return i18n.t("map.scan.hint", { n: i18n.number(estimate.routers), max: minutes(estimate.max_s) });
+    }
+
+    /** Progress of the running scan: count, the query waited for, the last answer. Through
+     *  Zigbee2MQTT itself there is no count until the end: said so instead of "0 of n". */
     private renderScanProgress(data: NetworkMapResult, scan: NonNullable<NetworkMapResult["scan"]>): TemplateResult {
         const { i18n } = this.ctx;
         const total = scan.total ?? 0;
         const done = scan.done ?? 0;
         const current = scan.current;
         const waiting = current ? Math.max(0, Math.round((this.now - current.since) / 1000)) : null;
+        const counted = scan.mode !== "not_streamed";
         return html`<div class="grow" role="status">
-            <strong>${i18n.t("map.scan.progress", { done, total })}</strong>
-            ${scan.mode === "not_streamed" ? html` · <span class="chip">${i18n.t("map.scan.not_streamed")}</span>` : nothing}
+            ${
+                counted
+                    ? html`<strong>${i18n.t("map.scan.progress", { done, total })}</strong>`
+                    : html`<span class="chip">${i18n.t("map.scan.not_streamed")}</span>
+                          <div class="small" data-no-progress>${i18n.t("map.scan.not_streamed_progress", { total })}</div>`
+            }
             ${scan.state === "waiting" ? html`<div class="muted small">${i18n.t("map.scan.waiting_radio")}</div>` : nothing}
             ${
                 current
@@ -406,7 +427,11 @@ export class AzdNetworkMap extends SafeElement {
                       </div>`
                     : nothing
             }
-            <progress max=${Math.max(1, total)} .value=${done} aria-label=${i18n.t("map.scan.progress", { done, total })}></progress>
+            ${
+                counted
+                    ? html`<progress max=${Math.max(1, total)} .value=${done} aria-label=${i18n.t("map.scan.progress", { done, total })}></progress>`
+                    : html`<progress aria-label=${i18n.t("map.scan.not_streamed")}></progress>`
+            }
         </div>`;
     }
 

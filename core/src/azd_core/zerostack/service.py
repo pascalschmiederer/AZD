@@ -12,12 +12,18 @@ What is sent, and when (``REQUIREMENTS.md``, "Sicherheit und Schutz des Produkti
   one, the core sends the setting again, at most every ``RESEND_S`` seconds. Only a
   wish the user switched on is ever restored; a fresh install sends nothing.
 
-The telemetry stays in memory (the last ``PERIOD_MS``), like the background checks:
-it is a live view of the coordinator, not part of the history. Ratings follow the
-former project's thresholds (``LATENCY_ZS_*``, ``LATENCY_DUP_MIN``) and are hints only,
-never a device failure; the link values describe the link to the LAST hop, so
-``link_retries`` and ``weak_signal`` are only given to devices the coordinator hears
-directly (topology ``last_hop`` "self").
+Two views of the telemetry:
+
+- Live (``zerostack/devices``): the windows of the last ``PERIOD_MS`` in memory and the
+  newest device table, for the device views and their ratings. Ratings follow the
+  former project's thresholds (``LATENCY_ZS_*``, ``LATENCY_DUP_MIN``) and are hints
+  only, never a device failure; the link values describe the link to the LAST hop, so
+  ``link_retries`` and ``weak_signal`` are only given to devices the coordinator hears
+  directly (topology ``last_hop`` "self").
+- History (``zerostack/history``): the same windows summed into 5-minute buckets in the
+  database (``history.py``), kept as long as the 5-minute values (default 14 days),
+  for 1 h, 24 h, 7 d and 14 d. Formerly the telemetry was only kept in memory; a
+  restart then lost it, and nothing could be compared over days (firmware updates).
 """
 
 from __future__ import annotations
@@ -36,6 +42,8 @@ from ..api import ApiInputError, ApiUnavailableError, Impact, command
 from ..params import instance_param, int_param, optional_ieee
 from ..ports import TransportKind
 from ..statefile import load_json, state_path, write_atomic
+from ..storage import StorageError
+from .history import PERIODS, ZsHistory, ZsQuery, combine, history_view
 from .wire import ZeroStackEvent
 
 if TYPE_CHECKING:
@@ -71,6 +79,25 @@ RSSI_MIN_SAMPLES = 5
 WEAK_RSSI = -85
 WEAK_LQI = 55
 DUP_MIN = 30
+
+#: Fields of the collector status passed on by ``zerostack/status``. ``topo_off`` with
+#: ``topo_retry_at``: reading paused, tried again then; without (older collector):
+#: off until Zigbee2MQTT restarts. Same for ``dup_*``.
+_STATUS_KEYS = (
+    "have",
+    "features",
+    "nodes",
+    "topo_at",
+    "topo_n",
+    "topo_off",
+    "dup_off",
+    "topo_error",
+    "dup_error",
+    "topo_fails",
+    "dup_fails",
+    "topo_retry_at",
+    "dup_retry_at",
+)
 
 #: The ZeroStack states of the telemetry that end a switch (anything but "starting").
 _SETTLED = frozenset({"off", "on", "unsupported", "refused", "error"})
@@ -110,6 +137,8 @@ class ZeroStackService:
         self._loaded = False
         self._instances: dict[str, _Instance] = {}
         self._tasks: set[asyncio.Task[None]] = set()
+        #: Open 5-minute buckets of the history; closed ones go to the storage.
+        self.history = ZsHistory()
 
     # -- state file -----------------------------------------------------------------
 
@@ -150,6 +179,8 @@ class ZeroStackService:
             _LOGGER.exception("writing %s failed", self._path)
 
     async def close(self) -> None:
+        # The storage closes after this service and writes what it was given.
+        self._store(self.history.take_all())
         for task in list(self._tasks):
             task.cancel()
         for task in list(self._tasks):
@@ -157,7 +188,30 @@ class ZeroStackService:
                 await task
 
     def forget(self, instance_id: str) -> None:
+        """Instance stopped (also on every reload of its HA entry): its open buckets go to
+        the storage, the stored wish and check result stay."""
+        self._store(self.history.take_all(instance_id))
         self._instances.pop(instance_id, None)
+
+    def count_instance(self, instance_id: str) -> int:
+        return int(instance_id in self.stored)
+
+    def instance_ids(self) -> set[str]:
+        return set(self.stored)
+
+    async def remove_instance(self, instance_id: str) -> int:
+        """Delete the stored wish and check result of a deleted instance (its history
+        rows go with the database rows of the instance)."""
+        self.history.take_all(instance_id)
+        self._instances.pop(instance_id, None)
+        if self.stored.pop(instance_id, None) is None:
+            return 0
+        await self._save()
+        return 1
+
+    def _store(self, rows: list[Any]) -> None:
+        if rows:
+            self.core.services.storage.append_zerostack(rows)
 
     def _inst(self, instance_id: str) -> _Instance:
         return self._instances.setdefault(instance_id, _Instance())
@@ -188,12 +242,16 @@ class ZeroStackService:
                 changed |= self._status(instance_id, inst, run, event, received_at)
             elif event.kind == "zs_link":
                 self._link(inst, event)
+                self.history.add_link(instance_id, event.t, event.data)
             elif event.kind == "zs_topology":
                 self._topology(inst, event)
+                self.history.add_topology(instance_id, event.t, event.data)
             elif event.kind == "zs_duplicates":
                 self._duplicates(inst, event)
+                self.history.add_duplicates(instance_id, event.t, event.data)
         if changed:
             self.core.push_update_infra(instance_id)
+        self._store(self.history.take_closed(received_at))
         self._sync(instance_id, inst, received_at)
 
     def _status(
@@ -238,6 +296,10 @@ class ZeroStackService:
             "topo_n",
             "topo_off",
             "dup_off",
+            "topo_error",
+            "dup_error",
+            "topo_retry_at",
+            "dup_retry_at",
         )
         return any(before.get(k) != data.get(k) for k in keys)
 
@@ -397,7 +459,7 @@ class ZeroStackService:
             "dup_overflow": overflow,
             "period_ms": PERIOD_MS,
         }
-        for key in ("have", "features", "nodes", "topo_at", "topo_n", "topo_off", "dup_off"):
+        for key in _STATUS_KEYS:
             out[key] = (status or {}).get(key)
         return out
 
@@ -526,6 +588,30 @@ class ZeroStackService:
             "period_ms": PERIOD_MS,
         }
 
+    async def cmd_history(self, params: Mapping[str, Any]) -> dict[str, Any]:
+        """Stored telemetry over 1 h, 24 h, 7 d or 14 d, of all devices or of one."""
+        instance_id = instance_param(self.core.config, params)
+        ieee = optional_ieee(params)
+        period = params.get("period", "24h")
+        if not isinstance(period, str) or period not in PERIODS:
+            raise ApiInputError(f"period must be one of {', '.join(PERIODS)}")
+        span, size = PERIODS[period]
+        now = self.core.services.clock.now_ms()
+        start = now - span
+        start -= start % size
+        query = ZsQuery(instance_id, start, now, ieee, size)
+        try:
+            stored = await self.core.services.storage.query_zerostack(query)
+        except (StorageError, RuntimeError) as err:
+            raise ApiUnavailableError(str(err)) from err
+        rows = combine(stored, self.history.open_rows(query), ieee)
+        return {
+            "instance_id": instance_id,
+            **history_view(
+                rows, period=period, start=start, end=now, size=size, ieee=ieee, min_sent=MIN_SENT
+            ),
+        }
+
 
 def _sum_links(
     windows: deque[tuple[int, dict[str, Any]]] | None, since: int
@@ -624,6 +710,12 @@ def register_zerostack_commands(core: Core) -> ZeroStackService:
             "read",
             "Coordinator telemetry per device: first hop, coordinator view, repeats.",
             service.cmd_devices,
+        ),
+        command(
+            "zerostack/history",
+            "read",
+            "Stored coordinator telemetry over 1 h, 24 h, 7 d or 14 d, per instance or device.",
+            service.cmd_history,
         ),
     )
     return service

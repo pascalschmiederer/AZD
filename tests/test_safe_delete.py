@@ -216,6 +216,13 @@ class SafeDeletionTests(unittest.TestCase):
     def test_missing_reason_is_rejected(self):
         self.assert_refused(reason="")
 
+    def test_allowed_bases_are_fixed_repository_folders(self):
+        self.assertEqual(
+            safe_delete.ALLOWED_BASES,
+            tuple(REPOSITORY_ROOT / name for name in ("input", "output", "tmp", "agenten_status")),
+        )
+        self.assertEqual(safe_delete.STATUS_DIRECTORY, REPOSITORY_ROOT / "agenten_status")
+
     def test_cli_dry_run_preserves_registered_file(self):
         with redirect_stdout(io.StringIO()) as output:
             status = safe_delete.main(
@@ -247,6 +254,206 @@ class SafeDeletionTests(unittest.TestCase):
             )
         self.assertEqual(status, 2)
         self.assertIn("Abgelehnt", output.getvalue())
+        self.assertTrue(self.target.exists())
+
+
+#: Task headings in DONE.md and TODO.md use an en dash.
+DASH = "\N{EN DASH}"
+
+
+class FinishedStatusDeletionTests(unittest.TestCase):
+    """Status files of finished tasks; the status directory is a test copy under tmp/."""
+
+    def setUp(self):
+        self.directory = Path(tempfile.mkdtemp(prefix="safe-delete-status-", dir=TEMP_DIRECTORY))
+        # A space in the path: allowed paths with spaces must work.
+        self.root = self.directory / "repo with spaces"
+        self.status = self.root / "agenten_status"
+        self.status.mkdir(parents=True)
+        self.done = self.root / "DONE.md"
+        self.todo = self.root / "TODO.md"
+        self.done.write_text(
+            f"# Erledigte Aufgaben\n\n## T-042 {DASH} Fertig\n\n## T-011f {DASH} Rest\n\n"
+            f"## T-0431 {DASH} Andere Nummer\n\n## T-053 {DASH} Wieder offen\n\n"
+            "- Text nennt T-044 nur im Fließtext.\n",
+            encoding="utf-8",
+        )
+        self.todo.write_text(f"# Offene Aufgaben\n\n## T-053 {DASH} Offen\n", encoding="utf-8")
+        self.target = self.create("t042-readme2.md")
+        for name, value in (
+            ("STATUS_DIRECTORY", self.status),
+            ("ALLOWED_BASES", (*safe_delete.ALLOWED_BASES, self.status)),
+            ("DONE_FILE", self.done),
+            ("TODO_FILE", self.todo),
+        ):
+            patcher = patch.object(safe_delete, name, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        self.reason = "Statusdatei einer erledigten Testaufgabe entfernen."
+
+    def create(self, name, directory=None):
+        path = (self.status if directory is None else directory) / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open("x", encoding="utf-8") as stream:
+            stream.write("# Status\n\nVom Test angelegt.\n")
+        return path
+
+    def remove(self, path, **options):
+        parameters = {"reason": self.reason, **options}
+        with redirect_stdout(io.StringIO()) as output:
+            result = safe_delete.delete_finished_status_file(str(path), **parameters)
+        return result, output.getvalue()
+
+    def assert_refused(self, path, keep=None, **options):
+        keep = Path(path) if keep is None else keep
+        for dry_run in (True, False):
+            with self.subTest(path=str(path), dry_run=dry_run):
+                with self.assertRaises(safe_delete.DeletionRejectedError):
+                    self.remove(path, dry_run=dry_run, **options)
+                self.assertTrue(keep.exists() or keep.is_symlink())
+
+    def test_finished_status_file_is_deleted(self):
+        result, output = self.remove(self.target)
+        self.assertEqual(result, self.target)
+        self.assertFalse(self.target.exists())
+        self.assertTrue(self.status.is_dir())
+        self.assertIn("T-042", output)
+        self.assertIn(self.reason, output)
+
+    def test_review_prefix_and_task_letter_are_recognised(self):
+        review = self.create("review-t042.md")
+        letter = self.create("t011f.md")
+        self.remove(review)
+        self.remove(letter)
+        self.assertFalse(review.exists())
+        self.assertFalse(letter.exists())
+
+    def test_dry_run_preserves_status_file(self):
+        _, output = self.remove(self.target, dry_run=True)
+        self.assertIn("Würde löschen", output)
+        self.assertTrue(self.target.exists())
+
+    def test_unfinished_or_unknown_tasks_are_rejected(self):
+        for name in (
+            # Still open in TODO.md; a longer number; only in running text; only the
+            # same number with a letter is done (twice).
+            "t053.md",
+            "t043.md",
+            "t044.md",
+            "t011.md",
+            "t011b.md",
+        ):
+            self.assert_refused(self.create(name))
+
+    def test_names_outside_the_naming_rule_are_rejected(self):
+        for name in (
+            "koordinator.md",
+            "LIESMICH.md",
+            "rel.md",
+            "T042.md",
+            "t042.txt",
+            "t042 readme.md",
+            "t042-.md",
+            "xt042.md",
+        ):
+            self.assert_refused(self.create(name))
+
+    def test_files_below_the_status_directory_are_rejected(self):
+        self.assert_refused(self.create("t042.md", self.status / "sub"))
+
+    def test_similarly_named_neighbor_directory_is_rejected(self):
+        neighbor = self.create("t042.md", self.root / "agenten_status-x")
+        self.assert_refused(neighbor)
+        self.assert_refused(REPOSITORY_ROOT / "agenten_status-x" / "t042.md", keep=self.target)
+
+    def test_protected_and_unqualified_paths_are_rejected(self):
+        for path in (
+            "",
+            " ",
+            "agenten_status/t042-readme2.md",
+            "~/.config",
+            "/",
+            str(Path.home()),
+            str(Path.home() / ".config"),
+            str(REPOSITORY_ROOT),
+            str(REPOSITORY_ROOT / ".git"),
+            str(REPOSITORY_ROOT / ".git" / "HEAD"),
+            str(self.status),
+            str(REPOSITORY_ROOT / "agenten_status"),
+            str(self.status) + "/../agenten_status/t042-readme2.md",
+            str(self.target) + "\n",
+        ):
+            self.assert_refused(path, keep=self.target)
+
+    def test_symlinks_are_rejected(self):
+        outside = self.status / "t042-outside.md"
+        outside.symlink_to(Path.home(), target_is_directory=True)
+        # unlink removes only the link, never its target.
+        self.addCleanup(outside.unlink)
+        self.assert_refused(outside)
+        inside = self.status / "t042-alias.md"
+        inside.symlink_to(self.target)
+        self.assert_refused(inside)
+        self.assertTrue(self.target.exists())
+        alias = self.root / "alias"
+        alias.symlink_to(self.status, target_is_directory=True)
+        self.assert_refused(alias / self.target.name, keep=self.target)
+
+    def test_tracked_or_not_ignored_files_are_rejected(self):
+        for state in ((True, True), (False, False), (True, False)):
+            with patch.object(safe_delete, "_git_status_of", return_value=state):
+                self.assert_refused(self.target)
+
+    def test_git_status_is_read_from_the_repository(self):
+        self.assertEqual(safe_delete._git_status_of(REPOSITORY_ROOT / "README.md"), (True, False))
+        self.assertEqual(safe_delete._git_status_of(self.target), (False, True))
+
+    def test_git_failure_is_rejected(self):
+        run = subprocess.run
+
+        def failing_git(command, *args, **kwargs):
+            if command[0] == "git":
+                return SimpleNamespace(returncode=128)
+            return run(command, *args, **kwargs)
+
+        with patch.object(safe_delete.subprocess, "run", side_effect=failing_git):
+            self.assert_refused(self.target)
+
+    def test_missing_task_list_is_rejected(self):
+        self.done.rename(self.root / "DONE.bak")
+        self.assert_refused(self.target)
+
+    def test_missing_reason_is_rejected(self):
+        self.assert_refused(self.target, reason=" ")
+
+    def test_cli_dry_run_and_refusal(self):
+        open_task = self.create("t053.md")
+        with redirect_stdout(io.StringIO()) as output, redirect_stderr(io.StringIO()) as errors:
+            status = safe_delete.main(
+                [
+                    "--dry-run",
+                    "--finished-status",
+                    "--reason",
+                    self.reason,
+                    "--",
+                    str(self.target),
+                    str(open_task),
+                ]
+            )
+        self.assertEqual(status, 2)
+        self.assertIn("Würde löschen", output.getvalue())
+        self.assertIn("T-053", errors.getvalue())
+        self.assertTrue(self.target.exists())
+        self.assertTrue(open_task.exists())
+
+    def test_cli_needs_exactly_one_kind(self):
+        for kind in ([], ["--finished-status", "--origin", "T-020-test"]):
+            with (
+                self.subTest(kind=kind),
+                redirect_stderr(io.StringIO()),
+                self.assertRaises(SystemExit),
+            ):
+                safe_delete.main([*kind, "--reason", self.reason, str(self.target)])
         self.assertTrue(self.target.exists())
 
 

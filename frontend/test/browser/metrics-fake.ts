@@ -1,7 +1,8 @@
 // Key metrics of the fake server: stats/summary and stats/series in the layout
 // of the core (docs/API.md). Fixed values; the first instance has data (with one outage,
 // one recording gap and slices with too few values), every other instance none.
-// &metrics=empty: no data anywhere; &metrics=slow: answers take 600 ms (loading state).
+// &metrics=empty: no data anywhere; &metrics=slow: answers take 600 ms (loading state);
+// &metrics=disturbed: "stabil seit" with open disturbances.
 
 import type { Metric, MetricPeriod, SeriesPoint, SeriesResult, SummaryResult } from "../../src/api/metrics-types.ts";
 import { HOME } from "./fixtures.ts";
@@ -81,18 +82,41 @@ export class FakeMetrics {
                   "count",
               )
             : none("count");
-        // "stabil seit" from the ratings of the diagnosis engine: a real value.
-        const stable = data
-            ? {
-                  ...base("ok", null, start, end, null, ["derived"]),
-                  since: Date.UTC(2026, 11, 19, 12, 0),
-                  qualifier: "exact",
-                  stable: true,
-              }
-            : {
-                  ...base("insufficient_data", "less than 60 min of history", start, end, null, ["derived"]),
-                  since: null,
-              };
+        // "stabil seit" from the ratings of the diagnosis engine: a real value; with
+        // &metrics=disturbed devices and an infrastructure incident are open.
+        const disturbedSince = Date.UTC(2026, 11, 22, 12, 52);
+        const stable =
+            this.mode === "disturbed" && data
+                ? {
+                      ...base("ok", null, start, end, null, ["derived"]),
+                      since: null,
+                      qualifier: null,
+                      stable: false,
+                      disturbed_since: disturbedSince,
+                      open: [
+                          {
+                              type: "device_rating",
+                              since: disturbedSince,
+                              counts: { warning: 2, critical: 1 },
+                              devices: {
+                                  warning: ["0x00158d0000000004", "0x00158d0000000005"],
+                                  critical: ["0x00158d0000000006"],
+                              },
+                          },
+                          { type: "infrastructure", kind: "coordinator_unresponsive", since: disturbedSince },
+                      ],
+                  }
+                : data
+                  ? {
+                        ...base("ok", null, start, end, null, ["derived"]),
+                        since: Date.UTC(2026, 11, 19, 12, 0),
+                        qualifier: "exact",
+                        stable: true,
+                    }
+                  : {
+                        ...base("insufficient_data", "less than 60 min of history", start, end, null, ["derived"]),
+                        since: null,
+                    };
         const device = {
             ieee: String(params.ieee ?? ""),
             metrics: {

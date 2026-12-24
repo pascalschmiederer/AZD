@@ -295,8 +295,14 @@ def test_weak_signal_that_transmits_reliably_stays_fine() -> None:
     rating = _rate(_device(answers=[30.0] * 20, retries=0, lqi=40, lqi_n=20))
     assert rating["category"] == "ok"
     assert rating["notes"] == ["weak_signal"]
+    # Heard directly (hop count 1) and nothing shows reliable transmission: a problem.
+    direct = _device(lqi=40, lqi_n=20)
+    direct.metrics["hop_count"] = {"state": "ok", "n": 20, "mean": 1.0}  # type: ignore[index]
+    assert _rate(direct)["category"] == "watch"
+    # Without hop data the weak link may be a relay's: only a note.
     alone = _rate(_device(lqi=40, lqi_n=20))
-    assert alone["category"] == "watch"
+    assert alone["category"] == "ok"
+    assert alone["notes"] == ["weak_signal"]
 
 
 # -- short and lasting disturbances -------------------------------------------------------
@@ -413,6 +419,9 @@ def test_weak_signal_without_hops_is_only_a_suspicion() -> None:
     weak = next(r for r in rating["reasons"] if r["code"] == "weak_signal")
     assert weak["certainty"] == "suspected"
     assert "weak_signal" in rating["certainty"]["suspected"]
+    # Failed answers aside, the suspected weak link alone makes the device no problem.
+    assert weak["severity"] == "info"
+    assert "weak_signal" not in rating["flags"]
 
 
 # -- reasons ---------------------------------------------------------------------------
@@ -649,7 +658,18 @@ def test_lasting_disturbance_becomes_critical_with_one_event(tmp_path: Path) -> 
         assert "failing" in event.details["facts"]
         # "Stable since": a device is still critical.
         summary = await _call(session, "stats/summary", instance_id=REPLAY_INSTANCE_ID)
-        assert summary["network"]["stable_since"]["stable"] is False
+        stable = summary["network"]["stable_since"]
+        assert stable["stable"] is False
+        # It names what is open: the one critical device, since the opening event.
+        assert stable["open"] == [
+            {
+                "type": "device_rating",
+                "since": event.at,
+                "counts": {"warning": 0, "critical": 1},
+                "devices": {"warning": [], "critical": [ids["target"]]},
+            }
+        ]
+        assert stable["disturbed_since"] == event.at
         await session.core.stop()
 
     asyncio.run(run())
@@ -808,6 +828,85 @@ def test_settling_after_a_restart(tmp_path: Path) -> None:
     asyncio.run(run())
 
 
+async def _events(session: Any, kind: EventType) -> list[Any]:
+    page = await session.core.services.storage.list_events(
+        EventQuery(instance_id=REPLAY_INSTANCE_ID, types=(kind,))
+    )
+    events: list[Any] = page.events
+    return events
+
+
+def test_collector_restart_alone_needs_no_settling(tmp_path: Path) -> None:
+    # Reinstalled collector, Zigbee2MQTT stays online: the radio network is unchanged.
+    path, ids = _case("sammler_neustart", tmp_path)
+    seen: dict[int, Any] = {}
+
+    async def check(session: Any, offset: int) -> None:
+        seen[offset] = await _call(session, "diagnostics/evaluate", instance_id=REPLAY_INSTANCE_ID)
+
+    async def run() -> None:
+        session = await _replay(path, at={19 * MINUTE: check, 23 * MINUTE: check})
+        before, after = seen[19 * MINUTE], seen[23 * MINUTE]
+        assert after["restart"] is None
+        assert after["before_restart"] == 0
+        assert all(d["settling"] is None for d in after["devices"])
+        assert all(d["before_restart"] is None for d in after["devices"])
+        categories = {d["ieee"]: d["category"] for d in before["devices"]}
+        assert categories[ids["router"]] == "ok"
+        assert {d["ieee"]: d["category"] for d in after["devices"]} == categories
+        assert len(await _events(session, EventType.COLLECTOR_RESTARTED)) == 1
+        gaps = await _events(session, EventType.DATA_GAP)
+        assert [g.details["source"] for g in gaps] == ["collector_restart"]
+        assert await _rating_events(session) == []
+        await session.core.stop()
+
+    asyncio.run(run())
+
+
+def test_settling_shows_the_rating_before_the_restart(tmp_path: Path) -> None:
+    # Zigbee2MQTT restarts after 20 min: while settling, the earlier rating stays visible.
+    path, ids = _case("z2m_neustart", tmp_path)
+    seen: dict[int, Any] = {}
+
+    async def check(session: Any, offset: int) -> None:
+        seen[offset] = await _call(session, "diagnostics/evaluate", instance_id=REPLAY_INSTANCE_ID)
+        seen[-offset] = await _call(
+            session, "diagnostics/evaluate", instance_id=REPLAY_INSTANCE_ID, ieee=ids["router"]
+        )
+
+    async def run() -> None:
+        session = await _replay(path, at={23 * MINUTE: check})
+        early = seen[23 * MINUTE]
+        assert early["restart"]["cause"] == "z2m_online"
+        router = next(d for d in early["devices"] if d["ieee"] == ids["router"])
+        assert router["settling"] is not None
+        assert router["category"] == "ok"
+        marker = router["before_restart"]
+        assert marker["restart_at"] == early["restart"]["at"]
+        assert marker["cause"] == "z2m_online"
+        assert marker["end"] == router["end"] <= marker["restart_at"]
+        assert router["reasons"][-1]["code"] == "settling"
+        assert early["before_restart"] == sum(
+            1 for d in early["devices"] if d["before_restart"] is not None
+        )
+        assert early["counts"]["ok"] >= 3  # not every device "too few data"
+        single = seen[-23 * MINUTE]["devices"][0]
+        assert single["before_restart"] == marker
+        # Later the devices with enough new measurements are rated anew.
+        late = await _call(session, "diagnostics/evaluate", instance_id=REPLAY_INSTANCE_ID)
+        router = next(d for d in late["devices"] if d["ieee"] == ids["router"])
+        assert router["settling"] is None
+        assert router["before_restart"] is None
+        assert router["category"] == "ok"
+        for device in late["devices"]:
+            if device["before_restart"] is not None:
+                assert device["settling"] is not None
+        assert await _rating_events(session) == []
+        await session.core.stop()
+
+    asyncio.run(run())
+
+
 def test_settling_time_is_configurable(tmp_path: Path) -> None:
     async def run() -> None:
         config = default_config("zigbee2mqtt")
@@ -872,8 +971,9 @@ def test_without_extended_telemetry_the_other_rules_still_rate() -> None:
     rating = _rate(device)
     assert {"aspect": "losing_reports", "reason": "not_supported"} in rating["unrated"]
     assert {"aspect": "answers", "reason": "not_supported"} in rating["unrated"]
-    assert rating["flags"] == ["weak_signal"]
-    assert not set(rating["flags"]) & {"losing_reports", "held_back"}
+    # Rated, but without hop data the weak link may be a relay's: only a note.
+    assert rating["notes"] == ["weak_signal"]
+    assert rating["flags"] == []
 
 
 def test_every_data_set_device_gets_a_rating() -> None:
@@ -955,6 +1055,62 @@ def test_rating_change_event_needs_two_evaluations(make_core: CoreFactory) -> No
     assert events[0].details["hysteresis_evaluations"] == 2
 
 
+def test_rating_before_a_restart_reports_no_change(make_core: CoreFactory) -> None:
+    # A device critical before a restart is shown as such while settling: that neither
+    # opens a new disturbance nor closes the open one.
+    core = make_core()
+    engine: DiagnosisEngine = core.diagnosis
+    script: list[tuple[str, str, bool]] = []
+
+    async def fake(instance_id: str, start: int, end: int, *, ieee: str | None = None) -> Any:
+        category, level, before = script.pop(0)
+        return {
+            "counts": {},
+            "devices": [
+                {
+                    "ieee": "0x00124b0000000001",
+                    "name": "x",
+                    "category": category,
+                    "level": level,
+                    "flags": [],
+                    "reasons": [],
+                    "certainty": {"observed": [], "suspected": []},
+                    "before_restart": {"restart_at": start} if before else None,
+                    "start": start,
+                    "end": end,
+                }
+            ],
+        }
+
+    engine.evaluate = fake  # type: ignore[method-assign,assignment]
+
+    async def run() -> list[Any]:
+        await core.start()
+        steps = [
+            ("critical", "critical", True),  # shown from before an AZD-observed restart
+            ("critical", "critical", True),
+            ("critical", "critical", True),
+            ("critical", "critical", False),  # rated anew: now reported
+            ("critical", "critical", False),
+            ("ok", "normal", True),  # stale "ok" while settling: no recovery
+            ("ok", "normal", True),
+        ]
+        script.extend(steps)
+        for _ in steps:
+            core.services.clock.advance(5 * MINUTE)  # type: ignore[attr-defined]
+            await engine.tick(INSTANCE_ID)
+        page = await core.services.storage.list_events(
+            EventQuery(instance_id=INSTANCE_ID, types=(EventType.RATING_CHANGED,))
+        )
+        await core.stop()
+        return list(page.events)
+
+    events = asyncio.run(run())
+    assert [(e.details["from_level"], e.details["to_level"]) for e in events] == [
+        ("normal", "critical")
+    ]
+
+
 def test_removed_device_closes_its_disturbance_and_old_ones_block_stable(
     make_core: CoreFactory,
 ) -> None:
@@ -1007,6 +1163,8 @@ def test_removed_device_closes_its_disturbance_and_old_ones_block_stable(
 
     disturbed, after, events = asyncio.run(run())
     assert disturbed["stable"] is False
+    # Beyond the reach of the events the device and its level still come from the track.
+    assert disturbed["open"][0]["devices"] == {"warning": [], "critical": [ieee]}
     assert [(e.details["from_level"], e.details["to_level"]) for e in events] == [
         ("normal", "critical"),
         ("critical", "normal"),

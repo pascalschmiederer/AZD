@@ -65,7 +65,15 @@ export function taskTypeLabel(i18n: Translator, type: string): string {
 
 /** Progress "x/y" of a task, or "" when unknown. */
 export function taskProgress(task: TaskInfo): string {
-    return task.progress && task.progress.total > 0 ? `${task.progress.done}/${task.progress.total}` : "";
+    const progress = task.progress;
+    // Zigbee2MQTT's own map has no interim count: no "0/30" that never moves.
+    if (!progress || progress.total <= 0 || notStreamed(task)) return "";
+    return `${progress.done}/${progress.total}`;
+}
+
+/** A map scan through Zigbee2MQTT itself: it reports nothing until the end. */
+function notStreamed(task: TaskInfo): boolean {
+    return task.progress?.mode === "not_streamed" && task.state === "running";
 }
 
 export class AzdTasks extends SafeElement {
@@ -494,11 +502,17 @@ export class AzdTasks extends SafeElement {
     private renderActive(task: TaskInfo, list: TaskList): TemplateResult {
         const { i18n } = this.ctx;
         const progress = task.progress;
-        const percent = progress && progress.total > 0 ? Math.min(100, (100 * progress.done) / progress.total) : null;
+        const unknown = notStreamed(task);
+        const percent =
+            progress && progress.total > 0 && !unknown ? Math.min(100, (100 * progress.done) / progress.total) : null;
         const route = this.resultRoute(task);
         const instance = this.instanceName(task.instance_id);
         const lines = [
-            progress ? i18n.t("tasks.progress", { done: progress.done, total: progress.total }) : "",
+            progress
+                ? unknown
+                    ? i18n.t("tasks.progress_not_streamed", { total: progress.total })
+                    : i18n.t("tasks.progress", { done: progress.done, total: progress.total })
+                : "",
             this.waitText(task, list),
             i18n.t("tasks.started", { time: i18n.dateTime(task.started_at ?? task.created_at) }),
             instance ?? "",

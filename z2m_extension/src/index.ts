@@ -3,11 +3,17 @@
  *
  * It listens and reports raw events (collector contract v1,
  * docs/SAMMLER_VERTRAG.md) as batches on `<base>/bridge/azd/events`. It never sends
- * anything to devices, never publishes on another topic and never retains. The only
- * thing it ever sends to the coordinator is the opt-in ZeroStack exchange
+ * anything to devices unless the core asks for the one read below, publishes nowhere
+ * else than on these topics and never retains. The only other thing it ever sends to
+ * the coordinator is the opt-in ZeroStack exchange
  * (src/zerostack.ts), and only after the core asked for it on
  * `<base>/bridge/azd/config` following a click of the user. Batches are marked so Zigbee2MQTT does not mirror them to its
  * frontend clients. Every interpretation happens in the AZD core.
+ *
+ * Exception for the core's device tests (src/reads.ts): on `<base>/bridge/azd/request`
+ * the core may ask for one read of `genBasic`/`zclVersion` of a device, the read
+ * Zigbee2MQTT's availability ping makes; the answer goes out on
+ * `<base>/bridge/azd/response` with the request's id. Nothing else can be asked there.
  *
  * Sources:
  * - frames received (`frame_rx`): with a Z-Stack coordinator from the raw byte
@@ -28,6 +34,9 @@
  *   ASH error counters (`ash_errors`), serial link failures (`ncp_error`), stack
  *   status (`stack_status`) and network status / route errors (`network_status`),
  *   all from EZSP callbacks and the ASH layer.
+ *   EmberZNet and ZeroStack are coordinator diagnostics adapters (src/diagnostics.ts,
+ *   registered in src/coordinators.ts): every call into them is guarded, so a
+ *   failing adapter never disturbs Zigbee2MQTT, the collector or another adapter.
  * - Zigbee2MQTT processing time (`state_published`): from a report frame in the
  *   byte stream to Zigbee2MQTT publishing that device's state (topic and options of
  *   the publish only; the payload, which holds sensor values, is never read).
@@ -51,7 +60,8 @@ import { performance } from "node:perf_hooks";
 
 import { Batcher } from "./batcher.ts";
 import { classifyError } from "./classify.ts";
-import { EmberTap } from "./ember.ts";
+import { COORDINATOR_DIAGNOSTICS } from "./coordinators.ts";
+import { DiagnosticsHub } from "./diagnostics.ts";
 import {
     type CapabilityState,
     type CollectorEvent,
@@ -64,9 +74,9 @@ import {
     type RequestDone,
 } from "./events.ts";
 import { type Hook, installWatch, restore } from "./hooks.ts";
+import { REQUEST_TOPIC, RESPONSE_TOPIC, ReadChannel, zdoSender } from "./reads.ts";
 import type { CollectorOptions, EventBus, Logger, Mqtt, Settings, Z2mDevice, Zigbee } from "./types.ts";
 import {
-    AF_DATA_CONFIRM,
     AF_INCOMING_MSG,
     countable,
     INCOMING_TRAILER,
@@ -85,11 +95,12 @@ import {
     ZDO_TC_DEV_IND,
 } from "./unpi.ts";
 import { VERSION } from "./version.ts";
-import { TOPO_INTERVAL_MAX_S, TOPO_INTERVAL_MIN_S, ZeroStack } from "./zerostack.ts";
 
 export const EVENTS_TOPIC = "bridge/azd/events";
 /** Settings of the core for the collector: only the ZeroStack check and telemetry switch. */
 export const CONFIG_TOPIC = "bridge/azd/config";
+export { REQUEST_TOPIC, RESPONSE_TOPIC };
+
 /** Longest config message looked at. */
 const MAX_CONFIG_BYTES = 1_024;
 const MARK = Symbol.for("azd_collector.hooks");
@@ -195,8 +206,6 @@ export default class AzdCollector {
 
     #transport: Emitter | null = null;
     #reader: UnpiReader | null = null;
-    /** EmberZNet sources (EZSP callbacks, ASH counters); null with any other adapter. */
-    #ember: EmberTap | null = null;
     #chunkAt = 0;
     #chunkMono = 0;
     #rawSeen = false;
@@ -204,9 +213,14 @@ export default class AzdCollector {
     #plainFrames = 0;
     #deviceMessages = false;
     #lastCaps = "";
-    /** ZeroStack check and opt-in telemetry; sends nothing unless the core asks. */
-    #zs: ZeroStack | null = null;
+    /** Coordinator diagnostics adapters (coordinators.ts): EmberZNet, ZeroStack, ... */
+    #diagnostics: DiagnosticsHub | null = null;
+    readonly #diagnosticsSpecs: CollectorOptions["diagnostics"];
     #configTopic: string | null = null;
+    /** Read channel of the core's device tests; null until the request topic is known. */
+    #reads: ReadChannel | null = null;
+    #requestTopic: string | null = null;
+    #runId = "";
 
     constructor(
         zigbee: Zigbee,
@@ -234,6 +248,7 @@ export default class AzdCollector {
         this.#randomId = o.randomId ?? (() => randomUUID());
         this.#batchIntervalMs = o.batchIntervalMs;
         this.#heartbeatMs = o.heartbeatMs;
+        this.#diagnosticsSpecs = o.diagnostics;
     }
 
     /** Collector faults since start (for tests and the log). */
@@ -245,8 +260,9 @@ export default class AzdCollector {
         if (this.#started) return;
         this.#started = true;
         try {
+            this.#runId = this.#randomId();
             this.#batcher = new Batcher({
-                collectorId: this.#randomId(),
+                collectorId: this.#runId,
                 collectorVersion: VERSION,
                 send: (payload) => this.#send(payload),
                 wall: this.#wall,
@@ -255,7 +271,7 @@ export default class AzdCollector {
                 onError: (error) => this.#fault(error),
                 beforeDrain: () => {
                     this.#reportTransportErrors();
-                    this.#ember?.drain();
+                    this.#diagnostics?.drain();
                 },
                 ...(this.#batchIntervalMs === undefined ? {} : { intervalMs: this.#batchIntervalMs }),
                 ...(this.#heartbeatMs === undefined ? {} : { heartbeatMs: this.#heartbeatMs }),
@@ -272,7 +288,8 @@ export default class AzdCollector {
             () => this.#listen(),
             () => this.#installHooks(),
             () => this.#snapshotAddresses(),
-            () => this.#installZeroStack(),
+            () => this.#installReads(),
+            () => this.#installDiagnostics(),
             () => this.#reportCapabilities(),
         ]) {
             try {
@@ -292,7 +309,9 @@ export default class AzdCollector {
             try {
                 this.#logger.info(
                     `${NAME} ${VERSION} started: adapter ${this.#adapterName ?? "unknown"}, ` +
-                        `raw stream ${this.#reader !== null}, EZSP callbacks ${this.#ember?.has("frames") === true}, ` +
+                        `raw stream ${this.#reader !== null}, ` +
+                        `coordinator diagnostics ${this.#diagnostics?.names().join("+") || "none"} ` +
+                        `(frames ${this.#diagnostics?.deliversFrames() === true}), ` +
                         `round trips ${this.#roundTrips}; ` +
                         `publishing on ${EVENTS_TOPIC}`,
                 );
@@ -315,12 +334,14 @@ export default class AzdCollector {
                 this.#fault(error);
             }
         }
-        // Give the coordinator its plain protocol back first (bounded).
-        const zs = this.#zs;
-        this.#zs = null;
-        if (zs !== null) {
+        this.#reads?.stop();
+        this.#reads = null;
+        // Give the coordinator its plain protocol back first (bounded per adapter).
+        const diagnostics = this.#diagnostics;
+        this.#diagnostics = null;
+        if (diagnostics !== null) {
             try {
-                await zs.stop();
+                await diagnostics.stop();
             } catch (error) {
                 this.#fault(error);
             }
@@ -370,9 +391,11 @@ export default class AzdCollector {
     #retire(newerName: unknown): void {
         this.#sharesListenerKey = newerName === this.constructor.name;
         this.#started = false;
-        const zs = this.#zs;
-        this.#zs = null;
-        zs?.retire();
+        this.#reads?.stop();
+        this.#reads = null;
+        const diagnostics = this.#diagnostics;
+        this.#diagnostics = null;
+        diagnostics?.retire();
         this.#uninstallHooks();
         const batcher = this.#batcher;
         if (batcher !== null) {
@@ -422,7 +445,8 @@ export default class AzdCollector {
         const base = current?.mqtt?.base_topic;
         if (typeof bus.onMQTTMessage === "function" && typeof base === "string") {
             this.#configTopic = `${base}/${CONFIG_TOPIC}`;
-            bus.onMQTTMessage(this, (data) => this.#guard(() => this.#onConfig(data)));
+            this.#requestTopic = `${base}/${REQUEST_TOPIC}`;
+            bus.onMQTTMessage(this, (data) => this.#guard(() => this.#onMessage(data)));
         }
         // With `advanced.output: attribute` Zigbee2MQTT publishes `<name>/<attribute>` only.
         this.#attributeOutput = current?.advanced?.output === "attribute";
@@ -462,36 +486,67 @@ export default class AzdCollector {
     }
 
     /**
-     * A setting of the core on `<base>/bridge/azd/config`. Only two actions exist, both
-     * for ZeroStack; everything else is ignored. The topic is open to every client with
+     * A setting of the core on `<base>/bridge/azd/config`, handed to the coordinator
+     * diagnostics adapters. Only two actions exist, both for ZeroStack; everything else
+     * is ignored. The topic is open to every client with
      * write access to the broker: the worst such a client can do is a ping or switching
      * the telemetry, whose requests stay masked to the allowed bits (docs/SAMMLER_VERTRAG.md).
      */
     #onConfig(data: { topic?: unknown; message?: unknown }): void {
-        if (!this.#started || this.#zs === null || data?.topic !== this.#configTopic) return;
+        const diagnostics = this.#diagnostics;
+        if (!this.#started || diagnostics === null) return;
         const text = data.message;
         if (typeof text !== "string" || text.length > MAX_CONFIG_BYTES) return;
-        let request: { action?: unknown; telemetry?: unknown; topo_interval?: unknown } | null;
+        let request: unknown;
         try {
-            request = JSON.parse(text) as typeof request;
+            request = JSON.parse(text);
         } catch {
             return;
         }
-        if (request === null || typeof request !== "object") return;
-        if (request.action === "zerostack_check") {
-            this.#zs.check();
-        } else if (request.action === "zerostack_config" && typeof request.telemetry === "boolean") {
-            const interval = intIn(request.topo_interval, TOPO_INTERVAL_MIN_S, TOPO_INTERVAL_MAX_S);
-            this.#zs.configure(request.telemetry, interval);
-        }
+        if (request === null || typeof request !== "object" || Array.isArray(request)) return;
+        diagnostics.onConfig(request as Record<string, unknown>);
     }
 
-    #installZeroStack(): void {
-        const zs = new ZeroStack(this.#adapter, this.#adapterName, {
-            emit: (event) => {
-                this.#emit(event);
-                if (event.type === "zerostack") this.#reportCapabilities();
-            },
+    /** A message below the base topic: only the config and the request topic are looked at. */
+    #onMessage(data: { topic?: unknown; message?: unknown }): void {
+        const topic = data?.topic;
+        if (topic === this.#configTopic) this.#onConfig(data);
+        else if (topic === this.#requestTopic && this.#started) this.#reads?.handle(data.message);
+    }
+
+    #installReads(): void {
+        if (this.#requestTopic === null || typeof this.#zigbee.devicesIterator !== "function") return;
+        this.#reads = new ReadChannel({
+            collectorId: this.#runId,
+            collectorVersion: VERSION,
+            devices: () => this.#zigbee.devicesIterator(),
+            zdo: () => zdoSender(this.#adapter),
+            publish: (payload) => this.#respond(payload),
+            now: this.#now,
+            wall: this.#wall,
+            setTimeout: this.#setTimeout,
+            clearTimeout: this.#clearTimeout,
+            fault: (error) => this.#fault(error),
+        });
+    }
+
+    /** An answer of the read channel, marked like the batches and never retained. */
+    async #respond(payload: string): Promise<void> {
+        if (!this.#started) return;
+        if (typeof this.#mqtt.isConnected === "function" && !this.#mqtt.isConnected()) return;
+        await this.#mqtt.publish(RESPONSE_TOPIC, payload, {
+            clientOptions: { retain: false, qos: 0 },
+            skipLog: true,
+            meta: { isEntityState: true },
+        });
+    }
+
+    /** The coordinator diagnostics adapters, each on its own (diagnostics.ts). */
+    #installDiagnostics(): void {
+        const hub = new DiagnosticsHub(this.#diagnosticsSpecs ?? COORDINATOR_DIAGNOSTICS, {
+            adapter: this.#adapter,
+            adapterName: this.#adapterName,
+            emit: (event) => this.#emit(event),
             fault: (error) => this.#fault(error),
             info: (message) => {
                 try {
@@ -502,13 +557,21 @@ export default class AzdCollector {
             },
             warn: (message) => this.#warn(message),
             wall: this.#wall,
+            now: this.#now,
             setTimeout: this.#setTimeout,
             clearTimeout: this.#clearTimeout,
             ieeeOf: (nwk) => this.#ieeeByNwk.get(nwk) ?? null,
+            remember: (ieee, nwk) => this.#remember(ieee, nwk),
+            frame: (p, rssi, t, mono) => {
+                this.#rawSeen = true;
+                this.#frameRx(p, rssi, t, mono);
+            },
+            urgent: () => this.#flushNow(),
             hasStream: () => this.#reader !== null,
+            capabilitiesChanged: () => this.#reportCapabilities(),
         });
-        this.#zs = zs;
-        zs.start();
+        this.#diagnostics = hub;
+        hub.install();
     }
 
     #guard(fn: () => void): void {
@@ -556,7 +619,7 @@ export default class AzdCollector {
 
     /** Fallback for adapters without a readable raw stream: LQI per device message. */
     #onDeviceMessage(data: { device?: Z2mDevice; linkquality?: unknown }): void {
-        if (this.#rawSeen || this.#ember?.has("frames") === true) return;
+        if (this.#rawSeen || this.#diagnostics?.deliversFrames() === true) return;
         const device = data?.device;
         if (device?.zh?.type === "Coordinator") return;
         const nwk = nwkOf(device?.zh?.networkAddress);
@@ -656,8 +719,6 @@ export default class AzdCollector {
             }
         }
 
-        if (this.#adapterName === "EmberAdapter") this.#installEmber(adapter);
-
         // The public, adapter-independent byte stream (herdsman 11.0.0 and later). Only the
         // Z-Stack framing (UNPI) is understood; older herdsman has no `adapter.transport`.
         const transport = adapter.transport;
@@ -675,25 +736,6 @@ export default class AzdCollector {
         }
     }
 
-    /** EmberZNet: the EZSP callbacks and ASH counters instead of a byte stream. */
-    #installEmber(adapter: Record<PropertyKey, unknown>): void {
-        const tap = new EmberTap(adapter, {
-            emit: (event) => this.#emit(event),
-            fault: (error) => this.#fault(error),
-            wall: this.#wall,
-            now: this.#now,
-            ieeeOf: (nwk) => this.#ieeeByNwk.get(nwk) ?? null,
-            remember: (ieee, nwk) => this.#remember(ieee, nwk),
-            frame: (p, rssi, t, mono) => {
-                this.#rawSeen = true;
-                this.#frameRx(p, rssi, t, mono);
-            },
-            urgent: () => this.#flushNow(),
-        });
-        this.#ember = tap;
-        tap.install();
-    }
-
     /** Send what is pending at once: Zigbee2MQTT may stop right after this event. */
     #flushNow(): void {
         const batcher = this.#batcher;
@@ -703,12 +745,6 @@ export default class AzdCollector {
     #uninstallHooks(): void {
         for (let i = this.#hooks.length - 1; i >= 0; i--) restore(this.#hooks[i] as Hook, (e) => this.#fault(e));
         this.#hooks = [];
-        try {
-            this.#ember?.uninstall();
-        } catch (error) {
-            this.#fault(error);
-        }
-        this.#ember = null;
         try {
             if (this.#transport !== null) unlisten(this.#transport, "data", this.#onRawData);
         } catch (error) {
@@ -856,16 +892,15 @@ export default class AzdCollector {
         } else if (cmd0 === ZDO_SRC_RTG_IND[0] && cmd1 === ZDO_SRC_RTG_IND[1]) {
             const route = parseSrcRtgInd(data);
             if (route !== null) this.#onRoute(route);
-        } else if (cmd0 === AF_DATA_CONFIRM[0] && cmd1 === AF_DATA_CONFIRM[1]) {
-            this.#zs?.onConfirm(data);
         } else if (cmd0 === SYS_RESET_IND[0] && cmd1 === SYS_RESET_IND[1]) {
             const reset = parseResetInd(data);
             if (reset !== null) this.#onReset(reset);
-            this.#zs?.onReset();
         } else if (cmd0 === ZDO_TC_DEV_IND[0] && cmd1 === ZDO_TC_DEV_IND[1]) {
             const join = parseTcDeviceInd(data);
             if (join !== null) this.#onJoin(join);
         }
+        // Then the coordinator diagnostics adapters (ZeroStack reads confirms and resets).
+        this.#diagnostics?.onUnpiFrame(cmd0, cmd1, data);
     };
 
     /**
@@ -994,15 +1029,14 @@ export default class AzdCollector {
             raw ? "ZCL transaction numbers of received frames" : noStream,
         );
         set("transport_errors", raw ? "available" : "unsupported", raw ? "dropped UNPI frames" : noStream);
-        const processing = (frames: boolean, none: string): void => {
-            if (!frames) set("z2m_processing", "unsupported", none);
-            else if (!this.#published)
-                set("z2m_processing", "unsupported", "Zigbee2MQTT offers no publish event or entity lookup");
-            else if (this.#attributeOutput)
-                set("z2m_processing", "unsupported", "advanced.output is attribute: no device state message to time");
-            else set("z2m_processing", "available", "report frame to published device state");
+        const processing = (frames: boolean, none: string): [CapabilityState, string] => {
+            if (!frames) return ["unsupported", none];
+            if (!this.#published) return ["unsupported", "Zigbee2MQTT offers no publish event or entity lookup"];
+            if (this.#attributeOutput)
+                return ["unsupported", "advanced.output is attribute: no device state message to time"];
+            return ["available", "report frame to published device state"];
         };
-        processing(raw, noStream);
+        set("z2m_processing", ...processing(raw, noStream));
         const confirmState: CapabilityState = this.#confirms ? "available" : "unsupported";
         const confirmReason = this.#confirms
             ? "Z-Stack AF_DATA_CONFIRM"
@@ -1019,38 +1053,17 @@ export default class AzdCollector {
             this.#attempts ? "available" : "unsupported",
             this.#attempts ? "Z-Stack send attempts" : "only the Z-Stack adapter reports send attempts",
         );
-        if (this.#zs?.tableRssi())
-            set("rssi", "limited", "only the last frame per device, from the coordinator's device table (ZeroStack)");
-        else set("rssi", "unsupported", "the coordinator reports no RSSI per frame");
-        if (this.#zs !== null) set("zerostack", ...this.#zs.capability());
-        const ember = this.#ember;
-        if (ember === null) {
-            for (const name of ["ash_errors", "ncp_errors", "stack_status", "network_status"])
-                set(name, "unsupported", "only the EmberZNet adapter reports this");
-        } else {
-            // EmberZNet: EZSP callbacks instead of a byte stream.
-            const frames = ember.has("frames");
-            if (frames) set("frames", "available", "EmberZNet incoming message callback (LQI and RSSI)");
-            set("rssi", ...ember.capability("frames", "EmberZNet lastHopRssi of every frame"));
-            set("hops", "unsupported", "EmberZNet reports no last hop or radius per frame");
-            set("route_records", ...ember.capability("route_records", "EmberZNet route record callback"));
-            set(
-                "coordinator_reset",
-                "unsupported",
-                "EmberZNet sends no reset indication; serial link failures are ncp_errors",
-            );
-            set("join_parent", ...ember.capability("join_parent", "EmberZNet trust center join callback"));
-            set("sequence", ...ember.capability("frames", "ZCL transaction numbers of received frames"));
-            set("transport_errors", "unsupported", "UNPI framing is Z-Stack only; EmberZNet reports ash_errors");
-            processing(frames, ember.capability("frames", "")[1]);
-            set("send_status", ...ember.capability("send_status", "EmberZNet messageSent (SLStatus)"));
-            set("confirm_time", ...ember.capability("confirm_time", "from ezspSendUnicast to its messageSent"));
-            set("retries", "unsupported", "EmberZNet retries inside the NCP and reports none per request");
-            set("ash_errors", ...ember.capability("ash_errors", "error counters of the host's ASH layer"));
-            set("ncp_errors", ...ember.capability("ncp_errors", "ASH fatal errors and EZSP reset requests"));
-            set("stack_status", ...ember.capability("stack_status", "EmberZNet stack status callback"));
-            set("network_status", ...ember.capability("network_status", "EmberZNet network status callback"));
-        }
+        set("rssi", "unsupported", "the coordinator reports no RSSI per frame");
+        if (this.#reads !== null)
+            set("read_requests", "available", "read of genBasic zclVersion on request of the core");
+        else set("read_requests", "unsupported", "Zigbee2MQTT offers no MQTT message event or device list");
+        if (this.#reads === null)
+            set("table_requests", "unsupported", "Zigbee2MQTT offers no MQTT message event or device list");
+        else if (zdoSender(this.#adapter) === null)
+            set("table_requests", "unsupported", `adapter ${adapter} offers no ZDO send (sendZdo)`);
+        else set("table_requests", "available", "Mgmt_Lqi and Mgmt_Rtg pages on request of the core");
+        // Then the coordinator diagnostics adapters, which may replace the values above.
+        this.#diagnostics?.capabilities(set, processing);
         const key = JSON.stringify(caps);
         if (key === this.#lastCaps) return;
         this.#lastCaps = key;

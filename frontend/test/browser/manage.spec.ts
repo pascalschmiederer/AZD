@@ -106,7 +106,7 @@ test("readers see no actions; replay locks them", async ({ page }) => {
     await expect(page.getByText("Meldet an Zigbee2MQTT")).toBeVisible();
     await expect(page.getByRole("button", { name: /Vom Gerät abrufen/ })).toHaveCount(0);
     await openDevice(page, "&replay=1");
-    await expect(page.getByText("Replay – Aktionen sind gesperrt, AZD sendet nichts.")).toBeVisible();
+    await expect(page.getByText("Replay – Aktionen gesperrt, AZD sendet nichts.")).toBeVisible();
     await expect(page.getByRole("button", { name: /Vom Gerät abrufen/ })).toHaveCount(0);
 });
 

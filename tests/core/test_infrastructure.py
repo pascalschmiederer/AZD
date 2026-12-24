@@ -690,6 +690,8 @@ def test_coordinator_hang_gives_one_suspected_event_and_no_device_changes(tmp_pa
         during["ratings"] = {d["ieee"]: d for d in result["devices"]}
         during["status"] = await _call(session, "system/status")
         during["path"] = await _call(session, "infrastructure/path", instance_id=REPLAY_INSTANCE_ID)
+        summary = await _call(session, "stats/summary", instance_id=REPLAY_INSTANCE_ID)
+        during["stable"] = summary["network"]["stable_since"]
 
     async def run() -> None:
         session = await _replay(path, at={80 * MINUTE: check})
@@ -711,6 +713,17 @@ def test_coordinator_hang_gives_one_suspected_event_and_no_device_changes(tmp_pa
         instance = during["status"]["instances"][0]["self_diagnosis"]
         assert instance["coordinator"]["state"] == "unresponsive"
         assert any(i["kind"] == "coordinator_unresponsive" for i in during["path"]["incidents"])
+        # "Stable since" names the open incident and when it began (window start).
+        stable = during["stable"]
+        assert stable["stable"] is False
+        assert stable["open"] == [
+            {
+                "type": "infrastructure",
+                "kind": "coordinator_unresponsive",
+                "since": problems[1].details["from"],
+            }
+        ]
+        assert stable["disturbed_since"] == problems[1].details["from"]
         # nothing is sent to the coordinator by itself (the replay transport
         # counts every attempt to send).
         assert session.transport.refused_publishes == 0

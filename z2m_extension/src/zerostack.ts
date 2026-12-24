@@ -22,14 +22,20 @@
  *   coordinator's device table every `topo_interval` s (`zs_topology`) and the repeats
  *   it dropped (`zs_duplicates`, firmware 1.1+). Group sends are kept out (their
  *   confirms carry a group id, not a device address).
+ * - A reading that fails three times in a row (device table, duplicate counters) is
+ *   paused, not given up: it is tried again with a growing gap (up to an hour), and
+ *   why it failed goes to the core (`topo_error`, `topo_retry_at`), so a missing RSSI
+ *   is explained in the interface even when Zigbee2MQTT logs errors only.
  *
  * Protocol constants and parsers are derived from z2m_ha_timing.js of the previous
  * project (z2m_ha, MIT, see NOTICE); the commands are undocumented, so every reply is
  * length-checked and anything unexpected switches the feature off, never the collector.
  */
 
+import type { CapabilitySet, CoordinatorDiagnostics, DiagnosticsAdapter, DiagnosticsContext } from "./diagnostics.ts";
 import type { CollectorEvent, ZsDetected, ZsLink, ZsState, ZsTopologyEntry } from "./events.ts";
-import { unpiFrame } from "./unpi.ts";
+import { intIn } from "./events.ts";
+import { AF_DATA_CONFIRM, SYS_RESET_IND, unpiFrame } from "./unpi.ts";
 
 const SYS_SREQ = 0x21;
 const SYS_SRSP = 0x61;
@@ -80,7 +86,35 @@ const NO_ACK = 0x7f;
 const STATUS_NO_ROUTE = 0xcd;
 const GROUP_GUARD_MAX = 64;
 const MAX_DEVICES = 1024;
-const FAILS_OFF = 3;
+/** Failures in a row after which a reading is paused and retried with a growing gap. */
+export const FAILS_PAUSE = 3;
+/** Longest gap between two tries of a paused reading. */
+export const RETRY_MAX_MS = 3_600_000;
+/** A reply this long after its limit still counts as a late answer of that request. */
+const LATE_WINDOW_MS = 30_000;
+
+/**
+ * Gap before the next try of a reading that failed `fails` times in a row: the normal
+ * period below FAILS_PAUSE, then doubling from twice the period, at most RETRY_MAX_MS.
+ */
+export function retryDelayMs(periodMs: number, fails: number): number {
+    if (fails < FAILS_PAUSE) return periodMs;
+    return Math.min(RETRY_MAX_MS, periodMs * 2 ** (fails - FAILS_PAUSE + 1));
+}
+
+/** Health of one periodic reading (device table or duplicate counters). */
+interface ReadHealth {
+    fails: number;
+    /** Short code of the last failure, null after a good reading. */
+    error: string | null;
+    /** Paused after FAILS_PAUSE failures; tried again at `retryAt`. */
+    paused: boolean;
+    retryAt: number | null;
+}
+
+function freshHealth(): ReadHealth {
+    return { fails: 0, error: null, paused: false, retryAt: null };
+}
 
 /** `SYS_ZS_CAPS` as an UNPI SREQ; `want` is masked to ZS_WANT_ALLOWED, nothing else can be sent. */
 export function zsCapsFrame(want: number): Uint8Array {
@@ -321,11 +355,11 @@ export class ZeroStack {
     #nodes: number | null = null;
     #topoAt: number | null = null;
     #topoN: number | null = null;
-    #topoFails = 0;
-    #topoOff = false;
-    #dupFails = 0;
-    #dupOff = false;
+    #topo: ReadHealth = freshHealth();
+    #dup: ReadHealth = freshHealth();
     #dupBusy = false;
+    /** The last request that ran into its limit: a reply to it is a late answer. */
+    #timedOut: { cmd1: number; at: number } | null = null;
     #links = new Map<string, LinkCounts>();
     #groupSends = new Map<number, number>();
 
@@ -362,9 +396,14 @@ export class ZeroStack {
         return ["unknown", "not checked yet; the check is started by the user"];
     }
 
-    /** The coordinator's device table is read: per-device RSSI of the last frame. */
-    tableRssi(): boolean {
-        return this.#state === "on" && (this.#have & ZS_CAPS_TOPOLOGY) !== 0 && !this.#topoOff;
+    /**
+     * The coordinator's device table (per-device RSSI of the last frame): `on` while it
+     * is read, `paused` while reading it fails and is retried later, else `off`.
+     */
+    table(): "on" | "paused" | "off" {
+        if (this.#state !== "on" || (this.#have & ZS_CAPS_TOPOLOGY) === 0) return "off";
+        if (((this.#features ?? 0) & ZS_CAPS_TOPOLOGY) === 0) return "off";
+        return this.#topo.paused ? "paused" : "on";
     }
 
     /** Reports the first state; sends nothing to the coordinator. */
@@ -590,8 +629,8 @@ export class ZeroStack {
             ...(this.#state === "on" && this.#nodes !== null ? { nodes: this.#nodes } : {}),
             ...(this.#topoAt === null ? {} : { topo_at: this.#topoAt }),
             ...(this.#topoN === null ? {} : { topo_n: this.#topoN }),
-            ...(this.#topoOff ? { topo_off: true } : {}),
-            ...(this.#dupOff ? { dup_off: true } : {}),
+            ...healthFields("topo", this.#topo),
+            ...healthFields("dup", this.#dup),
         };
         const { t: _t, ...rest } = event;
         const key = JSON.stringify(rest);
@@ -704,6 +743,9 @@ export class ZeroStack {
                 return;
             }
             this.#retries = 0;
+            // A new negotiation (switch-on, coordinator restart) starts every reading afresh.
+            this.#topo = freshHealth();
+            this.#dup = freshHealth();
             this.#have = caps2.have;
             this.#features = caps2.features;
             this.#nodes = caps2.nodes;
@@ -811,7 +853,10 @@ export class ZeroStack {
                 settle(value);
             },
         };
-        pending.timer = this.#d.setTimeout(() => pending.resolve(null), ZS_TIMING.srspTimeoutMs);
+        pending.timer = this.#d.setTimeout(() => {
+            if (!pending.done) this.#timedOut = { cmd1, at: this.#d.wall() };
+            pending.resolve(null);
+        }, ZS_TIMING.srspTimeoutMs);
         this.#pending = pending;
         return { promise, cancel: () => pending.resolve(null) };
     }
@@ -944,8 +989,30 @@ export class ZeroStack {
 
     #deliver(frame: Uint8Array): void {
         const pending = this.#pending;
-        if (pending === null || pending.cmd1 !== frame[3]) return;
+        if (pending === null || pending.cmd1 !== frame[3]) {
+            this.#lateAnswer(frame[3] as number);
+            return;
+        }
         pending.resolve(Uint8Array.from(frame.subarray(4, 4 + (frame[1] as number))));
+    }
+
+    /**
+     * A reply to a request that already ran into its limit: the coordinator answers,
+     * only too slowly. The failure is then reported as `slow_answer` instead of `timeout`.
+     */
+    #lateAnswer(cmd1: number): void {
+        const timedOut = this.#timedOut;
+        if (timedOut === null || timedOut.cmd1 !== cmd1) return;
+        this.#timedOut = null;
+        const late = this.#d.wall() - timedOut.at + ZS_TIMING.srspTimeoutMs;
+        if (late > ZS_TIMING.srspTimeoutMs + LATE_WINDOW_MS) return;
+        const health = cmd1 === ZS_TOPOLOGY ? this.#topo : cmd1 === ZS_DUP_STATS ? this.#dup : null;
+        if (health === null || health.error !== "timeout") return;
+        health.error = "slow_answer";
+        this.#d.info(
+            `ZeroStack: a late answer to 0x${cmd1.toString(16)} came after ${late} ms (limit ${ZS_TIMING.srspTimeoutMs} ms)`,
+        );
+        this.#report();
     }
 
     #stopPolling(): void {
@@ -956,12 +1023,65 @@ export class ZeroStack {
 
     #armTopology(ms: number): void {
         this.#clearTimer("topo");
-        if (!this.#enabled() || this.#state !== "on" || this.#topoOff) return;
+        if (!this.#enabled() || this.#state !== "on") return;
         if ((this.#have & ZS_CAPS_TOPOLOGY) === 0 || ((this.#features ?? 0) & ZS_CAPS_TOPOLOGY) === 0) return;
-        this.#topoTimer = this.#d.setTimeout(() => {
-            this.#topoTimer = null;
-            void this.#run(() => this.#topology()).then(() => this.#armTopology(this.#topoInterval * 1000));
-        }, ms);
+        // A paused reading keeps its retry time, also when the interval is changed meanwhile.
+        const wait = this.#topo.paused && this.#topo.retryAt !== null ? this.#retryWait(this.#topo) : ms;
+        this.#topoTimer = this.#d.setTimeout(
+            () => {
+                this.#topoTimer = null;
+                void this.#run(() => this.#topology()).then(() =>
+                    this.#armTopology(retryDelayMs(this.#topoInterval * 1000, this.#topo.fails)),
+                );
+            },
+            Math.max(0, wait),
+        );
+    }
+
+    /**
+     * Time until the next try of a paused reading, at most RETRY_MAX_MS. The retry time
+     * is wall-clock time (it goes to the core); a clock set back must not push the next
+     * try further away than the longest gap, so it is moved closer (also in the report).
+     */
+    #retryWait(health: ReadHealth): number {
+        if (health.retryAt === null) return 0;
+        const now = this.#d.wall();
+        if (health.retryAt - now > RETRY_MAX_MS) health.retryAt = now + RETRY_MAX_MS;
+        return Math.max(0, health.retryAt - now);
+    }
+
+    /**
+     * One failed reading: counted; from the third in a row the reading is paused and
+     * tried again later (`retryDelayMs`). The first pause is a warning in the log.
+     */
+    #failed(which: "topo" | "dup", health: ReadHealth, error: string, periodMs: number): void {
+        health.fails++;
+        health.error = error;
+        if (health.fails < FAILS_PAUSE) {
+            this.#report();
+            return;
+        }
+        const delay = retryDelayMs(periodMs, health.fails);
+        health.retryAt = this.#d.wall() + delay;
+        if (!health.paused) {
+            health.paused = true;
+            const what = which === "topo" ? "the device table (topology dump)" : "the duplicate counters";
+            this.#d.warn(
+                `ZeroStack: reading ${what} failed ${health.fails} times in a row (${error}); ` +
+                    `paused, next try in ${Math.round(delay / 1000)} s with a growing gap`,
+            );
+        }
+        this.#report();
+    }
+
+    #succeeded(which: "topo" | "dup", health: ReadHealth): void {
+        if (health.fails === 0) return;
+        if (health.paused) {
+            const what = which === "topo" ? "device table" : "duplicate counters";
+            this.#d.info(`ZeroStack: the ${what} can be read again after ${health.fails} failures`);
+        }
+        Object.assign(health, freshHealth());
+        this.#report();
     }
 
     #armWindow(): void {
@@ -1008,11 +1128,11 @@ export class ZeroStack {
             let generation: number | null = null;
             let pages = 0;
             let restart = false;
-            let failed = false;
+            let failed: string | null = null;
             for (;;) {
                 if (!this.#enabled() || this.#state !== "on") return;
                 if (pages >= TOPO_MAX_PAGES) {
-                    failed = true;
+                    failed = "pages";
                     break;
                 }
                 pages++;
@@ -1023,7 +1143,12 @@ export class ZeroStack {
                 );
                 const page = raw === null ? null : parseTopologyPage(raw);
                 if (page === null) {
-                    failed = true;
+                    failed = replyError(raw);
+                    if (this.#topo.fails === 0)
+                        this.#d.info(
+                            `ZeroStack: device table page ${pages} (cursor ${cursor}) failed: ${failed}` +
+                                (raw === null ? "" : ` (${hex(raw.subarray(0, 16))})`),
+                        );
                     break;
                 }
                 if (generation !== null && page.generation !== generation && attempt === 0) {
@@ -1034,22 +1159,17 @@ export class ZeroStack {
                 entries.push(...page.entries);
                 if (page.next === 0xffff) break;
                 if (page.next <= cursor) {
-                    failed = true;
+                    failed = "cursor";
                     break;
                 }
                 cursor = page.next;
             }
             if (restart) continue;
-            if (failed) {
-                this.#topoFails++;
-                if (this.#topoFails >= FAILS_OFF && !this.#topoOff) {
-                    this.#topoOff = true;
-                    this.#d.warn("ZeroStack: the topology dump failed three times in a row; off for this run");
-                    this.#report();
-                }
+            if (failed !== null) {
+                this.#failed("topo", this.#topo, failed, this.#topoInterval * 1000);
                 return;
             }
-            this.#topoFails = 0;
+            this.#succeeded("topo", this.#topo);
             this.#acceptTopology(entries, generation ?? 0, pages);
             return;
         }
@@ -1081,7 +1201,8 @@ export class ZeroStack {
 
     /** Read and clear the duplicate counters once per window. */
     #readDuplicates(): void {
-        if (this.#state !== "on" || this.#dupOff || this.#dupBusy) return;
+        if (this.#state !== "on" || this.#dupBusy) return;
+        if (this.#dup.paused && this.#retryWait(this.#dup) > 0) return;
         if ((this.#have & ZS_CAPS_DUP_STATS) === 0 || ((this.#features ?? 0) & ZS_CAPS_DUP_STATS) === 0) return;
         this.#dupBusy = true;
         void this.#run(async () => {
@@ -1091,15 +1212,10 @@ export class ZeroStack {
                 const raw = await this.#exchange(znp, ZS_DUP_STATS, unpiFrame(SYS_SREQ, ZS_DUP_STATS, [0x00]));
                 const stats = raw === null ? null : parseDupStats(raw);
                 if (stats === null) {
-                    this.#dupFails++;
-                    if (this.#dupFails >= FAILS_OFF && !this.#dupOff) {
-                        this.#dupOff = true;
-                        this.#d.warn("ZeroStack: the duplicate counters failed three times in a row; off for this run");
-                        this.#report();
-                    }
+                    this.#failed("dup", this.#dup, replyError(raw), ZS_TIMING.windowMs);
                     return;
                 }
-                this.#dupFails = 0;
+                this.#succeeded("dup", this.#dup);
                 const entries: Array<{ ieee: string; aps: number; nwk: number }> = [];
                 for (const e of stats.entries) {
                     const ieee = this.#d.ieeeOf(e.nwk);
@@ -1113,6 +1229,102 @@ export class ZeroStack {
             }
         });
     }
+}
+
+// ------------------------------------------------------------------ diagnostics adapter
+
+/** ZeroStack as a coordinator diagnostics adapter (coordinators.ts). */
+class ZeroStackDiagnostics implements CoordinatorDiagnostics {
+    readonly #zs: ZeroStack;
+
+    constructor(ctx: DiagnosticsContext) {
+        this.#zs = new ZeroStack(ctx.adapter, ctx.adapterName, {
+            emit: (event) => {
+                ctx.emit(event);
+                if (event.type === "zerostack") ctx.capabilitiesChanged();
+            },
+            fault: (error) => ctx.fault(error),
+            info: (message) => ctx.info(message),
+            warn: (message) => ctx.warn(message),
+            wall: () => ctx.wall(),
+            setTimeout: (fn, ms) => ctx.setTimeout(fn, ms),
+            clearTimeout: (timer) => ctx.clearTimeout(timer),
+            ieeeOf: (nwk) => ctx.ieeeOf(nwk),
+            hasStream: () => ctx.hasStream(),
+        });
+    }
+
+    /** Reports the first state; sends nothing to the coordinator. */
+    install(): void {
+        this.#zs.start();
+    }
+
+    capabilities(caps: CapabilitySet): void {
+        const table = this.#zs.table();
+        if (table === "on")
+            caps.set(
+                "rssi",
+                "limited",
+                "only the last frame per device, from the coordinator's device table (ZeroStack)",
+            );
+        else if (table === "paused")
+            // Not "unsupported": the source exists, it only cannot be read right now.
+            caps.set(
+                "rssi",
+                "unknown",
+                "the coordinator's device table cannot be read right now; it is tried again later",
+            );
+        caps.set("zerostack", ...this.#zs.capability());
+    }
+
+    onUnpiFrame(cmd0: number, cmd1: number, data: Uint8Array): void {
+        if (cmd0 === AF_DATA_CONFIRM[0] && cmd1 === AF_DATA_CONFIRM[1]) this.#zs.onConfirm(data);
+        else if (cmd0 === SYS_RESET_IND[0] && cmd1 === SYS_RESET_IND[1]) this.#zs.onReset();
+    }
+
+    /** The only two actions of the config topic (docs/SAMMLER_VERTRAG.md). */
+    onConfig(request: Readonly<Record<string, unknown>>): void {
+        if (request.action === "zerostack_check") {
+            this.#zs.check();
+        } else if (request.action === "zerostack_config" && typeof request.telemetry === "boolean") {
+            const interval = intIn(request.topo_interval, TOPO_INTERVAL_MIN_S, TOPO_INTERVAL_MAX_S);
+            this.#zs.configure(request.telemetry, interval);
+        }
+    }
+
+    stop(): Promise<void> {
+        return this.#zs.stop();
+    }
+
+    retire(): void {
+        this.#zs.retire();
+    }
+}
+
+/**
+ * Always present: on any coordinator it answers the core's check, which decides from
+ * the coordinator's SYS_PING answer (MT_CAP_ZS), not from a firmware version.
+ */
+export const zeroStackDiagnostics: DiagnosticsAdapter = {
+    name: "zerostack",
+    create: (ctx) => new ZeroStackDiagnostics(ctx),
+};
+
+/** Short code why a reply could not be used: no answer, a status other than 0, or its shape. */
+function replyError(raw: Uint8Array | null): string {
+    if (raw === null) return "timeout";
+    if (raw.length > 0 && raw[0] !== 0) return `status_0x${(raw[0] as number).toString(16).padStart(2, "0")}`;
+    return "malformed";
+}
+
+/** Fields of the `zerostack` event for one reading; nothing while it works. */
+function healthFields(prefix: "topo" | "dup", h: ReadHealth): Record<string, unknown> {
+    return {
+        ...(h.paused ? { [`${prefix}_off`]: true } : {}),
+        ...(h.error === null ? {} : { [`${prefix}_error`]: h.error }),
+        ...(h.fails === 0 ? {} : { [`${prefix}_fails`]: h.fails }),
+        ...(h.paused && h.retryAt !== null ? { [`${prefix}_retry_at`]: h.retryAt } : {}),
+    };
 }
 
 function hex(data: Uint8Array): string {

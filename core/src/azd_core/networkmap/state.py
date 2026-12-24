@@ -143,9 +143,12 @@ class MapState:
     def of(self, instance_id: str) -> InstanceMap:
         return self.instances.setdefault(instance_id, InstanceMap())
 
-    def forget(self, instance_id: str) -> None:
-        if self.instances.pop(instance_id, None) is not None:
-            self.dirty = True
+    def remove_instance(self, instance_id: str) -> int:
+        """Drop the kept map of a deleted instance (on request); 1 if there was one."""
+        if self.instances.pop(instance_id, None) is None:
+            return 0
+        self.dirty = True
+        return 1
 
     def to_dict(self) -> dict[str, Any]:
         return {

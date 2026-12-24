@@ -70,6 +70,7 @@ LOGBOOK_TYPES = frozenset(
         EventType.PLANNED_INTERRUPTION,
         EventType.CAPTURE_DISTURBED,
         EventType.RECOVERY_ACTION,
+        EventType.FIRMWARE_CHANGED,
     }
 )
 #: Lines of event summaries in a persistent notification.

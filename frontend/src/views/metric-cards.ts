@@ -5,6 +5,7 @@
 // and period.
 
 import { css, html, nothing, type TemplateResult } from "lit";
+import type { FirmwareHistory } from "../api/firmware-types.ts";
 import {
     METRIC_PERIODS,
     type Metric,
@@ -13,6 +14,8 @@ import {
     type SummaryResult,
 } from "../api/metrics-types.ts";
 import type { InstanceStatus } from "../api/types.ts";
+import { appLink } from "../components/links.ts";
+import type { ChartMarker } from "../components/rtt-chart.ts";
 import { SafeElement } from "../components/safe-element.ts";
 import type { Source, SourceState } from "../data/source.ts";
 import type { Translator } from "../i18n.ts";
@@ -25,6 +28,7 @@ import {
 } from "../icons.ts";
 import { shared } from "../styles.ts";
 import { loadingLine } from "./actions.ts";
+import { versionText } from "./firmware-format.ts";
 import { originText, reasonText, showMetric } from "./metric-format.ts";
 
 const PERIOD_KEY = "azd.metrics.period.v1";
@@ -47,7 +51,7 @@ export function choosePeriod(
 /**
  * The metrics are read again this often while the page is visible, per period: a long
  * period changes little per minute and costs the core most (docs/DATENMODELL.md,
- * "Antwortzeitverlauf"). Reconnects and returning to the page read at once (store).
+ * "Response time series"). Reconnects and returning to the page read at once (store).
  */
 export const METRICS_REFRESH_MS: Record<MetricPeriod, number> = {
     "1h": 60_000,
@@ -289,12 +293,36 @@ abstract class MetricsBase extends SafeElement {
             <azd-icon .path=${CARD_ICONS[key] ?? mdiTimerOutline}></azd-icon>
             <span class="label">${label}</span>
             <span class="value ${shown.ok ? "" : "none"}">${shown.value}</span>
-            <span class="muted small">${shown.detail}</span>
+            <span class="muted small"
+                >${
+                    shown.parts
+                        ? html`${shown.parts.map((p) => html`${p.sep}${appLink(this.ctx, p.route, p.text)}`)}${
+                              shown.tail ? ` · ${shown.tail}` : ""
+                          }`
+                        : shown.detail
+                }</span
+            >
             <span class="muted origin">${originText(i18n, metric, this.period, this.asOf)}</span>
         </div>`;
     }
 
-    protected renderChart(state: SourceState<SeriesResult>, label: string): TemplateResult {
+    /** Firmware changes of the coordinator as markers of the chart. */
+    protected firmwareMarkers(instanceId: string): ChartMarker[] {
+        const { i18n } = this.ctx;
+        const history = this.watch(
+            this.ctx.store.query<FirmwareHistory>("firmware/history", { instance_id: instanceId }),
+        ).data;
+        return (history?.changes ?? []).map((c) => ({
+            at: c.at,
+            label: i18n.t("chart.marker.firmware", { from: versionText(i18n, c.from), to: versionText(i18n, c.to) }),
+        }));
+    }
+
+    protected renderChart(
+        state: SourceState<SeriesResult>,
+        label: string,
+        markers: ChartMarker[] = [],
+    ): TemplateResult {
         const { i18n } = this.ctx;
         const waiting = this.stateOf(state);
         if (waiting) return waiting;
@@ -313,6 +341,7 @@ abstract class MetricsBase extends SafeElement {
                 drawable
                     ? html`<azd-rtt-chart
                           .series=${series}
+                          .markers=${markers}
                           .i18n=${i18n}
                           label=${label}
                           @chart-zoom=${(e: CustomEvent<{ from: number; to: number } | null>) => this.onZoom(e.detail)}
@@ -408,7 +437,7 @@ export class AzdMetricOverview extends MetricsBase {
                       </div>`
             }
             <div class="pair">
-                <azd-card .heading=${`${name}${i18n.t("chart.title")}`}>${this.renderChart(series, chartLabel)}</azd-card>
+                <azd-card .heading=${`${name}${i18n.t("chart.title")}`}>${this.renderChart(series, chartLabel, this.firmwareMarkers(this.instance.id))}</azd-card>
                 <slot name="side"></slot>
             </div>
         `;
@@ -464,7 +493,7 @@ export class AzdMetricDevice extends MetricsBase {
                 </div>`
             }
             <h3>${i18n.t("chart.title")}</h3>
-            ${this.renderChart(series, chartLabel)}
+            ${this.renderChart(series, chartLabel, this.firmwareMarkers(this.instanceId))}
         </azd-card>`;
     }
 }

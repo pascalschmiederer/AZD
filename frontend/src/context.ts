@@ -26,7 +26,11 @@ export function chosenInstances(ctx: AppContext): InstanceStatus[] {
     return ctx.instanceId ? all.filter((i) => i.id === ctx.instanceId) : all;
 }
 
-/** Link to the collector installation guide (Vorgabe 5). */
 // biome-ignore format: the address is rewritten on export and must keep its layout
-export const COLLECTOR_DOC_URL =
-    "https://github.com/pascalschmiederer/AZD/blob/main/docs/SAMMLER_INSTALLATION.md";
+const DOCS_URL =
+    "https://github.com/pascalschmiederer/AZD/blob/main/docs/";
+
+/** Link to the collector installation guide in the language of the panel (Vorgabe 5). */
+export function collectorDocUrl(i18n: Translator): string {
+    return DOCS_URL + i18n.t("collector_install.doc_file");
+}

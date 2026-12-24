@@ -8,6 +8,7 @@ dispatches these four types here. Every field is checked; a broken event raises
 
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
@@ -22,6 +23,7 @@ STATES = frozenset({"off", "starting", "on", "unsupported", "refused", "error"})
 COUNT_MAX = 2**31 - 1
 MAX_TOPOLOGY = 1024
 MAX_DUPLICATES = 32
+_CODE = re.compile(r"[a-z0-9_]{1,32}")
 
 
 @dataclass(frozen=True, slots=True)
@@ -77,7 +79,29 @@ def _status(raw: Mapping[str, Any]) -> dict[str, Any]:
         "topo_n": _opt(raw, "topo_n", 0, 0xFFFF),
         "topo_off": raw.get("topo_off") is True,
         "dup_off": raw.get("dup_off") is True,
+        # Optional (older collectors do not send them): why a reading
+        # failed, how often in a row, and when a paused reading is tried again.
+        "topo_error": _code(raw, "topo_error"),
+        "dup_error": _code(raw, "dup_error"),
+        "topo_fails": _opt(raw, "topo_fails", 1, COUNT_MAX),
+        "dup_fails": _opt(raw, "dup_fails", 1, COUNT_MAX),
+        "topo_retry_at": _epoch(raw, "topo_retry_at"),
+        "dup_retry_at": _epoch(raw, "dup_retry_at"),
     }
+
+
+def _code(raw: Mapping[str, Any], key: str) -> str | None:
+    value = raw.get(key)
+    if value is None:
+        return None
+    if not isinstance(value, str) or _CODE.fullmatch(value) is None:
+        raise ValueError(f"{key} must be a short code")
+    return value
+
+
+def _epoch(raw: Mapping[str, Any], key: str) -> int | None:
+    value = raw.get(key)
+    return None if value is None else validate_epoch_ms(value)
 
 
 def _link(raw: Mapping[str, Any]) -> dict[str, Any]:
@@ -87,20 +111,39 @@ def _link(raw: Mapping[str, Any]) -> dict[str, Any]:
     counts = {
         k: _int(raw, k, 0, COUNT_MAX) for k in ("n", "sent", "fail", "noack", "aps", "rssi_n")
     }
-    if counts["sent"] > counts["n"] or counts["noack"] > counts["sent"]:
+    macs = [_int({"v": v}, "v", 0, COUNT_MAX) for v in mac]
+    # Every confirmation counts in ``n``; a sent frame falls in exactly one MAC class and
+    # is either acknowledged with a signal value or counted in ``noack``. Without these
+    # bounds the history could show more retried frames than sent ones.
+    if (
+        counts["sent"] > counts["n"]
+        or counts["fail"] > counts["n"]
+        or counts["noack"] > counts["sent"]
+        or sum(macs) != counts["sent"]
+        or counts["rssi_n"] > counts["sent"] - counts["noack"]
+    ):
         raise ValueError("inconsistent counters")
     rssi_sum = raw.get("rssi_sum")
     if not isinstance(rssi_sum, int) or isinstance(rssi_sum, bool):
         raise ValueError("rssi_sum must be an integer")
-    if abs(rssi_sum) > 128 * counts["rssi_n"]:
+    rssi_n = counts["rssi_n"]
+    rssi_min = _opt(raw, "rssi_min", -128, 127)
+    rssi_last = _opt(raw, "rssi_last", -128, 127)
+    if not -128 * rssi_n <= rssi_sum <= 127 * rssi_n:
         raise ValueError("rssi_sum out of range")
+    if rssi_n == 0 and (rssi_min is not None or rssi_last is not None):
+        raise ValueError("rssi values without acknowledged frames")
+    if rssi_min is not None and (
+        rssi_min * rssi_n > rssi_sum or (rssi_last is not None and rssi_last < rssi_min)
+    ):
+        raise ValueError("rssi_min above the mean or the last value")
     return {
         "ieee": _ieee(raw.get("ieee")),
         **counts,
-        "mac": [_int({"v": v}, "v", 0, COUNT_MAX) for v in mac],
+        "mac": macs,
         "rssi_sum": rssi_sum,
-        "rssi_min": _opt(raw, "rssi_min", -128, 127),
-        "rssi_last": _opt(raw, "rssi_last", -128, 127),
+        "rssi_min": rssi_min,
+        "rssi_last": rssi_last,
     }
 
 

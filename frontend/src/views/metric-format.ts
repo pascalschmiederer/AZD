@@ -2,8 +2,9 @@
 // metric exactly as stats/summary delivers it. Missing values keep their state and
 // reason and never become 0; every value names provenance and period.
 
-import type { Metric, MetricPeriod } from "../api/metrics-types.ts";
+import type { Metric, MetricPeriod, OpenDisturbance } from "../api/metrics-types.ts";
 import type { Translator } from "../i18n.ts";
+import type { Route } from "../router.ts";
 
 /** Core reasons (English) with a translation; others fall back to the text of the state. */
 const REASONS: Record<string, string> = {
@@ -38,10 +39,61 @@ export function reasonText(i18n: Translator, metric: Metric): string {
     return i18n.t(`metric.reason.state.${metric.state}`);
 }
 
+/** One named open disturbance of "stabil seit", with where to look and the separator before it. */
+export interface DisturbancePart {
+    text: string;
+    route: Route;
+    sep: string;
+}
+
 interface Shown {
     value: string;
     detail: string;
     ok: boolean;
+    /** "stabil seit" while disturbed: what is open, as links; ``tail`` follows them ("seit 13:52"). */
+    parts?: DisturbancePart[];
+    tail?: string;
+}
+
+/** "13:52" today, otherwise date and time without seconds. */
+export function shortTime(i18n: Translator, ms: number, now: number = Date.now()): string {
+    const day = (t: number) => new Date(t).toDateString();
+    const options: Intl.DateTimeFormatOptions =
+        day(ms) === day(now) ? { timeStyle: "short" } : { dateStyle: "short", timeStyle: "short" };
+    return new Intl.DateTimeFormat(i18n.language, options).format(new Date(ms));
+}
+
+/**
+ * The open disturbances of "stabil seit" in words, each leading to where it is seen:
+ * "2 Geräte mit Warnung, 1 kritisch" to the diagnosis filtered to that level, an
+ * infrastructure incident ("Coordinator reagiert nicht") to the coordinator stop.
+ */
+export function disturbanceParts(i18n: Translator, open: readonly OpenDisturbance[] | undefined): DisturbancePart[] {
+    const parts: DisturbancePart[] = [];
+    for (const item of open ?? []) {
+        const sep = parts.length ? " · " : "";
+        if (item.type === "device_rating") {
+            let first = true;
+            for (const level of ["warning", "critical"] as const) {
+                const count = item.counts[level] ?? 0;
+                if (count === 0) continue;
+                const key = !first && level === "critical" ? "critical_more" : count === 1 ? `${level}_one` : level;
+                parts.push({
+                    text: i18n.t(`metric.stable.${key}`, { count: i18n.number(count) }),
+                    route: { view: "diagnosis", stop: "devices", filter: level },
+                    sep: first ? sep : ", ",
+                });
+                first = false;
+            }
+        } else if (item.type === "infrastructure") {
+            parts.push({
+                text: i18n.textOr(`infra.kind.${item.kind}`, item.kind),
+                route: { view: "diagnosis", stop: "coordinator" },
+                sep,
+            });
+        }
+    }
+    return parts;
 }
 
 function percent(i18n: Translator, value: unknown): string {
@@ -99,12 +151,21 @@ export function showMetric(i18n: Translator, key: string, metric: Metric | undef
                 ok: true,
             };
         case "stable_since":
-            if (metric.stable === false)
+            if (metric.stable === false) {
+                const parts = disturbanceParts(i18n, metric.open as OpenDisturbance[] | undefined);
+                const since = metric.disturbed_since as number | null | undefined;
+                const tail =
+                    typeof since === "number" ? i18n.t("metric.stable.exact", { time: shortTime(i18n, since) }) : "";
+                const named = parts.map((p) => p.sep + p.text).join("");
                 return {
                     value: i18n.t("metric.stable.disturbed"),
-                    detail: i18n.t("metric.stable.disturbed_detail"),
+                    detail: named
+                        ? [named, tail].filter(Boolean).join(" · ")
+                        : i18n.t("metric.stable.disturbed_detail"),
                     ok: true,
+                    ...(named ? { parts, tail } : {}),
                 };
+            }
             return {
                 value: i18n.ago(metric.since as number),
                 detail: i18n.t(metric.qualifier === "at_least" ? "metric.stable.at_least" : "metric.stable.exact", {

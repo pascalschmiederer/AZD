@@ -17,6 +17,7 @@ import {
     parseCapsReply,
     parseExtConfirm,
     parseTopologyPage,
+    RETRY_MAX_MS,
     ZS_NEVER,
     ZS_WANT_ALLOWED,
     zsCapsFrame,
@@ -28,6 +29,7 @@ import {
     harness,
     IEEE_A,
     IEEE_R,
+    logger,
     NWK_A,
     NWK_R,
     ZStackAdapter as ZStackBase,
@@ -46,8 +48,18 @@ class SimZnp {
     /** What the coordinator grants for a request (default: exactly what was asked). */
     grant: (want: number) => number = (want) => want;
     answerCaps = true;
+    /** Status byte of the SYS_ZS_CAPS reply (other than 0: the coordinator rejects it). */
+    capsStatus = 0;
     /** The topology dump is never answered (each page runs into the 2 s limit). */
     topoSilent = false;
+    /** Entries per topology page (13 at most, as the firmware sends). */
+    pageSize = 13;
+    /** Pages from this cursor on fail as `topoFail` says (Infinity: never). */
+    topoFailFrom = Number.POSITIVE_INFINITY;
+    topoFail: "silent" | "status" | "late" = "silent";
+    /** Cursors of the topology requests, in order. */
+    topoCursors: number[] = [];
+    clock: { setTimeout(fn: () => void, ms: number): unknown } | null = null;
     have = 0;
     pings = 0;
     pingFails = false;
@@ -94,17 +106,31 @@ class SimZnp {
         if (cmd1 === 0x73) {
             if (!this.answerCaps) return;
             this.have = this.grant(data[1] as number);
-            this.#reply(0x73, [0, 1, this.have, 0, 0, 3, 0, FEATURES, 0, 0, 0]);
+            this.#reply(0x73, [this.capsStatus, 1, this.have, 0, 0, 3, 0, FEATURES, 0, 0, 0]);
         } else if (cmd1 === 0x72) {
             if (this.topoSilent) return;
+            const cursor = (data[0] as number) | ((data[1] as number) << 8);
+            this.topoCursors.push(cursor);
+            if (cursor >= this.topoFailFrom) {
+                if (this.topoFail === "status") this.#reply(0x72, [0x01, 7, 0, 0xff, 0xff, 0]);
+                else if (this.topoFail === "late" && this.clock !== null)
+                    this.clock.setTimeout(() => this.#reply(0x72, [0, 7, 0, 0xff, 0xff, 0]), 2_500);
+                return;
+            }
+            const page = this.topology.slice(cursor, cursor + this.pageSize);
+            const next = cursor + this.pageSize < this.topology.length ? cursor + this.pageSize : 0xffff;
             const rows: number[] = [];
-            for (const r of this.topology) {
+            for (const r of page) {
                 rows.push(r.nwk & 0xff, r.nwk >> 8);
                 for (let i = 16; i >= 2; i -= 2) rows.push(Number.parseInt(r.ieee.slice(i, i + 2), 16));
                 rows.push(r.lastHop & 0xff, r.lastHop >> 8, r.rssi & 0xff, r.lqi, r.hops, 0, 30, 0);
             }
-            this.#reply(0x72, [0, 7, 0, 0xff, 0xff, this.topology.length, ...rows]);
+            this.#reply(0x72, [0, 7, 0, next & 0xff, next >> 8, page.length, ...rows]);
         } else if (cmd1 === 0x74) {
+            if ((this as unknown as { dupFail?: boolean }).dupFail) {
+                this.#reply(0x74, [0x01, 0, 0, 0]);
+                return;
+            }
             const rows: number[] = [];
             for (const e of this.dup.entries) rows.push(e.nwk & 0xff, e.nwk >> 8, e.aps, e.nwk2);
             this.#reply(0x74, [0, this.dup.entries.length, this.dup.overflow & 0xff, this.dup.overflow >> 8, ...rows]);
@@ -129,6 +155,7 @@ class ZStackAdapter extends ZStackBase {
 async function zs(): Promise<Harness & { sim: SimZnp; adapter: ZStackAdapter }> {
     const adapter = new ZStackAdapter();
     const h = harness(adapter);
+    adapter.sim.clock = h.clock;
     await h.collector.start();
     return Object.assign(h, { sim: adapter.sim, adapter });
 }
@@ -371,6 +398,37 @@ test("no answer to SYS_ZS_CAPS: error, want = 0, nothing polled", async () => {
     await h.collector.stop();
 });
 
+test("an answer to SYS_PING without capabilities is a failed check, nothing more is sent", async () => {
+    const h = await zs();
+    h.sim.capabilities = "unknown" as unknown as number;
+    config(h, { action: "zerostack_check" });
+    await h.clock.advance(1_000);
+    const status = await lastStatus(h);
+    assert.equal(status.check_error, "no capabilities in the answer");
+    assert.equal(status.detected, "unknown");
+    assert.deepEqual(h.sim.writes, []);
+    checkBatches(h);
+    await h.collector.stop();
+});
+
+test("a rejected SYS_ZS_CAPS (status other than 0): error, want = 0, nothing polled", async () => {
+    const h = await zs();
+    h.sim.capsStatus = 0xc2;
+    config(h, { action: "zerostack_config", telemetry: true });
+    await h.clock.advance(10_000);
+    assert.equal((await lastStatus(h)).state, "error");
+    const caps = h.sim.raw().filter(([cmd]) => cmd === 0x73);
+    assert.equal(caps.at(-1)?.[1][1], 0, "want = 0 after the rejection");
+    await h.clock.advance(10 * 60_000);
+    assert.ok(
+        h.sim.raw().every(([cmd]) => cmd === 0x73),
+        "no topology or duplicate reads",
+    );
+    assert.deepEqual(h.sim.herdsmanFrames, [], "no ZeroStack reply reached herdsman");
+    checkBatches(h);
+    await h.collector.stop();
+});
+
 test("a coordinator restart is negotiated again; stop sends want = 0", async () => {
     const h = await zs();
     config(h, { action: "zerostack_config", telemetry: true });
@@ -404,6 +462,130 @@ test("switching on reports 'starting' at once, so the core never takes the old '
     const first = after.slice(status.length).find((e: { telemetry: boolean }) => e.telemetry);
     assert.equal(first?.state, "starting");
     assert.equal(after.at(-1).state, "on");
+    await h.collector.stop();
+});
+
+/** `n` devices the coordinator hears directly, with distinct addresses. */
+function manyDevices(n: number): SimZnp["topology"] {
+    return Array.from({ length: n }, (_, i) => ({
+        nwk: 0x1000 + i,
+        ieee: `0x00124b00000${(0x10000 + i).toString(16)}`,
+        lastHop: 0x1000 + i,
+        rssi: -60 - (i % 20),
+        lqi: 200 - i,
+        hops: 1,
+    }));
+}
+
+test("a device table over several pages is read page by page", async () => {
+    const h = await zs();
+    h.sim.topology = manyDevices(30);
+    config(h, { action: "zerostack_config", telemetry: true, topo_interval: 60 });
+    await h.clock.advance(2_100 + 3_500);
+    assert.deepEqual(h.sim.topoCursors, [0, 13, 26], "one request per page, cursor from the page before");
+    await h.clock.advance(5_000);
+    const [topo] = h.mqtt.events("zs_topology");
+    assert.equal(topo.pages, 3);
+    assert.equal(topo.entries.length, 30);
+    assert.ok(topo.entries.every((e: { last_hop: string }) => e.last_hop === "self"));
+    const status = await lastStatus(h);
+    assert.equal(status.topo_n, 30);
+    assert.equal(status.topo_error, undefined);
+    checkBatches(h);
+    await h.collector.stop();
+});
+
+test("a failing device table is paused, tried again with a growing gap and reported", async () => {
+    const h = await zs();
+    h.sim.topology = manyDevices(20);
+    h.sim.topoFailFrom = 13; // the second page never comes
+    config(h, { action: "zerostack_config", telemetry: true, topo_interval: 60 });
+    await h.clock.advance(2_100 + 3_000 + 2_100); // negotiated, first reading failed on page 2
+    let status = await lastStatus(h);
+    assert.equal(status.topo_error, "timeout");
+    assert.equal(status.topo_fails, 1);
+    assert.equal(status.topo_off, undefined, "not paused after one failure");
+    assert.equal((await lastCaps(h)).rssi, "limited");
+    await h.clock.advance(2 * 62_100); // second and third failure
+    status = await lastStatus(h);
+    assert.equal(status.topo_fails, 3);
+    assert.equal(status.topo_off, true);
+    assert.ok(Number(status.topo_retry_at) > Number(status.t) + 100_000, "next try after twice the interval");
+    const caps = h.mqtt.events("capabilities").at(-1);
+    assert.equal(caps.caps.rssi, "unknown", "not 'unsupported': only unreadable right now");
+    assert.match(caps.reasons.rssi, /cannot be read right now/);
+    assert.ok(logger.lines.some((l) => /^warning .*failed 3 times in a row \(timeout\); paused/.test(l)));
+    const tries = (): number => h.sim.topoCursors.filter((c) => c === 0).length;
+    const before = tries();
+    await h.clock.advance(100_000);
+    assert.equal(tries(), before, "no try before the retry time");
+    await h.clock.advance(25_000);
+    assert.equal(tries(), before + 1, "tried again after 2 × 60 s");
+    await h.clock.advance(200_000);
+    assert.equal(tries(), before + 1, "the next gap is 4 × 60 s");
+    h.sim.topoFailFrom = Number.POSITIVE_INFINITY; // the coordinator answers again
+    await h.clock.advance(60_000);
+    assert.equal(tries(), before + 2);
+    status = await lastStatus(h);
+    assert.equal(status.topo_off, undefined);
+    assert.equal(status.topo_error, undefined);
+    assert.equal(status.topo_retry_at, undefined);
+    assert.equal(h.mqtt.events("zs_topology").at(-1).entries.length, 20);
+    assert.equal((await lastCaps(h)).rssi, "limited");
+    assert.ok(logger.lines.some((l) => /can be read again after 4 failures/.test(l)));
+    checkBatches(h);
+    await h.collector.stop();
+});
+
+test("a status other than 0 and a late answer are told apart from no answer", async () => {
+    const h = await zs();
+    h.sim.topology = manyDevices(5);
+    h.sim.topoFailFrom = 0;
+    h.sim.topoFail = "status";
+    config(h, { action: "zerostack_config", telemetry: true, topo_interval: 60 });
+    await h.clock.advance(2_100 + 3_100);
+    assert.equal((await lastStatus(h)).topo_error, "status_0x01");
+    h.sim.topoFail = "late";
+    await h.clock.advance(60_000);
+    assert.equal((await lastStatus(h)).topo_error, "slow_answer");
+    assert.ok(
+        h.sim.herdsmanFrames.every((f) => !isZsSrsp(f)),
+        "the late answer did not reach herdsman",
+    );
+    await h.collector.stop();
+});
+
+test("a wall clock set back does not hold a paused reading longer than the longest gap", async () => {
+    const h = await zs();
+    const sim = h.sim as unknown as { dupFail: boolean };
+    sim.dupFail = true;
+    config(h, { action: "zerostack_config", telemetry: true });
+    await h.clock.advance(2_100 + 3 * 60_000 + 1_000);
+    assert.equal((await lastStatus(h)).dup_off, true);
+    sim.dupFail = false;
+    h.clock.epoch -= 24 * 3_600_000; // the wall clock jumps back a day
+    await h.clock.advance(RETRY_MAX_MS + 2 * 60_000);
+    const status = await lastStatus(h);
+    assert.equal(status.dup_off, undefined, "read again within the longest gap");
+    assert.equal(status.dup_error, undefined);
+    await h.collector.stop();
+});
+
+test("failing duplicate counters are paused and tried again later", async () => {
+    const h = await zs();
+    const sim = h.sim as unknown as { dupFail: boolean };
+    sim.dupFail = true;
+    config(h, { action: "zerostack_config", telemetry: true });
+    await h.clock.advance(2_100 + 3 * 60_000 + 1_000);
+    let status = await lastStatus(h);
+    assert.equal(status.dup_off, true);
+    assert.equal(status.dup_error, "status_0x01");
+    assert.ok(Number(status.dup_retry_at) > Number(status.t));
+    sim.dupFail = false;
+    await h.clock.advance(3 * 60_000);
+    status = await lastStatus(h);
+    assert.equal(status.dup_off, undefined);
+    assert.equal(status.dup_error, undefined);
     await h.collector.stop();
 });
 

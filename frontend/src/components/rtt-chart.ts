@@ -27,11 +27,19 @@ const DAY = 86_400_000;
 const BRUSH_MIN_PX = 8;
 let nextId = 0;
 
+/** A moment marked with a vertical line, e.g. a firmware change of the coordinator. */
+export interface ChartMarker {
+    at: number;
+    /** Short text for the tooltip, the legend and screen readers. */
+    label: string;
+}
+
 export class AzdRttChart extends LitElement {
     static override properties = {
         series: { attribute: false },
         i18n: { attribute: false },
         label: { type: String },
+        markers: { attribute: false },
         width: { state: true },
         active: { state: true },
         tableOpen: { state: true },
@@ -41,6 +49,8 @@ export class AzdRttChart extends LitElement {
     i18n!: Translator;
     /** Accessible name of the chart (e.g. "Antwortzeiten, letzte 24 Stunden"). */
     label = "";
+    /** Moments drawn as vertical lines; those outside the shown range are left out. */
+    markers: ChartMarker[] = [];
     width = 640;
     active: number | null = null;
     tableOpen = false;
@@ -127,6 +137,14 @@ export class AzdRttChart extends LitElement {
         .cross {
             stroke: var(--secondary-text-color, #616161);
             stroke-width: 1;
+        }
+        .marker {
+            stroke: var(--warning-color, #e65100);
+            stroke-width: 2;
+            stroke-dasharray: 2 3;
+        }
+        .marker-flag {
+            fill: var(--warning-color, #e65100);
         }
         .tip {
             position: absolute;
@@ -314,6 +332,10 @@ export class AzdRttChart extends LitElement {
             } else if (p.state === "insufficient_data")
                 marks.push(svg`<circle class="few" cx=${mid(p)} cy=${base - 8} r="3.5"></circle>`);
         }
+        const markers = this.visibleMarkers(series).map(
+            (m) =>
+                svg`<g data-marker=${m.at}><title>${m.label}</title><line class="marker" x1=${x(m.at)} x2=${x(m.at)} y1=${MARGIN.top} y2=${base}></line><path class="marker-flag" d=${`M${x(m.at)},${MARGIN.top}l6,-4v8z`}></path></g>`,
+        );
         const active = this.active !== null ? series.points[this.active] : undefined;
         const tipLeft = active ? Math.min(Math.max(mid(active) + 12, 0), width - 250) : 0;
         return html`<div
@@ -340,6 +362,7 @@ export class AzdRttChart extends LitElement {
                     ${ticksY.map((v) => svg`<line x1=${MARGIN.left} x2=${MARGIN.left + plotW} y1=${y(v)} y2=${y(v)}></line>`)}
                 </g>
                 ${marks}
+                ${markers}
                 ${lines}
                 <g class="axis">
                     ${ticksY.map((v) => svg`<text x=${MARGIN.left - 6} y=${y(v) + 4} text-anchor="end">${this.fmtMs(v)}</text>`)}
@@ -453,12 +476,21 @@ export class AzdRttChart extends LitElement {
             ${p.unanswered > 0 && p.state !== "outage" ? html`<div>${i18n.t("chart.unanswered", { count: i18n.number(p.unanswered), attempts: i18n.number(p.attempts) })}</div>` : nothing}`;
     }
 
+    /** Markers inside the drawn range, oldest first. */
+    private visibleMarkers(series: SeriesResult): ChartMarker[] {
+        return (this.markers ?? [])
+            .filter((m) => m.at >= series.start && m.at <= series.end)
+            .sort((a, b) => a.at - b.at);
+    }
+
     private describe(series: SeriesResult): string {
         const { i18n } = this;
         const outages = series.points.filter((p) => p.state === "outage").length;
         const gaps = series.points.filter((p) => p.state === "not_recorded").length;
         const parts = [this.label];
         parts.push(i18n.t("chart.describe.marks", { outages: i18n.number(outages), gaps: i18n.number(gaps) }));
+        for (const m of this.visibleMarkers(series))
+            parts.push(i18n.t("chart.marker.at", { label: m.label, time: i18n.dateTime(m.at) }));
         parts.push(i18n.t("chart.describe.keys"));
         return parts.join(". ");
     }
@@ -502,6 +534,14 @@ export class AzdRttChart extends LitElement {
                               </defs>
                               ${svg`<rect x="0" y="0" width="22" height="10" fill=${`url(#${this.uid}-key)`}></rect>`}</svg
                           >${i18n.t("chart.legend.not_recorded")}</span
+                      >`
+                    : nothing
+            }
+            ${
+                this.visibleMarkers(series).length
+                    ? html`<span data-legend="marker"
+                          ><svg class="key" viewBox="0 0 22 10" aria-hidden="true">${svg`<line class="marker" x1="11" x2="11" y1="0" y2="10"></line>`}</svg
+                          >${i18n.t("chart.legend.marker")}</span
                       >`
                     : nothing
             }

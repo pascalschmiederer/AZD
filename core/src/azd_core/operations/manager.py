@@ -491,6 +491,24 @@ class OperationsManager:
             if task.instance_id == instance_id:
                 self.cancel(task.id, REASON_INSTANCE)
 
+    def count_instance(self, instance_id: str) -> int:
+        """Tasks of an instance in the history."""
+        return sum(task.instance_id == instance_id for task in self._history)
+
+    def instance_ids(self) -> set[str]:
+        return {task.instance_id for task in self._history}
+
+    async def remove_instance(self, instance_id: str) -> int:
+        """Delete the history of a deleted instance and write the journal.
+
+        Tasks still ending after :meth:`forget` are left alone (they end as cancelled).
+        """
+        removed = self.count_instance(instance_id)
+        if removed:
+            self._history = [t for t in self._history if t.instance_id != instance_id]
+            await self.save()
+        return removed
+
     async def stop(self) -> None:
         """Core stops: cancel every task (restart), let it clean up, write the journal."""
         self._stopping = True

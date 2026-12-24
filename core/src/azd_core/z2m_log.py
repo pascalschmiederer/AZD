@@ -8,7 +8,7 @@ subscribers, stored on disk, exported or logged by AZD. Pairing, its temporary l
 level and the area after pairing were removed (user decision of
 2026-12-23: Zigbee2MQTT does this itself).
 
-Contract: docs/API.md, "Z2M-Log".
+Contract: docs/API.md, "Z2M log".
 """
 
 from __future__ import annotations

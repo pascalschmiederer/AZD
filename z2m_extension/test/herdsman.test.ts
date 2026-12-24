@@ -15,6 +15,7 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { test } from "node:test";
 
+import { tablePage, tableRequest } from "../src/reads.ts";
 import {
     type ZStackAdapter as FakeZStack,
     harness,
@@ -37,15 +38,16 @@ interface Herdsman {
     ZStackAdapter: Any;
     Queue: Any;
     Zcl: Any;
+    Zdo: Any;
 }
 
 function load(pkg: string): Herdsman {
     const { ZStackAdapter } = require(`${pkg}/dist/adapter/z-stack/adapter/zStackAdapter.js`) as Any;
     const { Queue } = require(`${pkg}/dist/utils`) as Any;
-    const { Zcl, setLogger } = require(pkg) as Any;
+    const { Zcl, Zdo, setLogger } = require(pkg) as Any;
     setLogger({ debug: quiet, info: quiet, warning: quiet, error: quiet });
     const { version } = require(`${pkg}/package.json`) as { version: string };
-    return { version, ZStackAdapter, Queue, Zcl };
+    return { version, ZStackAdapter, Queue, Zcl, Zdo };
 }
 
 const VERSIONS = [load("zigbee-herdsman"), load("zigbee-herdsman-11.3")];
@@ -55,7 +57,7 @@ const MAC_NO_ACK = 0xe9;
 const NWK_NO_ROUTE = 0xcd;
 
 for (const hv of VERSIONS) {
-    const { ZStackAdapter, Queue, Zcl } = hv;
+    const { ZStackAdapter, Queue, Zcl, Zdo } = hv;
     let tsn = 0;
 
     function realAdapter(statuses: number[], answer: boolean): Any {
@@ -235,6 +237,57 @@ for (const hv of VERSIONS) {
             done.confirms.map((c: Any) => c.failure),
             ["srsp_timeout"],
         );
+        await h.collector.stop();
+    });
+
+    test(`${hv.version}: table queries send herdsman's own request bytes and read its parsed answers`, async () => {
+        const { LQI_TABLE_REQUEST, ROUTING_TABLE_REQUEST, LQI_TABLE_RESPONSE, ROUTING_TABLE_RESPONSE } = Zdo.ClusterId;
+        assert.deepEqual([LQI_TABLE_REQUEST, ROUTING_TABLE_REQUEST], [0x0031, 0x0032]);
+        for (const overhead of [false, true])
+            for (const cluster of [LQI_TABLE_REQUEST, ROUTING_TABLE_REQUEST])
+                for (const start of [0, 3, 255])
+                    assert.deepEqual(
+                        [...tableRequest(overhead, start)],
+                        [...Zdo.Buffalo.buildRequest(overhead, cluster, start)],
+                        `overhead ${overhead}, cluster ${cluster}, start ${start}`,
+                    );
+        // Mgmt_Lqi_rsp: status, total 5, start 3, 1 entry (ext PAN, EUI64 LE, NWK, type byte, permit, depth, LQI).
+        // biome-ignore format: one line per field
+        const lqi = Buffer.from([
+            0x00, 5, 3, 1,
+            1, 2, 3, 4, 5, 6, 7, 8,
+            0xaa, 0x00, 0x00, 0x00, 0x00, 0x4b, 0x12, 0x00,
+            0x4d, 0x3c,
+            0x25, // router, rx on when idle, sibling
+            0x02, 1, 180,
+        ]);
+        const parsedLqi = Zdo.Buffalo.readResponse(false, LQI_TABLE_RESPONSE, lqi);
+        assert.equal(parsedLqi[0], 0);
+        assert.deepEqual(tablePage(parsedLqi[1], true), {
+            total: 5,
+            start: 3,
+            count: 1,
+            entries: [{ ieee: IEEE_R, nwk: NWK_R, device_type: 1, relationship: 2, depth: 1, lqi: 180 }],
+        });
+        // Mgmt_Rtg_rsp: total 1, start 0, 1 entry: destination, status byte (ACTIVE, many-to-one), next hop.
+        const rtg = Buffer.from([0x00, 1, 0, 1, 0x2b, 0x1a, 0x10, 0x4d, 0x3c]);
+        const parsedRtg = Zdo.Buffalo.readResponse(false, ROUTING_TABLE_RESPONSE, rtg);
+        assert.deepEqual(tablePage(parsedRtg[1], false)?.entries, [
+            { destination: NWK_A, status: "ACTIVE", next_hop: NWK_R },
+        ]);
+        // NOT_SUPPORTED is the status of the answer, without a page.
+        const refused = Zdo.Buffalo.readResponse(false, ROUTING_TABLE_RESPONSE, Buffer.from([0x84]));
+        assert.deepEqual(refused, [0x84, undefined]);
+    });
+
+    test(`${hv.version}: the real Z-Stack adapter offers the ZDO send the table queries need`, async () => {
+        const adapter = realAdapter([], false);
+        assert.equal(typeof adapter.sendZdo, "function");
+        assert.equal(adapter.hasZdoMessageOverhead, false);
+        const h = harness(adapter as unknown as FakeZStack);
+        await h.collector.start();
+        await h.clock.advance(5_000);
+        assert.equal(h.mqtt.events("capabilities").at(-1).caps.table_requests, "available");
         await h.collector.stop();
     });
 }

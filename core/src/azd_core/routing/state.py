@@ -169,6 +169,9 @@ class RoutingState:
         self.devices: dict[tuple[str, str], DeviceRouting] = {}
         #: Cleaning counters per instance.
         self.counters: dict[str, dict[str, int]] = {}
+        #: Base topic the state of an instance belongs to (a new one starts empty, see
+        #: ``Core.add_instance``).
+        self.base_topics: dict[str, str] = {}
         #: Anything changed since the last write.
         self.dirty = False
         #: A change a restart must not miss: a new route, join parent or parent, the
@@ -315,12 +318,24 @@ class RoutingState:
     def get(self, instance_id: str, ieee: str) -> DeviceRouting | None:
         return self.devices.get((instance_id, ieee))
 
-    def forget(self, instance_id: str) -> None:
-        """Drop the state of a removed instance."""
+    def count_instance(self, instance_id: str) -> int:
+        """Entries of an instance: its devices and its counters."""
+        return sum(k[0] == instance_id for k in self.devices) + (instance_id in self.counters)
+
+    def remove_instance(self, instance_id: str) -> int:
+        """Drop the state of a deleted instance (on request); returns the entries dropped.
+
+        Stopping an instance (also reloading its HA entry) keeps its state.
+        """
+        removed = self.count_instance(instance_id)
         for key in [k for k in self.devices if k[0] == instance_id]:
             del self.devices[key]
         self.counters.pop(instance_id, None)
-        self.dirty = self.significant = True
+        if self.base_topics.pop(instance_id, None) is not None:
+            self.dirty = True
+        if removed:
+            self.dirty = self.significant = True
+        return removed
 
     # -- file -----------------------------------------------------------------------
 
@@ -330,6 +345,8 @@ class RoutingState:
             instances.setdefault(instance_id, {"devices": {}})["devices"][ieee] = device.to_dict()
         for instance_id, counters in self.counters.items():
             instances.setdefault(instance_id, {"devices": {}})["counters"] = dict(counters)
+        for instance_id, topic in self.base_topics.items():
+            instances.setdefault(instance_id, {"devices": {}})["base_topic"] = topic
         return {"version": STATE_VERSION, "instances": instances}
 
     def load_dict(self, data: Any) -> None:
@@ -337,6 +354,7 @@ class RoutingState:
             raise ValueError("unknown version")
         devices: dict[tuple[str, str], DeviceRouting] = {}
         counters: dict[str, dict[str, int]] = {}
+        topics: dict[str, str] = {}
         instances = data.get("instances")
         if not isinstance(instances, dict):
             raise ValueError("instances must be an object")
@@ -353,6 +371,8 @@ class RoutingState:
                     devices[(str(instance_id), str(ieee))] = DeviceRouting.from_dict(item)
                 except ValueError as err:
                     _LOGGER.warning("routing state of %s ignored: %s", ieee, err)
+            if isinstance(entry.get("base_topic"), str):
+                topics[str(instance_id)] = entry["base_topic"]
             stored = entry.get("counters")
             if isinstance(stored, dict):
                 base = _empty_counters()
@@ -361,7 +381,7 @@ class RoutingState:
                     if isinstance(value, int) and not isinstance(value, bool) and value >= 0:
                         base[key] = value
                 counters[str(instance_id)] = base
-        self.devices, self.counters = devices, counters
+        self.devices, self.counters, self.base_topics = devices, counters, topics
 
     async def load(self) -> None:
         error = await load_json(self.path, MAX_STATE_BYTES, self.load_dict, "routing state")

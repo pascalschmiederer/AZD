@@ -217,17 +217,26 @@ export function reasonTitle(i18n: Translator, code: string): string {
 }
 
 /**
- * One sentence per reason with cause, values, limit and period:
- * "Antwortet langsam: Median 620 ms, p95 1.400 ms bei 230 Antworten; Grenze 400 ms bzw.
- * 1.000 ms. Anhaltend seit 45 min (Vermutung)."
+ * One sentence per reason with cause, values and period:
+ * "Antwortet langsam: Median 620 ms, p95 1.400 ms bei 230 Antworten. Seit 45 min."
+ * With ``withLimits`` (the detail panel "Details und Grenzwerte") the limit of the profile
+ * follows the values: "… bei 230 Antworten. Grenze 400 ms bzw. 1.000 ms. …"
  */
-export function reasonSentence(i18n: Translator, r: Reason, period: string, now: number = Date.now()): string {
+export function reasonSentence(
+    i18n: Translator,
+    r: Reason,
+    period: string,
+    now: number = Date.now(),
+    withLimits = false,
+): string {
     const p = params(i18n, r, now);
     let key = `diag.reason.${r.code}`;
     if (r.code === "weak_signal" && r.values.transmits_reliably === true) key = "diag.reason.weak_signal_reliable";
     if (r.code === "offline" && r.values.since == null && r.values.last_seen == null)
         key = "diag.reason.offline_unknown";
     const parts = [i18n.textOr(key, i18n.t("diag.reason.other", { code: r.code }), p)];
+    const limitKey = `diag.limit.${r.code}`;
+    if (withLimits && i18n.has(limitKey)) parts.push(i18n.t(limitKey, p));
     const classes = r.values.error_classes;
     if (Array.isArray(classes) && classes.length > 0 && (r.code === "failing" || r.code === "unreliable")) {
         const names = classes.map((c) => i18n.textOr(`diag.error_class.${c}`, String(c)));
@@ -253,6 +262,50 @@ export function keyValue(i18n: Translator, r: Reason | undefined, now: number = 
 /** The reason that decides the category (the core sorts the worst first). */
 export function mainReason(device: DeviceRating): Reason | undefined {
     return device.reasons[0];
+}
+
+/** Reasons beyond the main one: every reason of a fine device (its hints), the rest otherwise. */
+export function otherReasons(device: DeviceRating): Reason[] {
+    return device.category === "ok" ? device.reasons : device.reasons.slice(1);
+}
+
+/** States, not hints: too few values and settling after a restart have their own texts. */
+const STATE_CODES: ReadonlySet<string> = new Set(["insufficient_data", "settling"]);
+
+function hintReasons(device: DeviceRating): Reason[] {
+    return otherReasons(device).filter((r) => !STATE_CODES.has(r.code));
+}
+
+/**
+ * Short names of everything a device carries beyond its main reason: further reasons and
+ * hints of the rating, then the coordinator's own hints (ZeroStack, ``zsNotes``), each
+ * name once. List row, side panel and device page show the same.
+ */
+export function hintTitles(i18n: Translator, device: DeviceRating, zsNotes: readonly string[] = []): string[] {
+    const titles = [
+        ...hintReasons(device).map((r) => reasonTitle(i18n, r.code)),
+        ...zsNotes.map((n) => i18n.textOr(`zs.note.${n}`, n)),
+    ];
+    return [...new Set(titles)];
+}
+
+/** State for the head of the device page: the category when it needs attention, "hint"
+ *  when only hints remain, ``null`` for an unremarkable device. */
+export type DeviceStatus = "critical" | "warning" | "watch" | "hint";
+export function deviceStatus(device: DeviceRating, zsNotes: readonly string[] = []): DeviceStatus | null {
+    if (device.category === "critical" || device.category === "warning" || device.category === "watch")
+        return device.category;
+    return hintReasons(device).length > 0 || zsNotes.length > 0 ? "hint" : null;
+}
+
+/** Why a device shows an older rating: the one from before a restart, while it settles; "" otherwise. */
+export function beforeRestartText(i18n: Translator, device: DeviceRating): string {
+    const before = device.before_restart;
+    if (!before) return "";
+    return i18n.t("diag.before_restart.text", {
+        time: i18n.dateTime(before.restart_at),
+        cause: i18n.textOr(`diag.restart.${before.cause}`, before.cause),
+    });
 }
 
 /** "Antworten: nicht gemessen" for every aspect the engine could not rate. */

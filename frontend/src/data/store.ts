@@ -42,7 +42,10 @@ const NO_COMMANDS: ReadonlySet<string> = new Set();
 const DEVICE_LIST: ReadonlySet<string> = new Set(["device/list"]);
 const DEVICE_GET: ReadonlySet<string> = new Set(["device/get"]);
 const READ_RESULT: ReadonlySet<string> = new Set(["device/read/result"]);
-const EVENT_LIST: ReadonlySet<string> = new Set(["event/list"]);
+/** Lists of events; the history of a device carries the events of that device. */
+const EVENT_LIST: ReadonlySet<string> = new Set(["event/list", "device/history"]);
+/** Coordinator firmware: a new bridge/info may carry another firmware. */
+const FIRMWARE_COMMANDS: ReadonlySet<string> = new Set(["firmware/history"]);
 const NETWORK_MAP: ReadonlySet<string> = new Set(["network_map/get"]);
 const TASK_LIST: ReadonlySet<string> = new Set(["task/list"]);
 const ENERGY_SCAN_COMMANDS: ReadonlySet<string> = new Set([
@@ -66,7 +69,14 @@ const RATING_COMMANDS: ReadonlySet<string> = new Set([
     "network_map/get",
     // Coordinator telemetry per device (ZeroStack).
     "zerostack/devices",
+    // Route changes and joins of one device.
+    "device/history",
 ]);
+/** Stored coordinator telemetry: follows the ratings, but at most every 5 minutes. */
+const ZEROSTACK_HISTORY: ReadonlySet<string> = new Set(["zerostack/history"]);
+/** A stored bucket closes every 5 minutes; reading the history more often would mostly
+ *  repeat the same answer (over 14 days the heaviest read of the panel). */
+export const HISTORY_REFRESH_MS = 300_000;
 const DIAGNOSTICS_COMMANDS: ReadonlySet<string> = new Set([
     "diagnostics/config",
     "diagnostics/effective",
@@ -220,7 +230,17 @@ export class Store {
                 ]),
         ],
         // A background rating is done: ratings and "stabil seit" follow.
-        ["diagnosis_updated", (_data, instanceId) => this.markDirty(this.queriesOf(instanceId, RATING_COMMANDS))],
+        [
+            "diagnosis_updated",
+            (_data, instanceId) =>
+                this.markDirty([
+                    ...this.queriesOf(instanceId, RATING_COMMANDS),
+                    ...this.queriesOf(instanceId, ZEROSTACK_HISTORY).filter((source) => {
+                        const at = source.state.fetchedAt;
+                        return at === undefined || Date.now() - at >= HISTORY_REFRESH_MS;
+                    }),
+                ]),
+        ],
         // Network map: tables, layout or scan progress of one instance changed.
         ["network_map_changed", (_data, instanceId) => this.markDirty(this.queriesOf(instanceId, NETWORK_MAP))],
         ["diagnostics_changed", (_data, instanceId) => this.onDiagnosticsChanged(instanceId)],
@@ -238,7 +258,14 @@ export class Store {
 
     private onBridgeChanged(data: PushData, instanceId: string): void {
         const part = data.part;
-        const commands = part === "groups" ? GROUP_COMMANDS : part === "devices" ? INVENTORY_COMMANDS : NO_COMMANDS;
+        const commands =
+            part === "groups"
+                ? GROUP_COMMANDS
+                : part === "devices"
+                  ? INVENTORY_COMMANDS
+                  : part === "info"
+                    ? FIRMWARE_COMMANDS
+                    : NO_COMMANDS;
         this.markDirty([this.status, ...this.queriesOf(instanceId, commands)]);
     }
 
@@ -286,7 +313,9 @@ export class Store {
         const task = data.task as TaskInfo | undefined;
         // Failure counts change only when a test ends.
         const ended = task ? ["succeeded", "failed", "cancelled", "timed_out"].includes(task.state) : true;
-        const commands = new Set(["task/list", "task/history", "test/status", ...(ended ? ["test/failures"] : [])]);
+        // A finished test also appears in the history of its device.
+        const finished = ended ? ["test/failures", "device/history"] : [];
+        const commands = new Set(["task/list", "task/history", "test/status", ...finished]);
         const due = this.queriesFor(commands);
         for (const source of this.queries.values()) {
             const info = source as unknown as { command: string; params: Record<string, unknown> };

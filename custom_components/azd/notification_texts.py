@@ -19,7 +19,7 @@ TEXTS: dict[str, dict[str, str]] = {
     "en": {
         "title": "AZD {instance}: {type}",
         "header": "{count} event(s), severity {severity}, {first} to {last} (UTC).",
-        "more": "… and {count} more (see the event history in AZD).",
+        "more": "… and {count} more (see the AZD event history).",
         "devices": "Devices: {devices}",
         "incident_start": "Start: {text}.",
         "incident_end": "Over after {duration}: {text}.",
@@ -27,7 +27,7 @@ TEXTS: dict[str, dict[str, str]] = {
         "kind.mass_outage": "{count} devices offline together",
         "kind.host_transport": "host or integration problem",
         "kind.z2m_offline": "Zigbee2MQTT not reachable",
-        "kind.capture_disturbed": "capture disturbed",
+        "kind.capture_disturbed": "no data reaching AZD",
         "z2m_restarted": "Zigbee2MQTT is online again after an interruption.",
         "stabilized": "The network is stable again: {minutes} min without a new disturbance.",
         "stabilized_unknown": "The network is stable again.",
@@ -40,7 +40,7 @@ TEXTS: dict[str, dict[str, str]] = {
         "rating_removed": "No longer rated: the device was removed.",
         "level.critical": "critical",
         "level.warning": "warning",
-        "level.watch": "watch",
+        "level.watch": "worth a look",
         "level.normal": "unremarkable",
         "level.insufficient": "too little data",
         "test_failed": "{test} failed ({reason}).",
@@ -50,15 +50,16 @@ TEXTS: dict[str, dict[str, str]] = {
         "test.other": "A test",
         "pairing_failed": "Pairing failed: the device left the network again after {seconds} s.",
         "pairing_failed_unknown": "Pairing failed: the device left the network again.",
-        "collector_restarted": "The collector in Zigbee2MQTT started a new run.",
+        "collector_restarted": "The collector in Zigbee2MQTT restarted.",
         "address_changed": "The device changed its network address: {from} → {to}.",
+        "firmware_changed": "New coordinator firmware: {from} → {to}.",
         "minutes": "{value} min",
         "seconds": "{value} s",
     },
     "de": {
         "title": "AZD {instance}: {type}",
         "header": "{count} Ereignis(se), Kategorie {severity}, {first} bis {last} (UTC).",
-        "more": "… und {count} weitere (siehe Ereignisverlauf in AZD).",
+        "more": "… und {count} weitere (im Ereignisverlauf von AZD).",
         "devices": "Geräte: {devices}",
         "incident_start": "Beginn: {text}.",
         "incident_end": "Vorbei nach {duration}: {text}.",
@@ -66,7 +67,7 @@ TEXTS: dict[str, dict[str, str]] = {
         "kind.mass_outage": "{count} Geräte gleichzeitig offline",
         "kind.host_transport": "Problem bei Host oder Integration",
         "kind.z2m_offline": "Zigbee2MQTT nicht erreichbar",
-        "kind.capture_disturbed": "Erfassung gestört",
+        "kind.capture_disturbed": "keine Daten bei AZD",
         "z2m_restarted": "Zigbee2MQTT ist nach einer Unterbrechung wieder online.",
         "stabilized": "Das Netz ist wieder stabil: {minutes} min ohne neue Störung.",
         "stabilized_unknown": "Das Netz ist wieder stabil.",
@@ -93,8 +94,9 @@ TEXTS: dict[str, dict[str, str]] = {
         "pairing_failed_unknown": (
             "Anlernen fehlgeschlagen: Das Gerät hat das Netz wieder verlassen."
         ),
-        "collector_restarted": "Der Sammler in Zigbee2MQTT hat einen neuen Lauf begonnen.",
+        "collector_restarted": "Der Sammler in Zigbee2MQTT ist neu gestartet.",
         "address_changed": "Das Gerät hat seine Netzwerkadresse gewechselt: {from} → {to}.",
+        "firmware_changed": "Neue Firmware am Coordinator: {from} → {to}.",
         "minutes": "{value} min",
         "seconds": "{value} s",
     },
@@ -152,6 +154,13 @@ def _incident(event: DiagnosticEvent, lang: str, d: Mapping[str, Any]) -> str | 
 def _level(lang: str, value: object) -> str:
     key = f"level.{value}"
     return text(lang, key) if key in TEXTS["en"] else str(value)
+
+
+def _firmware(d: Mapping[str, Any], side: str) -> str:
+    release, revision = d.get(f"{side}_release"), d.get(f"{side}_revision")
+    if release and revision:
+        return f"{release} ({revision})"
+    return str(release or revision or "?")
 
 
 def event_summary(event: DiagnosticEvent, lang: str) -> str:
@@ -215,5 +224,11 @@ def event_summary(event: DiagnosticEvent, lang: str) -> str:
             lang,
             "address_changed",
             **{"from": _hex(d.get("from_nwk"), 4), "to": _hex(d.get("to_nwk"), 4)},
+        )
+    elif kind == "firmware_changed":
+        result = text(
+            lang,
+            "firmware_changed",
+            **{"from": _firmware(d, "from"), "to": _firmware(d, "to")},
         )
     return result if result is not None else event.summary

@@ -1,4 +1,4 @@
-"""API commands of the operations framework (docs/API.md "Aufgaben").
+"""API commands of the operations framework (docs/API.md "Tasks and history").
 
 ``task/list``, ``task/get`` and ``task/history`` read; ``task/cancel`` and
 ``operations/settings/update`` are actions with ``write``. Tasks are started by the

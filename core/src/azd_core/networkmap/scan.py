@@ -3,8 +3,9 @@
 Two ways, chosen per instance by :class:`~.service.NetworkMapService`:
 
 * **Streamed** (:class:`StreamedScan`) over a query channel that asks one router and
-  one table page at a time (the collector's ``bridge/azd/request``; a channel is
-  registered with :meth:`~.service.NetworkMapService.register_channel`). It follows the
+  one table page at a time: the table queries of the collector's query channel
+  (:mod:`.collector`, used while the collector reports ``table_requests``) or a channel
+  registered with :meth:`~.service.NetworkMapService.register_channel`. It follows the
   pattern of the Zigbee2MQTT network map (output/RECHERCHE_ROUTEN_UND_PARENT.md 4.2):
   routers strictly one after the other, 1 s pause before each, every query (each page)
   repeated once after 5 s, answer timeout of the adapter (Z-Stack 10 s, Ember 15 s).
@@ -49,8 +50,9 @@ MAX_PAGES = 64
 BOUND_PER_TWO_TARGETS_S = 45.0
 MIN_BOUND_S = 120.0
 #: A channel call that does not return within its timeout plus this margin counts as a
-#: timeout, so a hanging channel cannot stretch the scan.
-CHANNEL_MARGIN_S = 5.0
+#: timeout, so a hanging channel cannot stretch the scan. Longer than the collector's own
+#: margin for table queries (8 s), so its answer ``no_result`` still arrives.
+CHANNEL_MARGIN_S = 10.0
 
 
 def adapter_timeout_s(coordinator_type: str | None) -> float:
@@ -91,14 +93,27 @@ CODE_TIMEOUT = "timeout"
 CODE_NOT_SUPPORTED = "not_supported"
 CODE_END_DEVICE = "end_device"
 CODE_ERROR = "error"
+CODE_REJECTED = "rejected"
+CODE_UNKNOWN_DEVICE = "unknown_device"
+CODE_UNAVAILABLE = "unavailable"
+#: Failures a repetition cannot change: nothing was sent, or the device said so.
+FINAL_CODES = frozenset(
+    {CODE_NOT_SUPPORTED, CODE_END_DEVICE, CODE_REJECTED, CODE_UNKNOWN_DEVICE, CODE_UNAVAILABLE}
+)
 
 
 @dataclass(slots=True)
 class Page:
-    """One page of a table answer: total entries of the table and this page's entries."""
+    """One page of a table answer: total entries of the table and this page's entries.
+
+    ``count`` is the number of entries the device sent on this page, when the channel
+    dropped some of them (relationship ``previous child``, no address); the next page
+    starts behind all of them. ``None``: every entry sent is in ``entries``.
+    """
 
     total: int
     entries: list[dict[str, Any]]
+    count: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -263,8 +278,9 @@ class StreamedScan:
         for page_number in range(MAX_PAGES):
             page = await self._ask(target, query, start, page_number, done, total)
             entries.extend(page.entries[: MAX_ENTRIES - len(entries)])
-            start += len(page.entries)
-            if not page.entries or start >= page.total or len(entries) >= MAX_ENTRIES:
+            sent = page.count if page.count is not None else len(page.entries)
+            start += sent
+            if sent <= 0 or start >= page.total or len(entries) >= MAX_ENTRIES:
                 break
         return entries
 
@@ -295,7 +311,7 @@ class StreamedScan:
                 )
                 return await asyncio.wait_for(call, timeout + CHANNEL_MARGIN_S)
             except ChannelError as err:
-                if err.code in (CODE_NOT_SUPPORTED, CODE_END_DEVICE) or attempt == attempts:
+                if err.code in FINAL_CODES or attempt == attempts:
                     raise
             except TimeoutError as err:
                 if attempt == attempts:

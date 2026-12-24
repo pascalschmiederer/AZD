@@ -236,8 +236,94 @@ def _v5(db: sqlite3.Connection) -> None:
     )
 
 
+def _v6(db: sqlite3.Connection) -> None:
+    """History of the ZeroStack coordinator telemetry in 5-minute buckets.
+
+    ``zs_buckets`` per device, ``zs_instance`` per instance. The bucket leads the key
+    (as the time slice leads the raw index since version 5): a write only touches the
+    pages of the newest buckets and retention deletes from the front; one device is read
+    bucket by bucket (``ZS_DEVICE_SQL``). Columns without type keep small integers small;
+    sums are 0, not NULL, which SQLite stores without payload.
+    """
+    db.executescript(
+        """
+        CREATE TABLE zs_buckets (
+            bucket INTEGER NOT NULL,
+            device_id INTEGER NOT NULL,
+            n, sent, fail, noack, aps, mac1, mac2, mac3,
+            rssi_n, rssi_sum, rssi_min,
+            dup_aps, dup_nwk,
+            topo_n, topo_rssi_sum, topo_rssi_min, topo_lqi_sum, topo_lqi_min, topo_direct,
+            topo_hop_id,
+            PRIMARY KEY (bucket, device_id)
+        ) WITHOUT ROWID;
+        CREATE TABLE zs_instance (
+            bucket INTEGER NOT NULL,
+            instance_id TEXT NOT NULL,
+            dup_overflow, topo_reads, topo_entries,
+            PRIMARY KEY (bucket, instance_id)
+        ) WITHOUT ROWID;
+        """
+    )
+
+
+#: Width of the hourly ZeroStack sums of schema version 7 (written out in ``_v7``).
+ZS_HOUR_MS = 3_600_000
+#: ``meta`` key: ZeroStack buckets before this time are also summed in ``zs_hours``.
+ZS_HOURS_UNTIL = "zs_hours_until"
+
+
+def _v7(db: sqlite3.Connection) -> None:
+    """Hourly sums of the ZeroStack history, and buckets the storage could not keep.
+
+    ``zs_hours`` holds per device and closed hour the sums and minimums of its twelve
+    5-minute buckets: the 7- and 14-day views of all devices read one row per device and
+    hour instead of twelve (measured with 100 devices over 14 days: 0.7 s before).
+    Buckets before ``meta.zs_hours_until`` are in both tables; later windows of such a
+    bucket are added to both in the same transaction. Existing complete hours are summed
+    here, up to the hour of the newest bucket; the first write after the migration
+    continues from there. ``zs_instance.dropped`` counts buckets lost by the storage, so
+    the history shows the gap.
+    """
+    db.executescript(
+        """
+        CREATE TABLE zs_hours (
+            hour INTEGER NOT NULL,
+            device_id INTEGER NOT NULL,
+            n, sent, fail, noack, aps, mac1, mac2, mac3,
+            rssi_n, rssi_sum, rssi_min,
+            dup_aps, dup_nwk,
+            topo_n, topo_rssi_sum, topo_rssi_min, topo_lqi_sum, topo_lqi_min, topo_direct,
+            PRIMARY KEY (hour, device_id)
+        ) WITHOUT ROWID;
+        ALTER TABLE zs_instance ADD COLUMN dropped DEFAULT 0;
+        """
+    )
+    newest = db.execute("SELECT max(bucket) FROM zs_buckets").fetchone()[0]
+    if newest is None:
+        return
+    until = int(newest) - int(newest) % ZS_HOUR_MS
+    db.execute(
+        "INSERT INTO zs_hours SELECT bucket - bucket % 3600000 AS h, device_id, "
+        "sum(n), sum(sent), sum(fail), sum(noack), sum(aps), sum(mac1), sum(mac2), sum(mac3), "
+        "sum(rssi_n), sum(rssi_sum), min(rssi_min), sum(dup_aps), sum(dup_nwk), sum(topo_n), "
+        "sum(topo_rssi_sum), min(topo_rssi_min), sum(topo_lqi_sum), min(topo_lqi_min), "
+        "sum(topo_direct) FROM zs_buckets WHERE bucket < ? GROUP BY h, device_id",
+        (until,),
+    )
+    db.execute("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)", (ZS_HOURS_UNTIL, until))
+
+
 #: Migration ``i`` lifts a database from version ``i`` to ``i + 1``.
-MIGRATIONS: tuple[Callable[[sqlite3.Connection], None], ...] = (_v1, _v2, _v3, _v4, _v5)
+MIGRATIONS: tuple[Callable[[sqlite3.Connection], None], ...] = (
+    _v1,
+    _v2,
+    _v3,
+    _v4,
+    _v5,
+    _v6,
+    _v7,
+)
 DB_SCHEMA_VERSION = len(MIGRATIONS)
 
 

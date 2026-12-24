@@ -14,8 +14,10 @@ from dataclasses import dataclass, replace
 from enum import StrEnum
 from typing import Any
 
+from . import instance_data as leftovers
 from ._version import __version__
 from .active_tests import register_active_test_commands
+from .active_tests.probe import RESPONSE_TOPIC
 from .adapters.memory import MemoryStorage
 from .api import (
     API_VERSION,
@@ -36,13 +38,16 @@ from .config import (
     InstanceConfig,
     parse_config,
 )
+from .device_history import register_device_history_command
 from .diagnosis.commands import register_diagnosis_commands
 from .energy_scan.scanner import register_energy_scan_commands
 from .export.commands import register_export_commands
+from .firmware.service import register_firmware_commands
 from .infrastructure.commands import register_infrastructure_commands
 from .infrastructure.monitor import monotonic_ms
 from .ingest.contract import BATCH_VERSION, EVENTS_TOPIC
 from .ingest.normalizer import Normalizer
+from .instance_data import InstanceData
 from .management import register_management_commands
 from .metrics.commands import register_metrics_commands
 from .model import (
@@ -57,6 +62,7 @@ from .model import (
     EventType,
     IdentityRegistry,
     ModelError,
+    Observation,
     ObservationKind,
     Resolution,
     StatsQuery,
@@ -198,12 +204,16 @@ class Core:
         self.energy_scan = register_energy_scan_commands(self)
         #: Router usage, path and parent per device.
         self.routing = register_routing_commands(self)
+        # What happened to one device (events, routing, tests), read only.
+        register_device_history_command(self)
         #: Network map: tables, stable layout, map scan.
         self.network_map = register_network_map_commands(self)
         #: Coordinator, infrastructure and self-diagnosis.
         self.infrastructure = register_infrastructure_commands(self)
         #: ZeroStack check and opt-in coordinator telemetry.
         self.zerostack = register_zerostack_commands(self)
+        #: Coordinator firmware changes and the before/after comparison.
+        self.firmware = register_firmware_commands(self)
 
     @property
     def config(self) -> CoreConfig:
@@ -261,6 +271,8 @@ class Core:
         await self.infrastructure.monitor.load()
         # Stored ZeroStack wish and last check result.
         await self.zerostack.load()
+        # Last known coordinator firmware.
+        await self.firmware.load()
         # Results and last checks of the background checks.
         await self.active_tests.background.load()
         # Reported and waiting levels of the diagnosis hysteresis.
@@ -271,6 +283,7 @@ class Core:
         else:
             self.services.tasks.start("storage", self._run_storage(opened=False))
         for instance in self._config.instances:
+            await self._check_base_topic(instance)
             await self._connect(instance)
         self.services.tasks.start("recording", self.recording.run())
         if self.mode is not RuntimeMode.REPLAY:
@@ -308,6 +321,12 @@ class Core:
             snapshots = []
         for snapshot in snapshots:
             self.identities.restore(snapshot)
+        # Capability states published before, read while nothing is buffered yet (the
+        # query writes the buffer first); instances added later load them on first ingest.
+        for instance_id, normalizer in list(self._normalizers.items()):
+            if not normalizer.capability_gate.baseline_loaded:
+                baseline = await self._stored_capabilities(instance_id)
+                normalizer.capability_gate.set_baseline(baseline)
         assert self._storage_ready is not None
         self._storage_ready.set()
 
@@ -329,6 +348,9 @@ class Core:
             observations, events = take()
             fallback.observations.extend(observations)
             fallback.events.extend(events)
+        take_zerostack = getattr(failed, "take_buffered_zerostack", None)
+        if take_zerostack is not None:
+            fallback.append_zerostack(take_zerostack())
         self.services = replace(self.services, storage=fallback)
 
     async def _run_storage(self, *, opened: bool) -> None:
@@ -360,11 +382,18 @@ class Core:
         await self.network_map.close()
         await self.infrastructure.monitor.close()
         await self.zerostack.close()
+        await self.firmware.close()
         await self.active_tests.background.close()
         await self.services.storage.close()
         self._started = False
 
     async def _connect(self, instance: InstanceConfig) -> None:
+        # Saved infrastructure state and the gap of a stop of AZD (also when HA adds the
+        # instance only after the start).
+        try:
+            await self.infrastructure.monitor.attach(instance.id)
+        except Exception:
+            _LOGGER.exception("restoring the infrastructure state of %s failed", instance.id)
         connector = self.services.connector
         if instance.id not in self._transports and connector is not None:
             self.attach_transport(instance.id, await connector.open(instance))
@@ -418,12 +447,24 @@ class Core:
         # bridge/info, bridge/state and markers of other AZD installations.
         self.energy_scan.on_message(instance_id, mirror.base_topic, message)
         if message.topic.startswith(f"{mirror.base_topic}/bridge/azd/"):
+            if message.topic == f"{mirror.base_topic}/{RESPONSE_TOPIC}":
+                # Answers of the collector's query channel: reads of the active tests,
+                # table pages of the map scan; each takes only its own open ids.
+                for owner in (self.active_tests, self.network_map):
+                    try:
+                        owner.on_response(instance_id, message)
+                    except Exception:
+                        # Never log the payload; a broken answer must not stop the handler.
+                        _LOGGER.exception("query channel answer of instance %s failed", instance_id)
             return
         try:
             changes = mirror.handle(
                 message.topic, message.payload, message.retained, self.services.clock.now_ms()
             )
             self._push_changes(instance_id, changes)
+            if any(change.part == "info" for change in changes):
+                # Coordinator firmware of bridge/info against the last known one.
+                self.firmware.on_info(instance_id, mirror.info, mirror.coordinator_release)
             # Answers to AZD's own requests and to "Vom Gerät abrufen".
             self.management.on_message(instance_id, mirror, message)
             # Answers and wake-ups of the active tests.
@@ -551,6 +592,10 @@ class Core:
         normalizer = self._normalizers.get(instance_id)
         if normalizer is None:
             return  # removed while waiting
+        if not normalizer.capability_gate.baseline_loaded and self.storage_is_ready:
+            # Once per instance added after the start: the states published before, so a
+            # restart does not report every capability again.
+            normalizer.capability_gate.set_baseline(await self._stored_capabilities(instance_id))
         try:
             began = monotonic_ms()
             result = normalizer.ingest(message)
@@ -564,15 +609,7 @@ class Core:
                 snapshots = [self.identities.snapshot(key) for key in changed]
                 await self.services.storage.save_devices(snapshots)
             if result.observations:
-                self._remember_collector(result.observations)
-                # Last sign of life per device for the diagnosis.
-                self.diagnosis.on_observations(result.observations)
-                # Last route, join parent and last hop per device.
-                self.routing.on_observations(result.observations)
-                # Radio time of "Vom Gerät abrufen".
-                self.management.on_collector(result.observations)
-                self.active_tests.on_collector(result.observations)
-                await self.services.storage.append_observations(result.observations)
+                await self._store_observations(result.observations)
             # Counts, path segments and processing time for the infrastructure.
             self.infrastructure.monitor.on_ingest(
                 instance_id, message, result.observations, monotonic_ms() - began
@@ -587,6 +624,36 @@ class Core:
             # One bad message must never stop the ingestion of later ones.
             _LOGGER.exception("ingest failed for instance %s", instance_id)
             normalizer.stats.internal_errors += 1
+
+    async def _store_observations(self, observations: list[Observation]) -> None:
+        """Feed observations to every consumer and store them (ingest path)."""
+        self._remember_collector(observations)
+        # Last sign of life per device for the diagnosis.
+        self.diagnosis.on_observations(observations)
+        # Last route, join parent and last hop per device.
+        self.routing.on_observations(observations)
+        # Radio time of "Vom Gerät abrufen".
+        self.management.on_collector(observations)
+        self.active_tests.on_collector(observations)
+        await self.services.storage.append_observations(observations)
+
+    async def import_observations(self, instance_id: str, observations: list[Observation]) -> None:
+        """Store observations of an export like collector data (replay only).
+
+        A replay of an export of stored data has no collector batches; its raw values
+        take the same path as normalized ones, so ratings and routes come from them.
+        """
+        if self.mode is not RuntimeMode.REPLAY:
+            raise RuntimeError("observations are only imported in replay mode")
+        ready = self._storage_ready
+        if ready is not None and not ready.is_set():
+            await ready.wait()
+        if instance_id not in self._normalizers:
+            return
+        if observations:
+            await self._store_observations(observations)
+        await self.infrastructure.monitor.evaluate_if_due(instance_id)
+        await self.diagnosis.evaluate_if_due(instance_id)
 
     def status(self) -> dict[str, Any]:
         """Self-diagnosis snapshot; contains no secrets."""
@@ -910,6 +977,7 @@ class Core:
             stored = self._config.to_dict()
             stored["instances"].append(raw)
             await self._apply_config(stored, persist=persist)
+            await self._check_base_topic(instance)
             self._add_normalizer(instance.id)
             if self._started:
                 try:
@@ -923,8 +991,38 @@ class Core:
                     await self._apply_config(previous, persist=persist)
                     raise
 
+    async def _check_base_topic(self, instance: InstanceConfig) -> None:
+        """Kept routing, map and firmware state belong to the network of a base topic.
+
+        The same instance id with another base topic (HA: reconfigured entry) is another
+        network: that state starts empty, as before. With the same base topic (reload,
+        restart) it is kept.
+        """
+        topics = self.routing.state.base_topics
+        known = topics.get(instance.id)
+        if known is not None and known != instance.base_topic:
+            _LOGGER.info(
+                "instance %s moved from base topic %s to %s: routing, map and firmware "
+                "state start empty",
+                instance.id,
+                known,
+                instance.base_topic,
+            )
+            for owner in (self.routing, self.network_map, self.firmware):
+                try:
+                    await owner.remove_instance(instance.id)
+                except Exception:
+                    _LOGGER.exception("resetting the state of %s failed", instance.id)
+        if topics.get(instance.id) != instance.base_topic:
+            topics[instance.id] = instance.base_topic
+            self.routing.state.dirty = True
+
     async def remove_instance(self, instance_id: str, *, persist: bool = True) -> None:
-        """Remove an instance and close its connection; device history is kept."""
+        """Remove an instance and close its connection.
+
+        Its history and its entries in the state files are kept (in HA this also runs on
+        every reload of the entry); :meth:`delete_instance_data` deletes them on request.
+        """
         async with self._config_lock:
             self._instance_or_404(instance_id)
             stored = self._config.to_dict()
@@ -932,12 +1030,26 @@ class Core:
             await self._apply_config(stored, persist=persist)
             await self._disconnect(instance_id)
             self.diagnosis.forget(instance_id)
-            self.routing.forget(instance_id)
             self.network_map.forget(instance_id)
             self.infrastructure.monitor.forget(instance_id)
             self._normalizers.pop(instance_id, None)
             self._capabilities.pop(instance_id, None)
             self._bridges.pop(instance_id, None)
+
+    async def instance_data(self, instance_id: str) -> InstanceData:
+        """Rows and state file entries a removed instance left (see :mod:`.instance_data`)."""
+        return await leftovers.inventory(self, instance_id)
+
+    async def instance_ids_with_data(self) -> set[str]:
+        """Instances with rows or state file entries, configured or not."""
+        return await leftovers.instance_ids(self)
+
+    async def delete_instance_data(self, instance_id: str) -> InstanceData:
+        """Delete what a removed instance left; refused while it is configured or the
+        storage is paused for a backup (see :mod:`.instance_data`)."""
+        await self.storage_ready()
+        async with self._config_lock:
+            return await leftovers.delete(self, instance_id)
 
     def _instance_or_404(self, instance_id: str) -> InstanceConfig:
         instance = self._config.instance(instance_id)
@@ -1029,6 +1141,23 @@ class Core:
         except TimeoutError, StorageError, RuntimeError:
             pass  # no history to compare with: report the change
         await self._publish_event(event)
+
+    async def _stored_capabilities(self, instance_id: str) -> dict[str, str]:
+        """State per capability in the newest stored capability events (empty without)."""
+        try:
+            page = await self.services.storage.list_events(
+                EventQuery(
+                    instance_id=instance_id, types=(EventType.CAPABILITY_CHANGED,), limit=500
+                )
+            )
+        except StorageError, RuntimeError:
+            return {}
+        states: dict[str, str] = {}
+        for event in page.events:  # newest first
+            name, state = event.details.get("capability"), event.details.get("state")
+            if isinstance(name, str) and isinstance(state, str):
+                states.setdefault(name, state)
+        return states
 
     async def _last_capability_state(self, instance_id: str, name: str) -> str | None:
         """State of ``name`` in the newest stored capability event, if one is found."""

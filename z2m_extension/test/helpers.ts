@@ -9,7 +9,7 @@ import { readFileSync } from "node:fs";
 import Ajv2020 from "ajv/dist/2020.js";
 
 import AzdCollector from "../src/index.ts";
-import type { Mqtt, MqttPublishOptions, Z2mDevice } from "../src/types.ts";
+import type { CollectorOptions, Mqtt, MqttPublishOptions, Z2mDevice } from "../src/types.ts";
 import { unpiFrame } from "../src/unpi.ts";
 
 export const SCHEMA_PATH = new URL("../../core/src/azd_core/schemas/collector_batch_v1.json", import.meta.url);
@@ -161,6 +161,11 @@ export class ZStackAdapter {
     confirm: ConfirmScript = async () => 0;
     resetExpected?: boolean;
     internalCalls = 0;
+    /** As herdsman's Z-Stack adapter: ZDO requests carry no transaction number byte. */
+    hasZdoMessageOverhead = false;
+    /** The answer of `sendZdo` (herdsman: `[status, parsed payload]`), scripted per test. */
+    zdo: SendScript = async () => [0, { neighborTableEntries: 0, startIndex: 0, entryList: [] }];
+    zdoCalls: unknown[][] = [];
     constructor({ publicTransport = true } = {}) {
         const transport = new EventEmitter();
         if (publicTransport) this.transport = transport;
@@ -171,6 +176,10 @@ export class ZStackAdapter {
         // Internal recursion as in herdsman: one call per attempt, zclFrame is args[4].
         await this.sendZclFrameToEndpointInternal(args[0], args[1], args[2], 1, args[3]);
         return await this.script(args);
+    }
+    async sendZdo(...args: unknown[]): Promise<unknown> {
+        this.zdoCalls.push(args);
+        return await this.zdo(args);
     }
     async sendZclFrameToEndpointInternal(...args: unknown[]): Promise<void> {
         this.internalCalls++;
@@ -351,7 +360,10 @@ export interface Harness {
     collector: AzdCollector;
 }
 
-export function harness(adapter: ZStackAdapter | EmberAdapter = new ZStackAdapter()): Harness {
+export function harness(
+    adapter: ZStackAdapter | EmberAdapter = new ZStackAdapter(),
+    options: CollectorOptions = {},
+): Harness {
     const clock = new FakeClock();
     const mqtt = new FakeMqtt();
     const bus = new FakeBus();
@@ -363,6 +375,7 @@ export function harness(adapter: ZStackAdapter | EmberAdapter = new ZStackAdapte
         setTimeout: clock.setTimeout,
         clearTimeout: clock.clearTimeout,
         randomId: () => "run-1",
+        ...options,
     });
     return { clock, mqtt, bus, adapter, zigbee, collector };
 }

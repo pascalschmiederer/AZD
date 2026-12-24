@@ -240,8 +240,14 @@
               "nodes": { "type": "integer", "minimum": 0, "maximum": 65535 },
               "topo_at": { "$ref": "#/$defs/epoch_ms" },
               "topo_n": { "type": "integer", "minimum": 0, "maximum": 65535 },
-              "topo_off": { "type": "boolean" },
-              "dup_off": { "type": "boolean" }
+              "topo_off": { "type": "boolean", "description": "Reading the device table is paused after three failures in a row; with topo_retry_at it is tried again then (older collectors: off for the run)." },
+              "dup_off": { "type": "boolean", "description": "Same for the duplicate counters." },
+              "topo_error": { "type": "string", "pattern": "^[a-z0-9_]{1,32}$", "description": "Why the last reading of the device table failed: timeout, slow_answer, status_0xNN, malformed, cursor or pages; absent after a good reading." },
+              "dup_error": { "type": "string", "pattern": "^[a-z0-9_]{1,32}$" },
+              "topo_fails": { "type": "integer", "minimum": 1, "maximum": 2147483647, "description": "Failed readings in a row." },
+              "dup_fails": { "type": "integer", "minimum": 1, "maximum": 2147483647 },
+              "topo_retry_at": { "$ref": "#/$defs/epoch_ms", "description": "Next try of a paused reading (growing gap, at most an hour)." },
+              "dup_retry_at": { "$ref": "#/$defs/epoch_ms" }
             }
           }
         },

@@ -245,7 +245,8 @@ def test_broken_file_is_set_aside_and_memory_storage_has_none(tmp_path: Path) ->
     assert memory_path is None
 
 
-def test_invalid_entries_are_skipped_and_removed_instances_dropped(tmp_path: Path) -> None:
+def test_invalid_entries_are_skipped_and_unconfigured_instances_kept(tmp_path: Path) -> None:
+    """HA starts the core without instances: a saved instance not (yet) configured stays."""
     other = "00000000-0000-4000-8000-0000000000ff"
     (tmp_path / "azd-diagnosis.json").write_text(
         json.dumps(
@@ -279,16 +280,17 @@ def test_invalid_entries_are_skipped_and_removed_instances_dropped(tmp_path: Pat
 
     keys, saved = asyncio.run(main())
     assert keys == {(INSTANCE_ID, IEEE)}
-    assert list(saved["instances"]) == [INSTANCE_ID]  # the deleted instance is gone
-    assert saved["instances"][INSTANCE_ID]["tracks"] == {IEEE: ["warning", "critical", 1]}
+    assert list(saved["instances"]) == [INSTANCE_ID, other]
+    assert saved["instances"][other]["tracks"] == {IEEE: ["critical", None, 0]}
+    # Nothing changed, so the file was not rewritten; invalid rows were only skipped.
+    assert saved["instances"][INSTANCE_ID]["tracks"][IEEE] == ["warning", "critical", 1]
 
 
 def test_a_write_during_the_restore_keeps_the_file_entry(tmp_path: Path) -> None:
     """A write while the events are read must not store a partial state as newer."""
     entry = {"saved_at": T0, "tracks": {IEEE: ["critical", None, 0]}}
-    gone = "00000000-0000-4000-8000-0000000000ff"  # dropped at start: the file is dirty
     (tmp_path / "azd-diagnosis.json").write_text(
-        json.dumps({"version": 1, "instances": {INSTANCE_ID: entry, gone: entry}}), "utf-8"
+        json.dumps({"version": 1, "instances": {INSTANCE_ID: entry}}), "utf-8"
     )
     clock = ManualClock(T0 + MINUTE)
 
@@ -307,6 +309,7 @@ def test_a_write_during_the_restore_keeps_the_file_entry(tmp_path: Path) -> None
         run.engine._rating_events = slow  # type: ignore[method-assign]
         restore = asyncio.create_task(run.engine._restore(INSTANCE_ID))
         await reading.wait()
+        run.engine.state_file.changed()
         await run.engine.state_file.save()
         during = json.loads((tmp_path / "azd-diagnosis.json").read_text("utf-8"))
         release.set()

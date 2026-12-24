@@ -56,6 +56,14 @@ EVENTS: dict[EventType, dict[str, Any]] = {
         "restored": True,
         "recovered": False,
     },
+    EventType.FIRMWARE_CHANGED: {
+        "from_type": "zStack3x0",
+        "from_revision": "20250101",
+        "from_release": "1.0.4",
+        "to_type": "zStack3x0",
+        "to_revision": "20261218",
+        "to_release": "Router 0x00124b0001abcdef",
+    },
     EventType.RECOVERY_ACTION: {
         "action": "z2m_start",
         "operation": "energy_scan",
@@ -166,6 +174,9 @@ def test_every_event_type_is_exported_with_its_positive_list(tmp_path: Path) -> 
     assert by_type["rating_changed"]["devices"] != [DEVICE]  # pseudonymised
     assert by_type["recovery_action"]["details"]["trigger"] == "after_scan"
     assert by_type["recovery_action"]["correlation_id"].startswith("EV-")
+    firmware = by_type["firmware_changed"]["details"]
+    assert (firmware["from_release"], firmware["to_revision"]) == ("1.0.4", "20261218")
+    assert firmware["to_release"] is None  # free text with an address never leaves
     assert by_type["data_gap"]["details"]["dropped_messages"] == 4
     assert by_type["data_gap"]["details"]["source"] == "transport_queue"
 

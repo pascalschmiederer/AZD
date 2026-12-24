@@ -3,7 +3,7 @@
 :mod:`.tables` reads neighbour and routing tables (also from Zigbee2MQTT maps),
 :mod:`.layout` keeps a stable layout, :mod:`.view` builds nodes and connections,
 :mod:`.scan` asks the routers and :mod:`.service` serves ``network_map/*``
-(docs/API.md, "Netzwerkkarte").
+(docs/API.md, "Network map").
 """
 
 from .scan import ChannelError, Page, TableChannel, Target

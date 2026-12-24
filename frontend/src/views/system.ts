@@ -12,6 +12,7 @@ import type {
     InstanceSelfDiagnosis,
     ZsTelemetry,
 } from "../api/infrastructure-types.ts";
+import type { MetricPeriod } from "../api/metrics-types.ts";
 import type { InstanceStatus, SystemStatus } from "../api/types.ts";
 import { appLink } from "../components/links.ts";
 import { SafeElement } from "../components/safe-element.ts";
@@ -21,6 +22,7 @@ import { shared } from "../styles.ts";
 import { callErrorText, loadingLine } from "./actions.ts";
 import { codeText, selfDiagnosis } from "./coordinator.ts";
 import { zerostackRow } from "./zerostack.ts";
+import { zerostackHistory } from "./zerostack-history.ts";
 
 const UNIT_KEYS: Record<string, string> = {
     min: "unit.minutes",
@@ -43,6 +45,7 @@ export class AzdSystemStatus extends SafeElement {
         draft: { state: true },
         checks: { state: true },
         zsErrors: { state: true },
+        zsPeriod: { state: true },
     };
     message: Message = null;
     /** Thresholds being edited (text of the inputs); null: not editing. */
@@ -50,6 +53,8 @@ export class AzdSystemStatus extends SafeElement {
     checks: Record<string, HealthCheckResult | string> = {};
     /** Error of the last ZeroStack check or switch per instance. */
     zsErrors: Record<string, string | null> = {};
+    /** Period of the ZeroStack history (all instances). */
+    zsPeriod: MetricPeriod = "24h";
 
     static override styles = [
         shared,
@@ -89,6 +94,29 @@ export class AzdSystemStatus extends SafeElement {
             }
             .row:last-child {
                 border-bottom: none;
+            }
+            .zs-history {
+                display: flex;
+                flex-direction: column;
+                gap: 6px;
+                padding: 8px 0;
+                border-bottom: 1px solid var(--divider-color, #e0e0e0);
+            }
+            .zs-history-head {
+                display: flex;
+                flex-wrap: wrap;
+                align-items: center;
+                justify-content: space-between;
+                gap: 8px;
+            }
+            .zs-bars {
+                width: 100%;
+                height: 40px;
+                fill: var(--primary-color, #03a9f4);
+            }
+            .zs-worst {
+                margin: 0;
+                padding-left: 20px;
             }
             .fields {
                 display: grid;
@@ -167,9 +195,14 @@ export class AzdSystemStatus extends SafeElement {
                         ? i18n.t("sys.writes.value", { amount: i18n.bytes(writes.bytes_per_day) })
                         : codeText(this.ctx, "sys.writes.reason", writes?.reason ?? "not_readable"),
                 ],
-                core?.disk_life && [
+                [
                     i18n.t("sys.disk_life"),
-                    i18n.withUnit(core.disk_life.disk_life_time, "unit.percent"),
+                    // Without a Supervisor nothing reports it: say so instead of hiding the row.
+                    core?.disk_life
+                        ? i18n.withUnit(core.disk_life.disk_life_time, "unit.percent")
+                        : core
+                          ? i18n.t("sys.disk_life.none")
+                          : "–",
                 ],
                 [i18n.t("sys.active_tasks"), this.n(core?.active_tasks)],
                 [i18n.t("sys.errors"), i18n.t("sys.errors.core", { failures: this.n(core?.failures) })],
@@ -357,6 +390,17 @@ export class AzdSystemStatus extends SafeElement {
             check: () => void this.zerostack(instance, "zerostack/check", {}),
             toggle: (on) => void this.zerostack(instance, "zerostack/settings/update", { telemetry: on }),
         })}
+            ${
+                info?.zerostack_telemetry?.state === "on"
+                    ? zerostackHistory(
+                          this.ctx,
+                          instance.id,
+                          this.zsPeriod,
+                          (p) => (this.zsPeriod = p),
+                          this.deviceNames(instance.id),
+                      )
+                    : nothing
+            }
             <div class="row">
                 <span>
                     <strong>${i18n.t("coord.health_check")}${name}</strong>

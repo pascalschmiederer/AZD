@@ -89,7 +89,7 @@ METRICS_LIMITS: dict[str, tuple[int, int]] = {
 
 @dataclass(frozen=True, slots=True)
 class OperationsSettings:
-    """Limits of the active operations (docs/API.md, "Aufgaben")."""
+    """Limits of the active operations (docs/API.md, "Tasks and history")."""
 
     #: Tasks waiting or running at the same time (all instances).
     max_active_tasks: int = 20

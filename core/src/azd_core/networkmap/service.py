@@ -1,11 +1,12 @@
-"""Network map service and the ``network_map/*`` commands (docs/API.md "Netzwerkkarte").
+"""Network map service and the ``network_map/*`` commands (docs/API.md "Network map").
 
 * ``network_map/get`` reads the map: inventory, paths of the routing analysis and
   the newest tables.
   It never sends anything.
 * ``network_map/scan`` starts the map scan as a task (``network_map``,
-  ``active``, ``write``). With a query channel the scan is streamed
-  router by router; without one AZD asks Zigbee2MQTT for its own map.
+  ``active``, ``write``). With a query channel (the collector reporting
+  ``table_requests``, or one registered) the scan is streamed router by router;
+  without one AZD asks Zigbee2MQTT for its own map.
 * ``network_map/layout/move`` and ``network_map/layout/reset`` change the kept layout;
   ``network_map/unsupported/reset`` forgets routers that do not answer
   ``Mgmt_Rtg``.
@@ -38,6 +39,7 @@ from ..ports import SafetyError, TransportKind
 from ..profiles.model import instance_layers
 from ..routing.precedence import ROLES, Claim, active_routes
 from ..statefile import state_path
+from .collector import TABLE_CAPABILITY, CollectorTables
 from .layout import LayoutNode, depths, place
 from .scan import (
     ChannelError,
@@ -81,6 +83,8 @@ SAVE_DELAY_S = 5.0
 MAX_SETTLE = 5_000
 #: Longest wait for the radio behind other tasks, added to the scan bound (s).
 RADIO_WAIT_S = 1800.0
+#: Least time between two scans of the same single router (s), from the end of the last.
+ROUTER_MIN_INTERVAL_S = 30.0
 MODE_STREAMED = "streamed"
 MODE_NOT_STREAMED = "not_streamed"
 
@@ -92,8 +96,16 @@ class NetworkMapService:
         self.core = core
         self.state = MapState(None)
         self._channels: dict[str, TableChannel] = {}
+        #: Table queries over the collector's query channel (``table_requests``).
+        self.collector = CollectorTables(
+            core.management._publish,
+            lambda instance_id: self._mirror(instance_id).base_topic,
+            self._addresses,
+        )
         self._running: dict[str, dict[str, Any]] = {}
         self._observed_at: dict[str, int] = {}
+        #: End of the last single-router scan per (instance, router), epoch ms.
+        self._router_scanned: dict[tuple[str, str], int] = {}
         self._tasks: set[asyncio.Task[Any]] = set()
         self._save_task: asyncio.Task[None] | None = None
         self._loaded = False
@@ -122,17 +134,62 @@ class NetworkMapService:
         await self.state.save()
 
     def forget(self, instance_id: str) -> None:
-        """Instance removed: its kept map goes, too (like the routing state)."""
-        self.state.forget(instance_id)
+        """Instance stopped (also on every reload of its HA entry): its connection state
+        goes, the kept map stays (deleted only on request, :meth:`remove_instance`)."""
         self._channels.pop(instance_id, None)
+        self.collector.forget(instance_id)
         self._observed_at.pop(instance_id, None)
 
+    def count_instance(self, instance_id: str) -> int:
+        return int(instance_id in self.state.instances)
+
+    def instance_ids(self) -> set[str]:
+        return set(self.state.instances)
+
+    async def remove_instance(self, instance_id: str) -> int:
+        """Delete the kept map of a deleted instance and write the file."""
+        self.forget(instance_id)
+        for key in [k for k in self._router_scanned if k[0] == instance_id]:
+            del self._router_scanned[key]
+        removed = self.state.remove_instance(instance_id)
+        await self.state.save()
+        return removed
+
     def register_channel(self, instance_id: str, channel: TableChannel | None) -> None:
-        """Query channel of an instance (e.g. the collector); ``None`` removes it."""
+        """Query channel of an instance (tests, other sources); ``None`` removes it.
+
+        Without one, the collector's table queries serve as channel while the running
+        collector reports ``table_requests`` (:meth:`channel`).
+        """
         if channel is None:
             self._channels.pop(instance_id, None)
         else:
             self._channels[instance_id] = channel
+
+    def channel(self, instance_id: str) -> TableChannel | None:
+        """The query channel a scan of this instance uses now, or ``None`` (not streamed).
+
+        Checked at every map read and scan start, so a collector that stops reporting
+        ``table_requests`` (an older one, none, no batch for a while) is never used.
+        """
+        channel = self._channels.get(instance_id)
+        if channel is not None:
+            return channel
+        if self.core.active_tests.channel_ready(instance_id, TABLE_CAPABILITY):
+            return self.collector.channel(instance_id)
+        return None
+
+    def on_response(self, instance_id: str, message: Any) -> None:
+        """An answer on the collector's query channel (``bridge/azd/response``)."""
+        self.collector.on_response(instance_id, message)
+
+    def _addresses(self, instance_id: str) -> dict[int, str]:
+        """Network address to IEEE of the inventory."""
+        return {
+            nwk: ieee
+            for ieee, record in self._mirror(instance_id).devices.items()
+            if isinstance(nwk := record.get("nwk"), int)
+        }
 
     def _save_soon(self) -> None:
         self.state.dirty = True
@@ -399,7 +456,7 @@ class NetworkMapService:
             next_at = _lock_until(scan, min_interval)
             if next_at is not None and next_at <= now:
                 next_at = None
-        channel = instance_id in self._channels
+        channel = self.channel(instance_id) is not None
         return {
             "instance_id": instance_id,
             "generated_at": now,
@@ -416,6 +473,7 @@ class NetworkMapService:
                 "streamed": channel,
                 "reason": None if channel else "no_query_channel",
             },
+            "scan_estimate": self._scan_estimate(instance_id, channel),
             "tables": {
                 "count": len(inst.tables),
                 "newest_at": max((t.at for t in inst.tables.values()), default=None),
@@ -425,6 +483,24 @@ class NetworkMapService:
             "rtg_unsupported": len(inst.rtg_unsupported),
             "last_seen_unit": "ms",
             "provenance": {"paths": "coordinator", "tables": "measured", "layout": "computed"},
+        }
+
+    def _scan_wait_s(self, instance_id: str, targets: int, routes: bool, streamed: bool) -> float:
+        """How long a scan of ``targets`` waits at most (without waiting for the radio)."""
+        if streamed:
+            return scan_bound_s(targets, routes)
+        info = self._mirror(instance_id).info or {}
+        timeout_s = adapter_timeout_s(str((info.get("coordinator") or {}).get("type") or ""))
+        return z2m_timeout_s(targets, routes, timeout_s)
+
+    def _scan_estimate(self, instance_id: str, streamed: bool) -> dict[str, Any]:
+        """Devices a scan would ask (routers and coordinator, the ``total`` of its progress)
+        and the most it waits, without and with routes: the same bound the scan uses."""
+        targets = self._targets(instance_id)
+        return {
+            "routers": len(targets),
+            "max_s": round(self._scan_wait_s(instance_id, len(targets), False, streamed)),
+            "max_routes_s": round(self._scan_wait_s(instance_id, len(targets), True, streamed)),
         }
 
     def _scan_info(self, instance_id: str) -> dict[str, Any] | None:
@@ -600,7 +676,7 @@ class NetworkMapService:
         if target_ieee is not None:
             targets = self._single_target(instance_id, params, targets)
         self._check_live(instance_id)
-        channel = self._channels.get(instance_id)
+        channel = self.channel(instance_id)
         if target_ieee is not None and channel is None:
             raise ApiUnavailableError(
                 "asking a single router needs the query channel of the collector"
@@ -609,6 +685,14 @@ class NetworkMapService:
         scan = self.state.of(instance_id).scan or {}
         if target_ieee is None:
             _check_interval(scan, now, core.config.operations.map_scan_min_interval_s)
+        else:
+            last = self._router_scanned.get((instance_id, targets[0].ieee))
+            retry = None if last is None else last + int(ROUTER_MIN_INTERVAL_S * 1000)
+            if retry is not None and now < retry:
+                raise ApiUnavailableError(
+                    "too_soon_router: this router can be asked again in "
+                    f"{math.ceil((retry - now) / 1000)} s"
+                )
         info = self._mirror(instance_id).info or {}
         timeout_s = adapter_timeout_s(str((info.get("coordinator") or {}).get("type") or ""))
         options = ScanOptions(routes=routes, skip_offline=skip_offline, timeout_s=timeout_s)
@@ -756,6 +840,8 @@ class NetworkMapService:
                     summary["busy_until"] = int(running["current"]["since"]) + int(busy_ms)
             if not single:
                 inst.scan = summary
+            else:
+                self._router_scanned[(instance_id, targets[0].ieee)] = ctx.now_ms()
             self._save_soon()
             self._push(instance_id, "scan")
 

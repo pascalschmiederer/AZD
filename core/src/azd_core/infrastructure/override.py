@@ -75,6 +75,9 @@ def make_unrateable(rating: dict[str, Any], override: Mapping[str, Any]) -> None
     rating["reasons"] = [_reason(override, rating), *kept]
     rating["category"] = Category.INSUFFICIENT.value
     rating["level"] = level_of(Category.INSUFFICIENT).value
+    # The infrastructure problem replaces a rating shown from before a restart as well.
+    if rating.get("before_restart") is not None:
+        rating["before_restart"] = None
     rating["infrastructure"] = {
         "kind": override["kind"],
         "since": override.get("since"),

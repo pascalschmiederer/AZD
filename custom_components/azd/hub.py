@@ -64,6 +64,7 @@ from .const import (
     SETTINGS_STORE_KEY,
 )
 from .coordinator_entities import host_card_provider
+from .instance_removal import async_offer_left
 from .notification_store import NotificationCooldowns
 from .supervisor import disk_life_provider, management_capability, supervisor_backend
 from .transport import HaMqttConnector
@@ -108,6 +109,11 @@ class HaConfigStore:
             stored["rejected"] = self.rejected
         await self._store.async_save(stored)
 
+    async def async_remove(self) -> None:
+        """Delete ``.storage/azd.settings`` (on request, after the last entry went)."""
+        self.rejected = {}
+        await self._store.async_remove()
+
 
 @dataclass
 class CollectorWatch:
@@ -137,6 +143,8 @@ class AzdHub:
     own_devices: dict[str, Any] = field(default_factory=dict)
     #: Cool-downs of the notifications of all entries, kept across restarts.
     cooldowns: NotificationCooldowns | None = None
+    #: Offer of the data of instances removed before the start (``instance_removal``).
+    offer_left: asyncio.Task[None] | None = None
     _unsub_timer: Any = None
     _unsub_backup_limit: Any = None
 
@@ -245,6 +253,11 @@ class AzdHub:
         )
         await self.core.services.storage.resume()
 
+    @property
+    def backup_paused(self) -> bool:
+        """Whether writing is paused for a backup that has not ended yet."""
+        return self._unsub_backup_limit is not None
+
     def _cancel_backup_limit(self) -> None:
         if self._unsub_backup_limit is not None:
             self._unsub_backup_limit()
@@ -331,10 +344,14 @@ HUB_KEY: HassKey[AzdHub] = HassKey(DOMAIN)
 _LOCK_KEY: HassKey[asyncio.Lock] = HassKey(f"{DOMAIN}_hub_lock")
 
 
+def hub_lock(hass: HomeAssistant) -> asyncio.Lock:
+    """Lock around creating the hub (and deleting the data it would open)."""
+    return hass.data.setdefault(_LOCK_KEY, asyncio.Lock())
+
+
 async def async_get_hub(hass: HomeAssistant) -> AzdHub:
     """Return the running hub, creating and starting it on first use."""
-    lock = hass.data.setdefault(_LOCK_KEY, asyncio.Lock())
-    async with lock:
+    async with hub_lock(hass):
         hub = hass.data.get(HUB_KEY)
         if hub is not None:
             return hub
@@ -380,6 +397,11 @@ async def async_get_hub(hass: HomeAssistant) -> AzdHub:
         hub.start_health_checks()
         hass.data[HUB_KEY] = hub
         hass.async_create_background_task(hub.report_storage(), "azd storage report")
+        # Instances removed before the restart: their data is offered for deletion again.
+        # In the background like the storage report: the database may take long to open.
+        hub.offer_left = hass.async_create_background_task(
+            async_offer_left(hass), "azd offer data left"
+        )
 
         async def _stop(_event: Event) -> None:
             await async_stop_hub(hass)

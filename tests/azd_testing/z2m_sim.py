@@ -1,4 +1,5 @@
-"""Simulated Zigbee2MQTT for tests: answers bridge requests, ``/get`` and ``/set``.
+"""Simulated Zigbee2MQTT for tests: answers bridge requests, ``/get`` and ``/set``, and
+stands in for the collector's read channel (``bridge/azd/request``).
 
 A test transport only: it never reaches a network. By default every request is
 answered with ``status: ok``; tests replace answers per request path, delay them,
@@ -21,6 +22,8 @@ type Answer = Callable[[Mapping[str, Any]], tuple[str, Mapping[str, Any], str | 
 type GetAnswer = Callable[[str, list[str]], list[tuple[str, Any]]]
 #: ``set(device name, payload) -> messages (topic suffix, payload)``.
 type SetAnswer = Callable[[str, dict[str, Any]], list[tuple[str, Any]]]
+#: ``read(request) -> messages (topic suffix, payload)`` of the collector's read channel.
+type ReadAnswer = Callable[[dict[str, Any]], list[tuple[str, Any]]]
 
 
 class SimulatedZ2M(RecordingTransport):
@@ -36,6 +39,10 @@ class SimulatedZ2M(RecordingTransport):
         self.gets: list[tuple[str, list[str]]] = []
         self.set_answer: SetAnswer | None = None
         self.sets: list[tuple[str, dict[str, Any]]] = []
+        #: Requests on the collector's read channel; without ``read_answer`` none is
+        #: answered (no collector, or an old one).
+        self.reads: list[dict[str, Any]] = []
+        self.read_answer: ReadAnswer | None = None
         self._tasks: set[asyncio.Task[None]] = set()
         #: Log level reported in :meth:`bridge_info`.
         self.log_level: str | None = None
@@ -59,6 +66,12 @@ class SimulatedZ2M(RecordingTransport):
             if "transaction" in body:
                 response["transaction"] = body["transaction"]
             self._later(f"bridge/response/{path}", response)
+        elif topic == f"{self.base_topic}/bridge/azd/request":
+            body = json.loads(payload)
+            self.reads.append(body)
+            if self.read_answer is not None:
+                for suffix, message in self.read_answer(body):
+                    self._later(suffix, message)
         elif topic.endswith("/get") and topic.startswith(self.base_topic + "/"):
             name = topic[len(self.base_topic) + 1 : -len("/get")]
             keys = list(json.loads(payload))

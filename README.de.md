@@ -1,6 +1,6 @@
 # Advanced Zigbee Diagnostics (AZD)
 
-[![Validate](https://github.com/pascalschmiederer/AZD/actions/workflows/validate.yml/badge.svg)](https://github.com/pascalschmiederer/AZD/actions/workflows/validate.yml) [![Tests](https://github.com/pascalschmiederer/AZD/actions/workflows/tests.yml/badge.svg)](https://github.com/pascalschmiederer/AZD/actions/workflows/tests.yml) [![HACS Custom](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](https://hacs.xyz/docs/faq/custom_repositories)
+[![Validate](https://github.com/pascalschmiederer/AZD/actions/workflows/validate.yml/badge.svg)](https://github.com/pascalschmiederer/AZD/actions/workflows/validate.yml) [![Tests](https://github.com/pascalschmiederer/AZD/actions/workflows/tests.yml/badge.svg)](https://github.com/pascalschmiederer/AZD/actions/workflows/tests.yml) [![HACS Custom](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](https://hacs.xyz/docs/faq/custom_repositories) [![Downloads](https://img.shields.io/github/downloads/pascalschmiederer/AZD/total)](https://github.com/pascalschmiederer/AZD/releases)
 
 [English](README.md) | **Deutsch**
 
@@ -11,14 +11,14 @@
 ## Auf einen Blick
 
 - **Weg zum Coordinator:** Für jedes Gerät die ganze Route über Parent und Relais bis zum Coordinator, mit Signalstärke an jedem Abschnitt (LQI, mit ZeroStack auch RSSI) und der Herkunft jeder Angabe. Dazu der Verlauf: welche Wege das Gerät im Zeitraum genommen hat, wie oft es gewechselt hat, wie lange ein Weg hielt und ob der letzte Sprung am Coordinator zur gespeicherten Route passt.
-- **Übersicht:** Läuft die Erfassung, wie viele Geräte sind offline, kritisch oder zu beobachten. Dazu Kennzahlen wie Antwortzeit, unbeantwortete Anfragen und „Netzwerk stabil seit“ sowie der Zustand von MQTT, Zigbee2MQTT und Coordinator.
-- **Diagnose je Gerät:** Kritisch, Warnung, Beobachten oder unauffällig, immer mit Grund, etwa „Antwortet nicht · 9 von 12 unbeantwortet“. Batteriegeräte, schlafende Geräte und Steckdosen werden nach eigenen Profilen bewertet.
+- **Übersicht:** Auf einen Blick, ob alles läuft, welche Geräte Ärger machen und seit wann das Netz ruhig ist („Stabil seit“). Dazu Antwortzeiten, Anfragen ohne Antwort und der Zustand von MQTT, Zigbee2MQTT und Coordinator.
+- **Diagnose je Gerät:** Kritisch, Warnung, Beobachten oder unauffällig, immer mit Grund, etwa „Antwortet nicht · 9 von 12 ohne Antwort“. Die Grenzwerte dazu stehen unter „Details und Grenzwerte“. Batteriegeräte, schlafende Geräte und Steckdosen werden nach eigenen Profilen bewertet.
 - **Router und Engpässe:** Über welche Router die Geräte senden, welche Router zu viele Geräte tragen und welche Geräte an einem einzigen Router hängen.
 - **Netzwerkkarte:** Eine bewegliche Karte mit Coordinator, Routern und Endgeräten, beobachteten Wegen, schwachen Verbindungen und früheren Routen.
 - **Funkanalyse:** Energy Scan aller 16 Zigbee-Kanäle mit WLAN-Überlappung und gespeicherten Messungen zum Vergleichen.
 - **Tests auf Knopfdruck:** Ein Gerät, alle Router oder ein Batteriegerät beim Aufwachen gezielt abfragen, mit Antwortzeit und Fehlercode.
 - **Home Assistant:** Diagnose-Entitäten, Aktionen für Automationen, Ereignisse, Einträge im Logbuch und zusammengefasste Benachrichtigungen mit Ruhezeiten.
-- **Export und Vollaufzeichnung:** Ein pseudonymisierter Export der Diagnosedaten für eine Fehlermeldung oder als Testdatensatz, mit Vorschau vor dem Herunterladen. Eine Vollaufzeichnung bewahrt die Rohdaten eines Zeitraums auf, damit sich ein Fehler später genau so abspielen lässt, wie er passiert ist.
+- **Export und Mitschnitt:** Ein pseudonymisierter Export der Diagnosedaten für eine Fehlermeldung oder als Testdatensatz, mit Vorschau vor dem Herunterladen. Ein Mitschnitt hält alles fest, was in einem Zeitraum passiert, damit sich ein Fehler später genau so abspielen lässt, wie er passiert ist.
 - **Auf dem Handy:** Eine eigene Ansicht mit einer Leiste unten; alle weiteren Seiten liegen hinter „Mehr“.
 
 AZD sendet im Normalbetrieb nichts ins Zigbee-Netz. Tests und Scans laufen nur, wenn du sie startest. Messwerte deiner Sensoren speichert AZD nicht.
@@ -77,13 +77,15 @@ Gezielte Abfragen mit dem Ergebnis je Gerät oder Router.
 
 - Home Assistant 2026.11 oder neuer (getestet mit 2026.11 und 2026.12), mit HACS 2.x
 - Zigbee2MQTT 2.x am selben MQTT-Broker wie die MQTT-Integration von Home Assistant
-- Externe Erweiterungen in Zigbee2MQTT erlaubt (`advanced.enable_external_js`, standardmäßig an). Nur für den Sammler nötig.
+- Nur für den Sammler: externe Erweiterungen in Zigbee2MQTT erlaubt (`advanced.enable_external_js: true`). Bei Neuinstallationen ab Zigbee2MQTT 2.11.0 ist das standardmäßig aus. Die Basisdiagnose (Antwortzeiten, LQI, Verfügbarkeit) läuft auch ohne.
 - Eine frische Sicherung von Home Assistant und Zigbee2MQTT. Die Installation des Sammlers ändert ein laufendes Zigbee2MQTT.
 
 ### 1. Installieren
 
 1. In HACS **⋮ → Benutzerdefinierte Repositories** öffnen, `https://github.com/pascalschmiederer/AZD` als Typ **Integration** hinzufügen und **Advanced Zigbee Diagnostics** herunterladen.
 2. Home Assistant neu starten.
+
+HACS installiert das neueste Release und dessen `azd.zip`. Der Repository-Stand selbst ist nicht installierbar: Bietet HACS einen Commit (z. B. „Version 8dc7f41“) statt einer Versionsnummer an, diesen nicht herunterladen, sondern im Download-Dialog **Beta-Versionen anzeigen** einschalten.
 
 Ohne HACS: `azd.zip` aus den [Releases](https://github.com/pascalschmiederer/AZD/releases) nach `config/custom_components/azd/` entpacken und neu starten.
 
@@ -93,7 +95,7 @@ Ohne HACS: `azd.zip` aus den [Releases](https://github.com/pascalschmiederer/AZD
 
 ### 3. Sammler installieren
 
-**Zigbee Diagnostics** in der Seitenleiste öffnen. Die Übersicht zeigt „Sammler nicht installiert“; auf **Sammler installieren** klicken und bestätigen. Fertig ist es, wenn die Karte **Bestätigt** zeigt. Ohne Sammler gibt es nur Antwortzeiten und LQI, keine Wege und keinen letzten Router. Klappt es nicht, nennt AZD den Grund; siehe [docs/SAMMLER_INSTALLATION.md](docs/SAMMLER_INSTALLATION.md).
+**Zigbee Diagnostics** in der Seitenleiste öffnen. Die Übersicht zeigt „Sammler nicht installiert“; auf **Sammler installieren** klicken und bestätigen. Fertig ist es, wenn die Karte **Bestätigt** zeigt. Ohne Sammler gibt es nur Antwortzeiten und LQI, keine Wege und keinen letzten Router. Klappt es nicht, nennt AZD den Grund; siehe [docs/SAMMLER_INSTALLATION.md](docs/SAMMLER_INSTALLATION.de.md).
 
 ### 4. Einen Tag Zeit lassen
 
@@ -126,15 +128,19 @@ Den Kanal wechselt AZD nie; es zeigt nur die Messungen und, sobald genug da sind
 
 - Tests senden in dein Netz. Hintergrundprüfungen sind standardmäßig aus. Einen Energy Scan dann starten, wenn gerade niemand Licht braucht.
 - Updates kommen über HACS. Bringt ein Update einen neueren Sammler mit, bietet die Übersicht die Aktualisierung an.
-- Sichern, Aktualisieren, Entfernen und alle Einstellungen: [docs/INSTALLATION_HA.md](docs/INSTALLATION_HA.md).
+- Sichern, Aktualisieren, Entfernen und alle Einstellungen: [docs/INSTALLATION_HA.md](docs/INSTALLATION_HA.de.md).
+
+## Datenschutz
+
+Alles läuft lokal in deinem Home Assistant. AZD hat keine Telemetrie, keinen Cloud-Dienst und kein Konto und baut keine Verbindung zu Servern im Internet auf: keine Nutzungsstatistik, keine Update-Abfrage, keine nachgeladenen Schriften oder Skripte. AZD spricht nur mit deinem eigenen MQTT-Broker und Zigbee2MQTT und, für den optionalen Energy Scan, mit dem Supervisor von Home Assistant oder deinem Coordinator im eigenen Netz. Alle Daten bleiben in `/config/azd/` und im Speicher von Home Assistant. Ein Export entsteht nur, wenn du ihn anstößt, und du entscheidest, ob du ihn weitergibst. Entfernst du den letzten AZD-Eintrag, bleiben die Daten erhalten; ein Hinweis unter **Einstellungen → Reparaturen** bietet an, sie zu löschen, und zeigt vorher Größe und Inhalt (Standard ist Behalten). Entfernst du einen von mehreren Einträgen, gilt dasselbe nur für die Daten dieser Instanz. Installation und Updates über HACS laden AZD von GitHub; das macht HACS, nicht AZD.
 
 ## Fehler melden
 
-Bewertet AZD etwas falsch oder zeigt einen Fehler, hilft ein pseudonymisierter Export am meisten. Beide Werkzeuge liegen unter **Einstellungen → Export und Aufzeichnung**.
+Bewertet AZD etwas falsch oder zeigt einen Fehler, hilft ein pseudonymisierter Export am meisten. Beide Werkzeuge liegen unter **Einstellungen → Export und Mitschnitt**.
 
-1. **Vollaufzeichnung starten** (1 bis 168 Stunden, Standard 24), bevor oder sobald das Problem auftritt. Sie schützt die Rohdaten dieses Zeitraums vor der Bereinigung.
-2. **Export erzeugen** mit der Quelle **Vollaufzeichnung**. Nur dieser Export enthält die Rohnachrichten von Zigbee2MQTT und dem Sammler, sodass sich der Fehler Schritt für Schritt abspielen lässt. Ein Export der **gespeicherten Daten** enthält Messwerte und Statistik, ein Abspielen baut daraus aber nur die Geräte auf, nicht die Bewertungen.
-3. **Vorschau prüfen** und genau diese Datei herunterladen. Namen, IEEE- und Netzadressen, Bereiche, Hostnamen und Zugangsdaten werden ersetzt oder weggelassen; Bewegungs-, Anwesenheits- und Schaltzeiten standardmäßig auch. Gerätemodelle, Netzaufbau und zeitliche Muster können trotzdem Rückschlüsse erlauben, deshalb die Datei vor der Weitergabe durchsehen.
+1. **Mitschnitt starten** (1 bis 168 Stunden, Standard 24), bevor oder sobald das Problem auftritt. AZD behält dann alle Rohdaten dieses Zeitraums, bis du sie exportiert oder freigegeben hast (höchstens 7 Tage).
+2. **Export erstellen** mit der Quelle **Mitschnitt**. Nur dieser Export enthält die Rohnachrichten von Zigbee2MQTT und dem Sammler, sodass sich der Fehler Schritt für Schritt abspielen lässt. Ein Export der **gespeicherten Daten** enthält Messwerte und Statistik, ein Abspielen baut daraus aber nur die Geräte auf, nicht die Bewertungen.
+3. **Vorschau prüfen** und genau diese Datei herunterladen. Namen, IEEE- und Netzadressen, Bereiche, Hostnamen und Zugangsdaten werden ersetzt oder weggelassen; Bewegungs-, Anwesenheits- und Schaltzeiten standardmäßig auch. Gerätebestand (Modelle und Anzahl), Netzaufbau und zeitliche Muster können trotzdem Rückschlüsse erlauben, deshalb die Datei vor der Weitergabe durchsehen.
 4. **Issue anlegen** unter https://github.com/pascalschmiederer/AZD/issues, beschreiben, was du erwartet hast und was passiert ist, und die Datei anhängen.
 
 ## Bekannte Einschränkungen
@@ -144,18 +150,18 @@ AZD ist eine Beta. Manches taucht in der Oberfläche auf, hängt aber vom Coordi
 - **Geprüfte Hardware:** Bisher lief AZD an echter Hardware nur mit einem Z-Stack-Coordinator mit ZeroStack-Firmware (Home Assistant 2026.12, Zigbee2MQTT 2.14). Alles andere ist nur durch automatische Tests abgedeckt. Bei Z-Stack erscheinen letzter Router und Hop-Zahl nur, wenn die Firmware sie mitschickt.
 - **EmberZNet (z. B. Sonoff ZBDongle-E, SkyConnect):** Vom Sammler unterstützt (RSSI je Nachricht, Sendestatus, Fehler der seriellen Verbindung), aber nur gegen den Ember-Code von Zigbee2MQTT (zigbee-herdsman) getestet, nicht mit einem echten Ember-Coordinator. EmberZNet meldet keinen letzten Router und keine Hop-Zahl; „Weg zum Coordinator“ und „Router“ zeigen diese Teile deshalb als „nicht unterstützt“. Die Reihenfolge der Relais in Routen, die ein Ember-Coordinator meldet, ist nach der Zigbee-Spezifikation angenommen und nicht bestätigt. Der Diagnose-Export enthält die Ember-eigenen Ereignisse noch nicht.
 - **Andere Adapter (deCONZ, ZiGate, ZBOSS, …):** Nur Antwortzeiten und LQI. Weg, Router-Nutzung, Sendestatus und RSSI erscheinen als „nicht unterstützt“. Nicht an Hardware getestet.
-- **Geräte ohne abrufbaren Wert (z. B. reine Repeater):** Geräte- und Router-Test erreichen sie mit einer Grundabfrage der Zigbee-Version, derselben Prüfung, die Zigbee2MQTT für die Verfügbarkeit nutzt. Die Antwort sieht AZD nur über den Sammler, daher lassen sich diese Geräte nur mit installiertem Sammler testen. Noch nicht an echter Hardware ausprobiert.
+- **Geräte ohne abrufbaren Wert (z. B. reine Repeater):** Geräte- und Router-Test erreichen sie mit einer Grundabfrage der Zigbee-Version, derselben Prüfung, die Zigbee2MQTT für die Verfügbarkeit nutzt. Die Antwort sieht AZD nur über den Sammler, daher lassen sich diese Geräte nur mit installiertem Sammler testen. Der bisherige Weg über Zigbee2MQTT (jetzt der Fallback) ist an einem echten Repeater mit Z-Stack-Coordinator bestätigt; der neue Abfragekanal des Sammlers ist bisher nur gegen ein nachgebautes Zigbee2MQTT geprüft, nicht auf echter Hardware.
 - **ZeroStack-Telemetrie:** Zähler verworfener Duplikate brauchen ZeroStack-Firmware 1.1 oder neuer.
 - **Funkanalyse (Energy Scan):** Nur mit Z-Stack-Coordinatoren und nur mit dem Zigbee2MQTT-Add-on unter dem Home-Assistant-Supervisor (Home Assistant OS oder Supervised). Zigbee2MQTT stoppt während eines Scans etwa 30 s. Einmal an einer echten Installation ausprobiert; bei einem per USB angeschlossenen Coordinator kann AZD den Stick unter Home Assistant OS meist nicht öffnen, dieser Fall ist ungetestet.
 
-Einzelheiten je Adapter: [docs/SAMMLER_INSTALLATION.md](docs/SAMMLER_INSTALLATION.md).
+Was je Adapter und Funktion auf Hardware geprüft, nur gegen den Quellcode geprüft oder nicht unterstützt ist, mit Versionen und Datum: [Kompatibilitätsliste](docs/KOMPATIBILITAET.de.md). Einzelheiten je Adapter: [docs/SAMMLER_INSTALLATION.md](docs/SAMMLER_INSTALLATION.de.md).
 
 ## Mehr dazu
 
 - [Alle Funktionen im Einzelnen](docs/FUNKTIONEN.de.md)
-- [Installation und Einrichtung](docs/INSTALLATION_HA.md)
-- [Sammler von Hand installieren](docs/SAMMLER_INSTALLATION.md)
-- [Wechsel von `z2m_ha`](docs/MIGRATION_ALTPROJEKT.md)
+- [Installation und Einrichtung](docs/INSTALLATION_HA.de.md)
+- [Sammler von Hand installieren](docs/SAMMLER_INSTALLATION.de.md)
+- [Wechsel von `z2m_ha`](docs/MIGRATION_ALTPROJEKT.de.md)
 
 ## Danksagung
 
@@ -164,4 +170,4 @@ Einzelheiten je Adapter: [docs/SAMMLER_INSTALLATION.md](docs/SAMMLER_INSTALLATIO
 
 ## Lizenz
 
-MIT, siehe [LICENSE](LICENSE). AZD ist ein Neubau der Integration `z2m_ha` (MIT, © 2026 Nitin Philip). Hinweise zu Fremdkomponenten: [NOTICE](NOTICE). Für Entwickler: [docs/ENTWICKLUNG.md](docs/ENTWICKLUNG.md).
+MIT, siehe [LICENSE](LICENSE). AZD ist ein Neubau der Integration `z2m_ha` (MIT, © 2026 Nitin Philip). Hinweise zu Fremdkomponenten: [NOTICE](NOTICE). Für Entwickler: [docs/ENTWICKLUNG.md](docs/ENTWICKLUNG.de.md).

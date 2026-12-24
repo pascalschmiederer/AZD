@@ -19,6 +19,8 @@ interface TestsApi {
             waited: number;
             noValue: string[];
             collector: boolean;
+            readChannel: boolean;
+            channelLost: boolean;
             end(id: string): void;
         };
         tasks: { active: Array<{ id: string; type: string }> };
@@ -50,7 +52,7 @@ test("router test result: answers, codes, probably offline, failure counts; navi
     await expect(v.getByRole("heading", { name: /Ergebnis · Routertest · alle Router/ })).toBeVisible();
     await expect(v.getByText("12/15").first()).toBeVisible();
     await expect(
-        v.getByText(/NWK_NO_ROUTE \(0xcd\) · Coordinator kennt keinen Weg zum Gerät · vermutlich offline/),
+        v.getByText(/NWK_NO_ROUTE \(0xcd\) · Der Coordinator kennt keinen Weg zum Gerät · vermutlich offline/),
     ).toBeVisible();
     await expect(v.getByRole("heading", { name: "Fehlercodes der letzten 7 Tage" })).toBeVisible();
     await expect(v.getByText("NWK_NO_ROUTE (0xcd) × 3")).toBeVisible();
@@ -107,9 +109,7 @@ test("device without a readable value: needs the collector, then the basic read"
     await v.getByRole("combobox", { name: "Gerät" }).selectOption(id(6));
     await v.getByRole("button", { name: /Test starten/ }).click();
     await expect(
-        v.getByText(
-            "Das Gerät hat keinen Wert, den man abfragen kann. Testen lässt es sich nur mit installiertem Sammler.",
-        ),
+        v.getByText("Das Gerät hat keinen abfragbaren Wert. Testen geht nur mit installiertem Sammler."),
     ).toBeVisible();
     await page.evaluate(() => {
         (window as unknown as { azdTest: TestsApi }).azdTest.server.activeTests.collector = true;
@@ -121,7 +121,48 @@ test("device without a readable value: needs the collector, then the basic read"
         for (const t of server.tasks.active) server.activeTests.end(t.id);
     });
     await expect(v.locator("p").filter({ hasText: "Ergebnis 3/3" })).toContainText(/Median 30/);
-    await expect(v.getByText(/Abgefragt: Grundabfrage \(zclVersion\)/)).toBeVisible();
+    await expect(v.getByText(/Fallback ohne Abfragekanal: Grundabfrage \(zclVersion\)/)).toBeVisible();
+    expect(errors).toEqual([]);
+});
+
+test("query way is visible: the collector's read channel, otherwise the fallback", async ({ page }) => {
+    const errors = errorsOf(page);
+    await page.goto("/azd/tests?mode=ha");
+    const v = view(page);
+    const end = async () => {
+        await page.waitForFunction(
+            () => (window as unknown as { azdTest: TestsApi }).azdTest.server.tasks.active.length > 0,
+        );
+        await page.evaluate(() => {
+            const { server } = (window as unknown as { azdTest: TestsApi }).azdTest;
+            for (const t of server.tasks.active) server.activeTests.end(t.id);
+        });
+    };
+    // Without the channel: /get as fallback, in the result and in the explanation.
+    await expect(v.getByText(/Abfrageweg: z2m_get/)).toBeVisible();
+    await v.getByRole("combobox", { name: "Gerät" }).selectOption(id(3));
+    await v.getByRole("button", { name: /Test starten/ }).click();
+    await expect(v.getByRole("heading", { name: "Laufende Tests" })).toBeVisible();
+    await end();
+    await expect(v.getByText(/Fallback ohne Abfragekanal: ein Wert über Zigbee2MQTT/)).toBeVisible();
+    // With the channel: named as such, no fallback line.
+    await page.evaluate(() => {
+        (window as unknown as { azdTest: TestsApi }).azdTest.server.activeTests.readChannel = true;
+    });
+    await v.getByRole("button", { name: /Erneut testen/ }).click();
+    await end();
+    await expect(v.locator("p").filter({ hasText: "Ergebnis 3/3" })).toContainText(/Median 20/);
+    await expect(v.getByText(/Abgefragt über den Abfragekanal des Sammlers/)).toBeVisible();
+    await expect(v.getByText(/Abgefragt als Fallback/)).toHaveCount(0);
+    await expect(v.getByText(/Abfrageweg: Abfragekanal des Sammlers/)).toBeVisible();
+    // The channel falls silent: the switch to the fallback is named.
+    await page.evaluate(() => {
+        (window as unknown as { azdTest: TestsApi }).azdTest.server.activeTests.channelLost = true;
+    });
+    await v.getByRole("button", { name: /Erneut testen/ }).click();
+    await end();
+    await expect(v.getByText(/hat in diesem Lauf nicht geantwortet; ab da lief es über den Fallback/)).toBeVisible();
+    await expect(v.getByText(/Fallback ohne Abfragekanal: ein Wert/)).toBeVisible();
     expect(errors).toEqual([]);
 });
 

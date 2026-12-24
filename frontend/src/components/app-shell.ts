@@ -32,6 +32,7 @@ import { Navigator, parentRoute, parsePath, type Route, routePath } from "../rou
 import { shared } from "../styles.ts";
 import { choosePeriod, PERIOD_EVENT, periodPicker, periodSelect, storedPeriod } from "../views/metric-cards.ts";
 import { taskProgress, taskTypeLabel } from "../views/tasks.ts";
+import { backdropClose } from "./backdrop.ts";
 import type { AzdConfirmDialog } from "./confirm-dialog.ts";
 import { onPlainClick } from "./links.ts";
 import { banner } from "./ui.ts";
@@ -450,6 +451,8 @@ export class AzdApp extends LitElement {
     /** "Mehr" sheet on phones: the route chosen there, applied once its history entry is gone. */
     private moreTarget: Route | null = null;
     private moreOpen = false;
+    /** A tap beside the sheet (on the backdrop) closes it, like the side panels. */
+    private readonly moreBeside = backdropClose(() => this.closeMore());
 
     private moreDialog(): HTMLDialogElement | null {
         return this.renderRoot.querySelector<HTMLDialogElement>("dialog.more");
@@ -800,10 +803,8 @@ export class AzdApp extends LitElement {
                     e.preventDefault();
                     this.closeMore();
                 }}
-                @click=${(e: MouseEvent) => {
-                    // A tap beside the sheet (on the backdrop) closes it.
-                    if (e.target === e.currentTarget) this.closeMore();
-                }}
+                @mousedown=${this.moreBeside.mousedown}
+                @click=${this.moreBeside.click}
             >
                 <span class="grip" aria-hidden="true"></span>
                 ${rest.map(

@@ -1,4 +1,4 @@
-// Answers of the active tests (docs/API.md "Aktive Tests"). The core decides
+// Answers of the active tests (docs/API.md "Active tests"). The core decides
 // every number, code and verdict; the page only shows them.
 
 import type { TaskInfo } from "./types.ts";
@@ -43,9 +43,16 @@ export interface WakeSample extends TestAnswer {
 export interface TestRow {
     ieee: string;
     attribute: string | null;
-    /** ``property`` (a readable value over ``/get``) or ``basic_read`` (genBasic/zclVersion,
-     *  time from the collector); null when nothing was asked. Missing in older results. */
+    /** ``collector_read`` (genBasic/zclVersion over the collector's read channel, answered
+     *  with the request id); as fallback ``property`` (a readable value over ``/get``) or
+     *  ``basic_read`` (genBasic/zclVersion over ``/set``, time from the collector); null when
+     *  nothing was asked. Missing in older results. */
     query?: string | null;
+    /** Not over the collector's read channel (answers matched by time and content); null
+     *  when nothing was asked. Missing in older results. */
+    fallback?: boolean | null;
+    /** The read channel fell silent in this run; from then on the fallback was used. */
+    channel_lost?: boolean;
     answers: TestAnswer[];
     answered: number;
     total: number;
@@ -138,6 +145,8 @@ export interface TestStatus {
         wake_max_no_answer: number;
         network_lock_s: number;
     };
+    /** Query way of device and network tests: ``collector`` (read channel) or ``z2m_get``
+     *  (fallback over Zigbee2MQTT). */
     channel: string;
     /** The collector reports round trip times: devices without a readable value can be tested. */
     collector?: boolean;

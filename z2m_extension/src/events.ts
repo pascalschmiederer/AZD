@@ -173,9 +173,21 @@ export interface ZeroStackStatus {
     /** Last complete topology dump. */
     topo_at?: number;
     topo_n?: number;
-    /** Switched off for this run after three failures in a row. */
+    /**
+     * Reading paused after three failures in a row; it is tried again at `topo_retry_at`
+     * (`dup_retry_at`) with a growing gap. Collectors before this field paused for the run.
+     */
     topo_off?: boolean;
     dup_off?: boolean;
+    /** Why the last reading failed (short code, e.g. `timeout`, `status_0x01`), absent after a good one. */
+    topo_error?: string;
+    dup_error?: string;
+    /** Failures in a row of the reading. */
+    topo_fails?: number;
+    dup_fails?: number;
+    /** When a paused reading is tried next. */
+    topo_retry_at?: number;
+    dup_retry_at?: number;
 }
 
 /** First-hop delivery of the commands sent to one device in one window (extended AF_DATA_CONFIRM). */

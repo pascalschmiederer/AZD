@@ -60,6 +60,9 @@ class EventType(StrEnum):
     #: AZD carried out a recovery action. In version 1 only the start
     #: of a Zigbee2MQTT that AZD itself stopped for an energy scan.
     RECOVERY_ACTION = "recovery_action"
+    #: The coordinator firmware (revision, release or type in ``bridge/info``) changed;
+    #: ``details.from`` and ``details.to`` name both versions.
+    FIRMWARE_CHANGED = "firmware_changed"
 
 
 class Certainty(StrEnum):

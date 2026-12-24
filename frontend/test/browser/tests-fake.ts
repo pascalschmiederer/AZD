@@ -46,6 +46,8 @@ function row(i: number, answers: TestAnswer[]) {
         ieee: ieee(i),
         attribute: "state",
         query: "property" as string | null,
+        fallback: true as boolean | null,
+        channel_lost: false,
         answers,
         answered: times.length,
         total: answers.length,
@@ -102,6 +104,10 @@ export class FakeActiveTests {
     noValue: string[] = [];
     /** The collector reports round trip times. */
     collector = false;
+    /** The collector offers its read channel: tests ask over it with request ids. */
+    readChannel = false;
+    /** The read channel falls silent during the test: the rest goes over the fallback. */
+    channelLost = false;
     sent: Array<{ command: string; params: Record<string, unknown> }> = [];
 
     private readonly tasks: FakeTasks;
@@ -141,6 +147,7 @@ export class FakeActiveTests {
         const target = String(task.target.ieee ?? ieee(0));
         const i = Number.parseInt(target.slice(-4), 16);
         const basic = task.target.query === "basic_read";
+        const channel = task.target.query === "collector_read";
         this.tasks.active = this.tasks.active.filter((t) => t.id !== id);
         Object.assign(task, {
             state: "succeeded",
@@ -155,15 +162,25 @@ export class FakeActiveTests {
                           answered: 3,
                           unanswered: 0,
                       }
-                    : basic
+                    : channel
                       ? summary([
                             {
-                                ...row(i, [ok(31), ok(28), ok(30)]),
+                                ...row(i, [ok(21), ok(19), ok(20)]),
                                 attribute: "zclVersion",
-                                query: "basic_read",
+                                query: this.channelLost ? "property" : "collector_read",
+                                fallback: this.channelLost,
+                                channel_lost: this.channelLost,
                             },
                         ])
-                      : summary([row(i, [ok(90), ok(84), ok(88)])]),
+                      : basic
+                        ? summary([
+                              {
+                                  ...row(i, [ok(31), ok(28), ok(30)]),
+                                  attribute: "zclVersion",
+                                  query: "basic_read",
+                              },
+                          ])
+                        : summary([row(i, [ok(90), ok(84), ok(88)])]),
         });
         this.tasks.history.unshift(task);
         this.changed(task);
@@ -204,7 +221,7 @@ export class FakeActiveTests {
                     wake_max_no_answer: 3,
                     network_lock_s: 300,
                 },
-                channel: "z2m_get",
+                channel: this.readChannel ? "collector" : "z2m_get",
                 collector: this.collector,
                 replay: false,
             };
@@ -257,9 +274,11 @@ export class FakeActiveTests {
         const task = this.tasks.make(type, wake ? "waiting" : "running", {
             target:
                 typeof params.ieee === "string"
-                    ? repeater
-                        ? { ieee: params.ieee, query: "basic_read", attribute: "zclVersion" }
-                        : { ieee: params.ieee }
+                    ? this.readChannel
+                        ? { ieee: params.ieee, query: "collector_read", attribute: "zclVersion" }
+                        : repeater
+                          ? { ieee: params.ieee, query: "basic_read", attribute: "zclVersion" }
+                          : { ieee: params.ieee }
                     : type === "network_test"
                       ? { devices: chosen?.length ?? 9, selection: chosen !== null, queries: 3 }
                       : {},

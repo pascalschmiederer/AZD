@@ -111,8 +111,17 @@ class RoutingService:
             await asyncio.gather(task, return_exceptions=True)
         await self.state.save()
 
-    def forget(self, instance_id: str) -> None:
-        self.state.forget(instance_id)
+    def count_instance(self, instance_id: str) -> int:
+        return self.state.count_instance(instance_id)
+
+    def instance_ids(self) -> set[str]:
+        return {k[0] for k in self.state.devices} | set(self.state.counters)
+
+    async def remove_instance(self, instance_id: str) -> int:
+        """Delete the kept routing state of a deleted instance and write the file."""
+        removed = self.state.remove_instance(instance_id)
+        await self.state.save()
+        return removed
 
     # -- input ----------------------------------------------------------------------
 
@@ -272,6 +281,59 @@ class RoutingService:
             if int(change["at"]) <= end:
                 return Chain(tuple(change["to"]))
         return None
+
+    async def device_changes(
+        self, instance_id: str, ieee: str, start: int, end: int
+    ) -> dict[str, Any]:
+        """Route changes, parent changes and joins of one device in ``[start, end)``.
+
+        Route and parent changes come from the stored routing state (kept across
+        restarts, the newest ones per device); joins from the raw ``join_parent`` values,
+        which reach back two days at most (``joins_complete`` says whether they cover the
+        whole period). Parent changes only for devices that are not routers, as in
+        ``routing/device``. Oldest first; nothing is sent.
+        """
+        stored = self.state.get(instance_id, ieee)
+        routes = [
+            {
+                "at": int(c["at"]),
+                "from": [self._node(instance_id, r, ieee) for r in c["from"]],
+                "to": [self._node(instance_id, r, ieee) for r in c["to"]],
+                "hops_from": len(c["from"]) + 1,
+                "hops_to": len(c["to"]) + 1,
+            }
+            for c in (stored.changes if stored is not None else [])
+            if start <= int(c["at"]) < end
+        ]
+        parents: list[dict[str, Any]] = []
+        if stored is not None and self._role(instance_id, ieee) != "router":
+            previous: str | None = None
+            for entry in stored.parents:
+                at = int(entry["from"])
+                if start <= at < end:
+                    parents.append(
+                        {
+                            "at": at,
+                            "parent": self._node(instance_id, str(entry["parent"]), ieee),
+                            "previous": None
+                            if previous is None
+                            else self._node(instance_id, previous, ieee),
+                            "sources": list(entry.get("sources") or [entry["source"]]),
+                        }
+                    )
+                previous = str(entry["parent"])
+        points, complete = await self._raw(
+            instance_id, ieee, ObservationKind.JOIN_PARENT, start, end
+        )
+        joins = [
+            {
+                "at": int(p["at"]),
+                "parent": self._node(instance_id, str(p["value"]), ieee),
+            }
+            for p in points
+            if isinstance(p.get("value"), str)
+        ]
+        return {"routes": routes, "parents": parents, "joins": joins, "joins_complete": complete}
 
     # -- routers ---------------------------------------------------------
 

@@ -23,7 +23,7 @@ from typing import TYPE_CHECKING, Any
 
 from ..api import ApiEvent
 from ..metrics.commands import _capabilities, _known_devices
-from ..metrics.compute import stable_since, summarize
+from ..metrics.compute import Disturbance, stable_since, summarize
 from ..metrics.histogram import class_range
 from ..model import (
     Certainty,
@@ -75,6 +75,11 @@ YIELD_EVERY = 20
 MAX_ALIVE = 20_000
 #: Bridge ``online`` transitions remembered per instance.
 MAX_RESTARTS = 100
+#: Restart events that start a settling time, with the cause reported for them.
+RESTART_CAUSES = {
+    EventType.Z2M_RESTARTED: "z2m_online",
+    EventType.COORDINATOR_RESET: "coordinator_reset",
+}
 
 
 @dataclass(slots=True)
@@ -158,12 +163,10 @@ class DiagnosisEngine:
     async def load(self) -> None:
         """Read ``azd-diagnosis.json`` next to the database (memory only without one)."""
         path = state_path(self.core.services.storage, STATE_FILE)
+        # Every saved instance stays, also one not configured yet: HA starts the core
+        # without instances and adds them afterwards. The tracks are taken over at the
+        # first evaluation of the instance; only remove_instance deletes them.
         await self.state_file.load(path, self.core.services.clock.now_ms)
-        for instance_id in list(self.state_file.kept):
-            if self.core.config.instance(instance_id) is None:
-                # Deleted while AZD was not running.
-                self.state_file.forget(instance_id)
-                self.state_file.changed()
 
     def _track_snapshot(self) -> dict[str, dict[str, Track]]:
         """Tracks of every instance taken over in this run (also those without any)."""
@@ -185,18 +188,43 @@ class DiagnosisEngine:
         return self._health.setdefault(instance_id, NetworkHealth())
 
     def forget(self, instance_id: str) -> None:
-        """Drop the in-memory state of a removed instance."""
+        """Instance stopped (also on every reload of its HA entry).
+
+        The in-memory state goes; the hysteresis tracks stay in the file as if loaded,
+        so the instance continues from them when it comes back (deleted only on
+        request, :meth:`remove_instance`).
+        """
         self._health.pop(instance_id, None)
         self._bridge_state.pop(instance_id, None)
         self._online_again.pop(instance_id, None)
         self._next_due.pop(instance_id, None)
-        known = instance_id in self._restored or instance_id in self.state_file.kept
-        self._restored.discard(instance_id)
-        for key in [k for k in self._tracks if k[0] == instance_id]:
-            del self._tracks[key]
-        self.state_file.forget(instance_id)
-        if known:
+        tracks = {
+            key[1]: self._tracks.pop(key)
+            for key in [k for k in self._tracks if k[0] == instance_id]
+        }
+        if instance_id in self._restored:
+            self._restored.discard(instance_id)
+            now = self.core.services.clock.now_ms()
+            kept = {ieee: track for ieee, track in tracks.items() if not track.plain}
+            self.state_file.kept[instance_id] = (now, kept)
             self.state_file.changed()
+
+    def count_instance(self, instance_id: str) -> int:
+        """Kept tracks of a stopped instance."""
+        kept = self.state_file.kept.get(instance_id)
+        return 0 if kept is None else max(1, len(kept[1]))
+
+    def instance_ids(self) -> set[str]:
+        return set(self.state_file.kept) | self._restored
+
+    async def remove_instance(self, instance_id: str) -> int:
+        """Delete the kept tracks of a deleted instance and write the file."""
+        self.forget(instance_id)
+        removed = self.count_instance(instance_id)
+        if self.state_file.kept.pop(instance_id, None) is not None:
+            self.state_file.changed()
+            await self.state_file.save()
+        return removed
 
     # -- input ----------------------------------------------------------------------
 
@@ -260,11 +288,17 @@ class DiagnosisEngine:
     # -- evaluation -----------------------------------------------------------------
 
     async def _restart(self, instance_id: str, start: int, end: int) -> dict[str, Any] | None:
-        """Latest restart of Zigbee2MQTT, the collector or the coordinator in the period."""
+        """Latest restart of Zigbee2MQTT or the coordinator in the period.
+
+        A new collector run alone (reinstalled or updated extension while Zigbee2MQTT
+        stays online) changes nothing in the radio network: no settling. Its recording
+        gap stays a ``data_gap`` event. A restart of Zigbee2MQTT starts a new collector
+        run too, but is found through ``bridge/state`` (offline, then online).
+        """
         page = await self.core.services.storage.list_events(
             EventQuery(
                 instance_id=instance_id,
-                types=(EventType.COLLECTOR_RESTARTED, EventType.COORDINATOR_RESET),
+                types=(EventType.Z2M_RESTARTED, EventType.COORDINATOR_RESET),
                 start=start,
                 end=end + 1,
                 limit=1,
@@ -273,7 +307,7 @@ class DiagnosisEngine:
         found: dict[str, Any] | None = None
         if page.events:
             event = page.events[0]
-            found = {"at": event.at, "cause": event.type.value}
+            found = {"at": event.at, "cause": RESTART_CAUSES[event.type]}
         for at in self._online_again.get(instance_id, ()):
             if start <= at <= end and (found is None or at > found["at"]):
                 found = {"at": at, "cause": "z2m_online"}
@@ -641,8 +675,13 @@ class DiagnosisEngine:
         *,
         ieee: str | None = None,
         relay_pass: bool = True,
+        previous: bool = True,
     ) -> dict[str, Any]:
-        """Ratings of every device (or one) of an instance for ``[start, end)``."""
+        """Ratings of every device (or one) of an instance for ``[start, end)``.
+
+        ``previous``: a device that is only settling after a restart shows its rating of
+        the same span ending at the restart (``before_restart``), if that one was rated.
+        """
         core = self.core
         eng = self.settings
         now = core.services.clock.now_ms()
@@ -704,6 +743,9 @@ class DiagnosisEngine:
             ratings.append(await self._rate_device(ctx, entry))
         if relay_pass:
             await self._relay_pass(ctx, ratings, ieee)
+        before = 0
+        if previous and restart is not None:
+            before = await self._before_restart(ctx, ratings, ieee, end - start)
         # While the capture, Zigbee2MQTT or the coordinator fail, devices cannot be rated;
         # a mass outage concerns its devices only.
         overrides = (
@@ -728,11 +770,68 @@ class DiagnosisEngine:
             "generated_at": now,
             "counts": counts,
             "restart": restart,
+            "before_restart": before,
             "findings": pairing,
             "infrastructure": overrides,
             "settings": {key: getattr(eng, key) for key in eng.__slots__},
             "devices": ratings,
         }
+
+    async def _before_restart(
+        self, ctx: _Pass, ratings: list[dict[str, Any]], ieee: str | None, span: int
+    ) -> int:
+        """Show the last rating before the restart for devices that are only settling.
+
+        Such a device has no reason of its own (facts like ``offline`` would make it
+        rated) and would read "too few data". Its rating over the same span ending at
+        the restart is computed from the stored values, like every rating, and marked
+        with ``before_restart``; the settling reason comes last. Without such a rating
+        (no data before, or still settling from an earlier restart) nothing changes.
+        Returns the number of devices shown that way.
+        """
+        restart = ctx.restart
+        waiting = [
+            r
+            for r in ratings
+            if r.get("settling") is not None and r["category"] == Category.INSUFFICIENT.value
+        ]
+        if restart is None or not waiting:
+            return 0
+        at = int(restart["at"])
+        # Up to just before the restart: the restart itself must not count as settling.
+        earlier = await self.evaluate(
+            ctx.instance_id, max(0, at - 1 - span), at - 1, ieee=ieee, previous=False
+        )
+        old = {r["ieee"]: r for r in earlier["devices"]}
+        shown = 0
+        for rating in waiting:
+            last = old.get(rating["ieee"])
+            if last is None or last["category"] == Category.INSUFFICIENT.value:
+                continue
+            settling = [r for r in rating["reasons"] if r["code"] == "settling"]
+            rating.update(
+                category=last["category"],
+                level=last["level"],
+                flags=list(last["flags"]),
+                notes=list(last["notes"]),
+                reasons=[*last["reasons"], *settling],
+                excluded=list(last["excluded"]),
+                suppressed=list(last["suppressed"]),
+                unrated=list(last["unrated"]),
+                recommendations=list(last["recommendations"]),
+                evidence=dict(last["evidence"]),
+                certainty=dict(last["certainty"]),
+                start=last["start"],
+                end=last["end"],
+                before_restart={
+                    "restart_at": at,
+                    "cause": restart["cause"],
+                    "start": last["start"],
+                    "end": last["end"],
+                },
+            )
+            shown += 1
+        return shown
 
     # -- background and events --------------------------------------------------------
 
@@ -811,6 +910,10 @@ class DiagnosisEngine:
         for rating in result["devices"]:
             key = (instance_id, rating["ieee"])
             if "*" in frozen or rating["ieee"] in frozen:
+                continue
+            if rating.get("before_restart") is not None:
+                # The rating before a restart is shown again: it reports nothing new,
+                # neither a change nor a recovery while the device settles.
                 continue
             level = Level(rating["level"])
             track = self._tracks.get(key)
@@ -961,19 +1064,24 @@ class DiagnosisEngine:
                 "reason": "no rating of the diagnosis engine yet",
             }
         history_start = min([e.at for e in events] + ([started] if started is not None else []))
-        disturbances: list[tuple[int, int | None]] = []
+        disturbances: list[Disturbance] = []
         open_since: dict[str, int] = {}
+        open_level: dict[str, str] = {}
         for event in sorted(events, key=lambda e: e.at):
             for ieee in event.devices:
                 to = event.details.get("to_level")
                 if to in (Level.WARNING.value, Level.CRITICAL.value):
                     open_since.setdefault(ieee, event.at)
+                    open_level[ieee] = to
                 elif ieee in open_since:
-                    disturbances.append((open_since.pop(ieee), event.at))
+                    open_level.pop(ieee, None)
+                    disturbances.append(Disturbance(open_since.pop(ieee), event.at, ieee))
                 else:
                     # Back to normal without a known start: disturbed until then.
-                    disturbances.append((history_start, event.at))
-        disturbances.extend((at, None) for at in open_since.values())
+                    disturbances.append(Disturbance(history_start, event.at, ieee))
+        disturbances.extend(
+            Disturbance(at, None, ieee, open_level[ieee]) for ieee, at in open_since.items()
+        )
         # Open and closed infrastructure incidents count as disturbances too.
         disturbances.extend(
             await self.core.infrastructure.monitor.disturbance_periods(
@@ -987,7 +1095,7 @@ class DiagnosisEngine:
                 and track.confirmed is not Level.NORMAL
                 and ieee not in open_since
             ):
-                disturbances.append((history_start, None))
+                disturbances.append(Disturbance(history_start, None, ieee, track.confirmed.value))
         all_gaps = list(gaps)
         if started is not None and history_start < started:
             # Not rated while AZD was not running: at least since this run.

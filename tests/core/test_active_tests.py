@@ -1300,3 +1300,352 @@ def test_no_late_wait_for_routers_already_offline_at_the_start() -> None:
         assert late == {LAMP: 0, LAMP2: 20_000}
 
     _run(body)
+
+
+# -- read channel of the collector ----------------------------------------------------
+
+REQUEST_TOPIC = f"{BASE}/bridge/azd/request"
+
+
+async def _collector_caps(
+    h: H, caps: dict[str, str], *, run: str = "run-1", version: str = "0.2.0", seq: int = 0
+) -> None:
+    """A collector batch with a capability report, as the core receives it."""
+    now = h.core.services.clock.now_ms()
+    batch = {
+        "schema": "azd.collector.batch",
+        "version": 1,
+        "collector": {"id": run, "version": version},
+        "seq": seq,
+        "sent_at": now,
+        "events": [{"type": "capabilities", "t": now, "caps": caps, "reasons": {}}],
+    }
+    topic = f"{BASE}/bridge/azd/events"
+    await h.z2m.inject(InboundMessage(topic, json.dumps(batch).encode(), False, now))
+
+
+async def _channel_on(h: H, *, run: str = "run-1", seq: int = 0) -> None:
+    await _collector_caps(
+        h,
+        {"frames": "available", "round_trips": "available", "read_requests": "available"},
+        run=run,
+        seq=seq,
+    )
+
+
+def _response(body: dict[str, Any], **fields: Any) -> dict[str, Any]:
+    """The collector's answer to one request (``ok`` with 12.5 ms unless overridden)."""
+    return {
+        "schema": "azd.collector.response",
+        "version": 1,
+        "collector": {"id": "run-1", "version": "0.2.0"},
+        "id": body["id"],
+        "t": 0,
+        "ieee": body["ieee"],
+        "ok": True,
+        "ms": 12.5,
+    } | fields
+
+
+def test_device_test_over_the_read_channel_with_request_ids() -> None:
+    """With the channel: one request per query with its own id, the collector's read only."""
+
+    async def body(h: H) -> None:
+        await _channel_on(h)
+        h.z2m.read_answer = lambda req: [("bridge/azd/response", _response(req))]
+        status = await h.ok("test/status")
+        assert status["channel"] == "collector"
+        task = await h.ended(await h.start("test/device/start", ieee=LAMP))
+        assert task["state"] == "succeeded"
+        assert (task["target"]["query"], task["target"]["attribute"]) == (
+            "collector_read",
+            "zclVersion",
+        )
+        # Nothing over Zigbee2MQTT: no /get, no /set; only the read channel.
+        assert h.published_topics() == [REQUEST_TOPIC] * 3
+        assert h.z2m.gets == []
+        assert h.z2m.sets == []
+        ids = [r["id"] for r in h.z2m.reads]
+        assert len(set(ids)) == 3
+        for request in h.z2m.reads:
+            assert set(request) == {"id", "action", "ieee", "timeout_ms"}
+            assert (request["action"], request["ieee"], request["timeout_ms"]) == (
+                "read_zcl_version",
+                LAMP,
+                10_000,
+            )
+        row = task["result"]["rows"][0]
+        assert (row["query"], row["fallback"], row["answered"]) == ("collector_read", False, 3)
+        assert [a["radio_ms"] for a in row["answers"]] == [12.5] * 3
+        assert all(a["ms"] >= 12.5 for a in row["answers"])
+        assert task["times"]["radio_ms"] == 12.5
+        assert task["times"]["z2m_ms"] is None  # the answer did not pass Zigbee2MQTT
+        # A device without a readable value is tested the same way.
+        task = await h.ended(await h.start("test/device/start", ieee=SWITCH))
+        assert task["result"]["rows"][0]["answered"] == 3
+
+    _run(body)
+
+
+def test_reports_pings_and_cached_states_never_answer_the_channel() -> None:
+    """Only the collector's answer with the open id counts as the test answer."""
+
+    async def body(h: H) -> None:
+        await _channel_on(h)
+        name = NAMES[LAMP]
+
+        def noise(req: dict[str, Any]) -> list[tuple[str, Any]]:
+            # A request of someone else (the availability ping) ends during the query.
+            _request_done(h, LAMP, "ok", 5.0)
+            return [
+                # A report, as Zigbee2MQTT with cache_state publishes it: every key.
+                (name, {"state": "ON", "zclVersion": 8, "linkquality": 120}),
+                (f"{name}/availability", {"state": "online"}),
+                ("bridge/logging", {"level": "info", "message": "ping ok"}),
+                # Answers that are not ours: another id, another device, retained,
+                # no schema.
+                ("bridge/azd/response", _response(req, id="f" * 32)),
+                ("bridge/azd/response", _response(req, ieee=LAMP2)),
+                ("bridge/azd/response", _response(req, schema="azd.other")),
+            ]
+
+        h.z2m.read_answer = noise
+        h.silent.add(NAMES[LAMP])  # the fallback gets no answer either
+        task = await h.ended(await h.start("test/device/start", ieee=LAMP))
+        row = task["result"]["rows"][0]
+        first = row["answers"][0]
+        assert (first["ok"], first["code"], first["query"]) == (
+            False,
+            "channel_timeout",
+            "collector_read",
+        )
+        assert len(h.z2m.reads) == 1
+        # A silent channel is no failure of the device; the rest of the run switched
+        # to the fallback, visibly.
+        assert (row["channel_lost"], row["query"], row["fallback"]) == (True, "property", True)
+        assert [a["query"] for a in row["answers"][1:]] == ["property", "property"]
+        assert task["result"]["channel_lost"] is True
+        assert row["reasons"]["channel_timeout"] == 1
+        h.silent.clear()
+
+        # A retained answer with the right id does not count either.
+        async def retained(req: dict[str, Any]) -> None:
+            data = json.dumps(_response(req)).encode()
+            await h.z2m.inject(InboundMessage(f"{BASE}/bridge/azd/response", data, True, 0))
+
+        def answer_retained(req: dict[str, Any]) -> list[tuple[str, Any]]:
+            asyncio.get_running_loop().create_task(retained(req))
+            return []
+
+        h.z2m.read_answer = answer_retained
+        task = await h.ended(await h.start("test/device/start", ieee=LAMP))
+        assert task["result"]["rows"][0]["answers"][0]["code"] == "channel_timeout"
+
+    _run(body)
+
+
+def test_channel_failures_keep_their_code_and_late_answers_never_move_on() -> None:
+    async def body(h: H) -> None:
+        await _channel_on(h)
+        codes = iter(["no_route", "timeout", "channel_busy"])
+        h.z2m.read_answer = lambda req: [
+            ("bridge/azd/response", _response(req, ok=False, ms=None, code=next(codes)))
+        ]
+        task = await h.ended(await h.start("test/device/start", ieee=LAMP))
+        row = task["result"]["rows"][0]
+        assert [a["code"] for a in row["answers"]] == ["no_route", "timeout", "channel_error"]
+        assert row["reasons"] == {"no_route": 1, "timeout": 1, "channel_error": 1}
+
+        # A query stays unanswered (the run then switches to the fallback); its late
+        # answer arrives with the request of the next run and must not count for it.
+        first: list[dict[str, Any]] = []
+
+        def late(req: dict[str, Any]) -> list[tuple[str, Any]]:
+            if not first:
+                first.append(req)
+                return []
+            return [("bridge/azd/response", _response(first[0]))]
+
+        h.z2m.read_answer = late
+        task = await h.ended(await h.start("test/device/start", ieee=LAMP))
+        assert task["result"]["rows"][0]["answers"][0]["code"] == "channel_timeout"
+        task = await h.ended(await h.start("test/device/start", ieee=LAMP))
+        answers = task["result"]["rows"][0]["answers"]
+        assert answers[0]["code"] == "channel_timeout"
+        assert len(h.z2m.reads) == 3 + 2  # one channel query per run, then the fallback
+
+    _run(body)
+
+
+def test_without_the_channel_the_fallback_is_used_and_shown() -> None:
+    """An old collector (no ``read_requests``) or none: ``/get`` as visible fallback."""
+
+    async def body(h: H) -> None:
+        await _collector_caps(h, {"frames": "available", "round_trips": "available"})
+        assert (await h.ok("test/status"))["channel"] == "z2m_get"
+        task = await h.ended(await h.start("test/device/start", ieee=LAMP))
+        row = task["result"]["rows"][0]
+        assert (row["query"], row["fallback"], row["answered"]) == ("property", True, 3)
+        assert h.z2m.reads == []
+        assert REQUEST_TOPIC not in h.published_topics()
+        # A newer collector offered the channel, an older one replaced it: its report
+        # without ``read_requests`` makes the stale entry void.
+        await _channel_on(h, seq=1)
+        assert h.core.active_tests.channel_ready(INSTANCE_ID) is True
+        h.core.services.clock.advance(1_000)  # type: ignore[attr-defined]
+        await _collector_caps(h, {"frames": "available"}, run="run-2")
+        assert h.core.active_tests.channel_ready(INSTANCE_ID) is False
+        # No batch for five minutes: the collector is gone.
+        await _channel_on(h, run="run-3")
+        assert h.core.active_tests.channel_ready(INSTANCE_ID) is True
+        h.core.services.clock.advance(5 * 60_000 + 1)  # type: ignore[attr-defined]
+        assert h.core.active_tests.channel_ready(INSTANCE_ID) is False
+
+    _run(body)
+
+
+def test_network_test_and_background_check_use_the_channel() -> None:
+    async def body(h: H) -> None:
+        await _channel_on(h)
+        h.z2m.read_answer = lambda req: [("bridge/azd/response", _response(req))]
+        task = await h.ended(await h.start("test/network/start"))
+        assert task["target"]["collector_read"] == 3
+        assert task["target"]["basic_read"] == 0
+        rows = task["result"]["rows"]
+        assert {r["query"] for r in rows} == {"collector_read"}
+        assert all(r["answered"] == 3 for r in rows)
+        assert set(h.published_topics()) == {REQUEST_TOPIC}
+        before = len(h.z2m.reads)
+        result = await h.core.active_tests.background.check(INSTANCE_ID, SWITCH)
+        assert result is not None
+        assert result["ok"] is True
+        assert len(h.z2m.reads) == before + 1
+        assert h.z2m.reads[-1]["ieee"] == SWITCH
+
+    _run(body)
+
+
+class _Mirror:
+    base_topic = BASE
+
+    def name_of(self, ieee: str) -> str:
+        return NAMES.get(ieee, "x")
+
+
+async def _open_query(
+    timeout_s: float = 5.0,
+) -> tuple[Any, list[dict[str, Any]], asyncio.Task[Any]]:
+    """A prober with one open channel query to the lamp; the request it sent."""
+    from azd_core.active_tests.probe import COLLECTOR_PROBE, Prober  # noqa: PLC0415
+
+    sent: list[dict[str, Any]] = []
+
+    async def publish(_instance: str, _topic: str, payload: bytes) -> None:
+        sent.append(json.loads(payload))
+
+    prober = Prober(lambda: 1_000, lambda: 1_000.0, publish)
+    task = asyncio.create_task(
+        prober.query(_Mirror(), INSTANCE_ID, LAMP, COLLECTOR_PROBE, timeout_s)  # type: ignore[arg-type]
+    )
+    while not sent:
+        await asyncio.sleep(0)
+    return prober, sent, task
+
+
+def _answer_message(body: dict[str, Any] | str, *, retained: bool = False) -> InboundMessage:
+    data = body if isinstance(body, str) else json.dumps(body)
+    return InboundMessage(f"{BASE}/bridge/azd/response", data.encode(), retained, 0)
+
+
+def test_channel_answer_of_another_instance_or_with_a_bad_ok_never_counts() -> None:
+    async def main() -> None:
+        prober, sent, task = await _open_query(timeout_s=0.05)
+        good = _response(sent[0])
+        prober.on_response("other-instance", _answer_message(good))
+        for ok in ("yes", 1, None):
+            prober.on_response(INSTANCE_ID, _answer_message(good | {"ok": ok}))
+        answer = await task
+        assert answer.error == {"code": "channel_timeout", "status": None}
+        assert prober._by_id == {}
+        assert prober._pending == {}
+
+    asyncio.run(main())
+
+
+@pytest.mark.parametrize("raw", ["NaN", "-1", "9" * 400, "1e400", "true", '"12"', "700000"])
+def test_channel_answer_with_a_bad_time_counts_without_radio_time(raw: str) -> None:
+    async def main() -> None:
+        prober, sent, task = await _open_query()
+        text = json.dumps(_response(sent[0], ms=0)).replace('"ms": 0', f'"ms": {raw}')
+        prober.on_response(INSTANCE_ID, _answer_message(text))  # must not raise
+        answer = await task
+        assert (answer.ok, answer.radio_ms) == (True, None)
+
+    asyncio.run(main())
+
+
+def test_cancelled_channel_query_leaves_nothing_open() -> None:
+    async def main() -> None:
+        prober, sent, task = await _open_query()
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+        assert prober._by_id == {}
+        assert prober._pending == {}
+        # Its answer arriving now is dropped quietly.
+        prober.on_response(INSTANCE_ID, _answer_message(_response(sent[0])))
+
+    asyncio.run(main())
+
+
+def test_core_stop_with_an_open_channel_query_frees_it() -> None:
+    async def main() -> None:
+        h = H(_core())
+        await h.core.start()
+        await h.z2m.send("bridge/state", {"state": "online"}, retained=True)
+        await h.z2m.send("bridge/devices", _inventory(), retained=True)
+        await _channel_on(h)
+        h.core.active_tests.time_scale = 1.0  # the query stays open
+        await h.start("test/device/start", ieee=LAMP)
+        async with asyncio.timeout(BOUND_S):
+            while not h.z2m.reads:
+                await asyncio.sleep(0.001)
+        prober = h.core.active_tests.prober
+        assert len(prober._by_id) == 1
+        await h.core.stop()
+        assert prober._by_id == {}
+        assert prober._pending == {}
+
+    asyncio.run(main())
+
+
+def test_a_broken_channel_answer_never_stops_the_bridge_handler(monkeypatch: Any) -> None:
+    async def body(h: H) -> None:
+        def broken(_instance: str, _message: Any) -> None:
+            raise OverflowError("broken")
+
+        monkeypatch.setattr(h.core.active_tests, "on_response", broken)
+        await h.z2m.send("bridge/azd/response", {"id": "x"})  # logged, not raised
+        await h.z2m.send("bridge/state", {"state": "online"}, retained=True)
+
+    _run(body)
+
+
+def test_unknown_device_and_lost_read_are_no_device_failure() -> None:
+    async def body(h: H) -> None:
+        await _channel_on(h)
+        codes = iter(["unknown_device", "no_result", "unknown_device"])
+        h.z2m.read_answer = lambda req: [
+            ("bridge/azd/response", _response(req, ok=False, ms=None, code=next(codes)))
+        ]
+        task = await h.ended(await h.start("test/device/start", ieee=LAMP))
+        row = task["result"]["rows"][0]
+        assert [a["code"] for a in row["answers"]] == [
+            "not_in_inventory",
+            "channel_error",
+            "not_in_inventory",
+        ]
+        assert row["verdict"]["failures"] == 0
+        assert row["offline_suspected"] is None
+
+    _run(body)

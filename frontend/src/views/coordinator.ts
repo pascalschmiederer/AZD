@@ -1,7 +1,7 @@
 // Stop "Coordinator bis HA" of the diagnosis: the path end to end with
 // its segments, network-wide flags, open infrastructure problems, the coordinator and
 // network facts and the two checks. Everything comes
-// from the API (docs/API.md, "Infrastruktur und Coordinator"); nothing is computed here.
+// from the API (docs/API.md, "Infrastructure and coordinator"); nothing is computed here.
 
 import { css, html, nothing, type TemplateResult } from "lit";
 import type {
@@ -180,6 +180,7 @@ export class AzdCoordinator extends SafeElement {
                     ${this.renderCheck(instance, info.data?.coordinator_check ?? null)}
                 </azd-card>
             </div>
+            <azd-firmware-compare .ctx=${this.ctx} .rev=${this.rev} .instance=${instance}></azd-firmware-compare>
         `;
     }
 

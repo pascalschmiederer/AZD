@@ -23,6 +23,6 @@ bash scripts/pruefen.sh                  # all checks; collector and frontend ne
 
 Pull requests must pass the Validate and Tests workflows; they start on every push and pull request. Locally, `bash scripts/pruefen.sh` with Docker runs the same checks; only hassfest, the HACS check and the test against Home Assistant's newest beta run on GitHub alone.
 
-Details on the layout, the checks and common extensions: [docs/ENTWICKLUNG.md](docs/ENTWICKLUNG.md) (German).
+Details on the layout, the checks and common extensions: [docs/ENTWICKLUNG.md](docs/ENTWICKLUNG.md).
 
 By contributing you agree that your contribution is licensed under the MIT License of this repository.

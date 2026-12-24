@@ -144,7 +144,7 @@ test("a failing source is reported on its own; the rest stays visible", async ({
     await expect(page.getByText("Nicht aktualisiert: Speicher-Einstellungen")).toBeVisible();
     await expect(page.getByText("Infrastruktur").first()).toBeVisible();
     await page.goto("/azd/settings/storage?mode=ha&fail=storage/settings");
-    await expect(page.getByText("Daten konnten nicht geladen werden.")).toBeVisible();
+    await expect(page.getByText("Laden fehlgeschlagen.")).toBeVisible();
 });
 
 test("without any status answer no number is shown, only the error", async ({ page }) => {
@@ -376,8 +376,13 @@ test("phones: bottom bar with four views and 'Mehr'; the sheet closes with Esc, 
     await page.goBack();
     await expect(sheet).toBeHidden();
     await expect(headline(page)).toHaveText("Übersicht");
-    // A tap beside the sheet closes it.
+    // A tap beside the sheet closes it; a drag beside it does not.
     await more.click();
+    await expect(sheet).toBeVisible();
+    await page.mouse.move(200, 60);
+    await page.mouse.down();
+    await page.mouse.move(260, 160, { steps: 5 });
+    await page.mouse.up();
     await expect(sheet).toBeVisible();
     await page.mouse.click(200, 60);
     await expect(sheet).toBeHidden();

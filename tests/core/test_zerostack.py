@@ -536,6 +536,15 @@ def test_broken_zerostack_events_are_counted_not_used() -> None:
         good_link,
         {**good_link, "mac": [1, 0, 0]},
         {**good_link, "rssi_sum": -500},
+        # Counters that do not fit together: more retried than sent, a failure beyond
+        # the confirmations, a signal without an acknowledged frame, a minimum above
+        # the mean or the last value.
+        {**good_link, "mac": [0, 1, 1, 0]},
+        {**good_link, "fail": 2},
+        {**good_link, "noack": 1},
+        {**good_link, "rssi_n": 0, "rssi_sum": 0, "rssi_min": -60},
+        {**good_link, "rssi_min": -50},
+        {**good_link, "rssi_min": -60, "rssi_last": -70},
         event(type="zerostack", detected="maybe", telemetry=False, topo_interval=300, state="off"),
         event(type="zs_topology", generation=1, pages=1, entries=[{"ieee": "bad"}]),
         event(type="zs_duplicates", overflow=0, entries=[{"ieee": DEVICE, "aps": 300, "nwk": 0}]),
@@ -549,7 +558,7 @@ def test_broken_zerostack_events_are_counted_not_used() -> None:
         "events": events,
     }
     batch = parse_batch(json.dumps(body).encode())
-    assert batch.invalid_events == 5
+    assert batch.invalid_events == 11
     assert isinstance(batch.events[0], ZeroStackEvent)
 
 

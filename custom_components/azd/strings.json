@@ -12,14 +12,14 @@
       },
       "auto": {
         "title": "Zigbee2MQTT instances found",
-        "description": "These instances announce themselves on the MQTT broker of Home Assistant. No credentials are needed; the existing MQTT connection is used.",
+        "description": "These instances show up on the Home Assistant MQTT broker. No credentials needed; AZD uses the existing MQTT connection.",
         "data": {
           "base_topic": "Instance"
         }
       },
       "manual": {
         "title": "Enter the base topic",
-        "description": "The base topic is set in Zigbee2MQTT under MQTT (default: zigbee2mqtt).",
+        "description": "You'll find the base topic in Zigbee2MQTT under MQTT (default: zigbee2mqtt).",
         "data": {
           "base_topic": "MQTT base topic",
           "name": "Name (optional)"
@@ -38,19 +38,19 @@
       },
       "storage": {
         "title": "Raw data retention",
-        "description": "The Home Assistant data is stored on an SD card or on a medium that could not be identified reliably. Frequent writes wear SD cards out. A shorter raw data retention writes less; aggregated values and events are kept longer. You can change this later in the AZD settings.",
+        "description": "Home Assistant stores its data on an SD card or on a medium that couldn't be identified for sure. Frequent writes wear SD cards out. Keeping raw data for less time means fewer writes; condensed values and events are kept longer. You can change this later in the AZD settings.",
         "data": {
           "raw_retention_hours": "Keep raw data for"
         }
       }
     },
     "error": {
-      "invalid_topic": "Enter a topic without + or # and without a leading or trailing slash.",
-      "nothing_found": "No Zigbee2MQTT instance answered automatically. Enter the base topic manually.",
-      "no_answer": "No Zigbee2MQTT instance announced itself on this base topic. Please check it. Submit again to set it up anyway, for example when Zigbee2MQTT is not running right now."
+      "invalid_topic": "Enter a topic without + or # and without a slash at the start or end.",
+      "nothing_found": "No Zigbee2MQTT instance showed up on its own. Enter the base topic by hand.",
+      "no_answer": "No Zigbee2MQTT instance answered on this base topic. Check it. Submit again to set it up anyway, for example if Zigbee2MQTT isn't running right now."
     },
     "abort": {
-      "mqtt_missing": "The MQTT integration of Home Assistant is required. Set it up first.",
+      "mqtt_missing": "AZD needs the Home Assistant MQTT integration. Set it up first.",
       "already_configured": "This Zigbee2MQTT instance is already set up.",
       "invalid_discovery_info": "The discovered message does not belong to a Zigbee2MQTT instance.",
       "reconfigure_successful": "The base topic was changed."
@@ -75,13 +75,13 @@
           "coordinator_device": "Coordinator device (optional)"
         },
         "data_description": {
-          "show_in_sidebar": "One panel serves all Zigbee2MQTT instances; this applies to all of them. AZD stays reachable under Configure.",
-          "coordinator_device": "HA device of the coordinator board, e.g. from its own integration. AZD then proposes its diagnostic entities for the coordinator view. Leave empty to show no such card."
+          "show_in_sidebar": "There's one panel for all Zigbee2MQTT instances, so this applies to all of them. AZD stays reachable via Configure.",
+          "coordinator_device": "The HA device of the coordinator board, e.g. from its own integration. AZD then suggests its diagnostic entities for the coordinator view. Leave it empty if you don't want that card."
         }
       },
       "coordinator": {
         "title": "Coordinator entities",
-        "description": "Proposed from the device; change or clear each one. Only sensors and update entities can be chosen, no switches. The board temperature is shown only if you choose it here.",
+        "description": "Suggested from the device; change or clear any of them. Only sensors and update entities, no switches. The board temperature only shows if you pick it here.",
         "data": {
           "connection_mode": "Connection mode",
           "uptime": "Uptime",
@@ -92,14 +92,14 @@
       },
       "entities": {
         "title": "Device entities",
-        "description": "Network entities are created for every instance. Devices get diagnostic entities (category, response time, unanswered requests, router usage for routers) only when chosen here, at most {max}. They are attached to the device that Zigbee2MQTT created in Home Assistant.",
+        "description": "Network-wide entities exist for every instance. Devices only get diagnostic entities (category, response time, unanswered requests, usage for routers) if you pick them here, {max} at most. They're attached to the device Zigbee2MQTT created in Home Assistant.",
         "data": {
           "entity_devices": "Devices"
         }
       },
       "notifications": {
         "title": "Notifications",
-        "description": "Every diagnostic event is also fired as the event azd_event for automations. Notifications group related events and are fired as azd_notification.",
+        "description": "Every diagnostic event is also fired as azd_event for automations. Notifications bundle related events and are fired as azd_notification.",
         "data": {
           "enabled": "Notifications on",
           "persistent": "Show as notification in Home Assistant",
@@ -109,8 +109,8 @@
           "window_s": "Summary window"
         },
         "data_description": {
-          "cooldown_min": "At most one notification per event type in this time; later events are collected and sent together.",
-          "window_s": "Events in this time after the first one form one notification."
+          "cooldown_min": "At most one notification per event type in this time; later events are sent together.",
+          "window_s": "Whatever happens within this time after the first event goes into one notification."
         }
       },
       "former": {
@@ -125,12 +125,12 @@
       }
     },
     "error": {
-      "no_entities": "This device has no sensors or update entities that could be shown.",
+      "no_entities": "This device has no sensors or update entities to show.",
       "too_many_devices": "At most {max} devices.",
       "invalid_notifications": "Invalid notification settings."
     },
     "abort": {
-      "not_loaded": "The entry is not loaded; set it up first.",
+      "not_loaded": "The entry isn't loaded; set it up first.",
       "former_not_found": "No settings of the former project were found (.storage/z2m.latency).",
       "former_unreadable": "The settings of the former project cannot be read: {reason}",
       "former_invalid": "Nothing was taken over; the result would not be valid: {reason}",
@@ -140,35 +140,93 @@
   "issues": {
     "collector_missing": {
       "title": "No collector data from {name}",
-      "description": "Advanced Zigbee Diagnostics has not received new data on {topic} for at least 15 minutes. Please check that Zigbee2MQTT is running and the azd_collector extension is installed (see the documentation). Passive diagnostics need it; everything else keeps working."
+      "description": "Advanced Zigbee Diagnostics hasn't received new data on {topic} for at least 15 minutes. Check that Zigbee2MQTT is running and the azd_collector extension is installed (see the documentation). Passive diagnostics need it; everything else keeps working."
     },
     "storage_unavailable": {
       "title": "History database cannot be used",
-      "description": "Advanced Zigbee Diagnostics could not open its history database {path}: {reason}\n\nLive data keeps working; the history is only kept in memory until Home Assistant restarts. Check that the folder is writable and that no other program uses the file, then restart Home Assistant."
+      "description": "Advanced Zigbee Diagnostics couldn't open its history database {path}: {reason}\n\nLive data keeps working; the history only stays in memory until Home Assistant restarts. Check that the folder is writable and no other program is using the file, then restart Home Assistant."
     },
     "storage_too_new": {
       "title": "History database is from a newer version",
-      "description": "The history database {path} was written by a newer version of Advanced Zigbee Diagnostics and was left unchanged: {reason}\n\nLive data keeps working without stored history. Update the integration again, or restore a backup made with this version. Downgrades of the database are not supported."
+      "description": "The history database {path} was written by a newer version of Advanced Zigbee Diagnostics and was left alone: {reason}\n\nLive data keeps working, without stored history. Update the integration again or restore a backup made with this version. The database can't be downgraded."
     },
     "storage_set_aside": {
       "title": "Damaged history database set aside",
-      "description": "The history database was damaged ({reason}). It was moved to {file} in {folder} and a new, empty database was started. Nothing was deleted. You can keep the file for analysis or delete it. Ignore this hint once you have read it."
+      "description": "The history database was damaged ({reason}). It's now {file} in {folder}, and a new, empty database was started. Nothing was deleted. Keep the file for analysis or delete it. Ignore this notice once you've read it."
     },
     "incident_coordinator_unresponsive": {
       "title": "Coordinator of {name} seems to hang",
-      "description": "Since {since} (UTC) sends fail and hardly any frames arrive, although the coordinator is reachable. Restarting Zigbee2MQTT or the coordinator usually helps. This hint disappears by itself once the coordinator works again."
+      "description": "Since {since} (UTC) sends fail and hardly anything arrives, although the coordinator is reachable. Restarting Zigbee2MQTT or the coordinator usually helps. This notice goes away on its own once the coordinator works again."
     },
     "incident_mass_outage": {
       "title": "Many devices of {name} are offline",
-      "description": "Since {since} (UTC) {devices} devices went offline together. That points to a common cause (coordinator, power, interference). Details in the AZD event history. This hint disappears by itself."
+      "description": "Since {since} (UTC) {devices} devices went offline together. There's probably one common cause (coordinator, power, interference). More in the AZD event history. This notice goes away on its own."
     },
     "incident_host_transport": {
       "title": "Connection to the coordinator of {name} disturbed",
-      "description": "Since {since} (UTC) the link between host and coordinator seems disturbed (suspected). Details in the AZD event history. This hint disappears by itself."
+      "description": "Since {since} (UTC) the link between host and coordinator seems disturbed (a guess). More in the AZD event history. This notice goes away on its own."
     },
     "incident_z2m_offline": {
       "title": "Zigbee2MQTT of {name} is offline",
-      "description": "Since {since} (UTC) Zigbee2MQTT reports itself offline. Check that it is running. This hint disappears by itself once it is online again."
+      "description": "Since {since} (UTC) Zigbee2MQTT has been offline. Check that it's running. This notice goes away on its own once it's back online."
+    },
+    "data_left": {
+      "title": "Advanced Zigbee Diagnostics data left after removal",
+      "description": "The last Advanced Zigbee Diagnostics entry was removed. Its data is still there ({size}, folder {path}):\n\n{content}\n\nKeeping is the default: if you ignore this notice or restart Home Assistant, nothing is deleted. If you add AZD again, it uses the kept data.",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "title": "Keep or delete the AZD data?",
+            "description": "History database, saved energy scans, network map, routing history, journals, exports and settings of Advanced Zigbee Diagnostics are still stored.",
+            "menu_options": {
+              "keep": "Keep the data",
+              "delete": "Delete the data…"
+            }
+          },
+          "delete": {
+            "title": "Delete the AZD data permanently?",
+            "description": "This permanently deletes ({size}, folder {path}):\n\n{content}\n\nOnly files Advanced Zigbee Diagnostics created are deleted; other files in the folder stay. If you might need the history again, make a backup first. Select Submit to delete."
+          }
+        },
+        "error": {
+          "backup_running": "A backup is running. Try again once it's done."
+        },
+        "abort": {
+          "in_use": "An AZD entry exists again; nothing was deleted.",
+          "backup_running": "A backup started, so deleting stopped. Start it again from the notice once the backup is done.",
+          "refused": "Nothing was deleted because the following failed the safety checks (for example a symbolic link or a file AZD didn't create):\n\n{files}\n\nRemove the files by hand if needed.",
+          "partial": "Deleted except for {count} files that couldn't be removed:\n\n{files}\n\nRemove them by hand if needed."
+        }
+      }
+    },
+    "instance_data_left": {
+      "title": "Data of the removed Zigbee2MQTT instance {name} left",
+      "description": "The Advanced Zigbee Diagnostics entry {name} (instance {instance_id}) was removed; other entries remain. Its data is still there: history of {devices} devices with {events} events and about {values} measurements, plus {entries} entries in the state files (routing, network map, journals, energy scans and more).\n\nKeeping is the default: if you ignore this notice or restart Home Assistant, nothing is deleted. If you add the instance again, it carries on with the kept data.",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "title": "Keep or delete the data of {name}?",
+            "description": "The history and the saved state of the removed instance {name} ({instance_id}) are still stored. The data of the other instances is not affected.",
+            "menu_options": {
+              "keep": "Keep the data",
+              "delete": "Delete the data of this instance…"
+            }
+          },
+          "delete": {
+            "title": "Delete the data of {name} permanently?",
+            "description": "This permanently deletes the data of instance {name} ({instance_id}): history of {devices} devices with {events} events and about {values} measurements, and {entries} entries in the state files. Other instances' data stays. If you might need the history again, make a backup first. Select Submit to delete."
+          }
+        },
+        "error": {
+          "backup_running": "A backup is running. Try again once it's done."
+        },
+        "abort": {
+          "in_use": "The instance is set up again; nothing was deleted.",
+          "gone": "The data is no longer there (for example deleted together with all AZD data).",
+          "failed": "Deleting failed; nothing was deleted. Details are in the log.",
+          "partial": "The history was deleted, but these state files could not be written and still hold entries of the instance: {services}. Details are in the log."
+        }
+      }
     }
   },
   "selector": {
@@ -184,17 +242,18 @@
       "options": {
         "address_changed": "Address changed",
         "capability_changed": "Capability changed",
-        "capture_disturbed": "AZD capture disturbed",
+        "capture_disturbed": "No data reaching AZD",
         "collector_restarted": "Collector restarted",
         "communication_interrupted": "Communication interrupted",
         "coordinator_reset": "Coordinator restarted",
         "data_gap": "Data gap",
+        "firmware_changed": "Firmware changed",
         "infrastructure_problem": "Infrastructure problem",
         "mass_outage": "Many devices offline",
         "pairing_failed": "Pairing failed",
         "planned_interruption": "Planned interruption",
         "rating_changed": "Rating changed",
-        "recording_stopped": "Recording stopped",
+        "recording_stopped": "Capture stopped",
         "recovery_action": "Recovery action",
         "stabilized": "Stabilized",
         "stack_status": "Coordinator stack status",
@@ -367,7 +426,7 @@
       "message": "Choose a device or enter its IEEE address."
     },
     "device_instance_unclear": {
-      "message": "{count} loaded instances know the device {ieee}; choose the instance."
+      "message": "{count} loaded instances know the device {ieee}; pick the instance."
     },
     "command_rejected": {
       "message": "{command} was rejected ({code}): {message}"

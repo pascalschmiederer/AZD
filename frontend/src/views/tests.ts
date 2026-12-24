@@ -75,6 +75,12 @@ function codeText(ctx: AppContext, code: string, status: string | null = null): 
     return i18n.textOr(`read.reason.${code}`, code);
 }
 
+/** How a device was asked: the collector's read channel or a visible fallback. */
+function queryLine(ctx: AppContext, query: string | null | undefined): TemplateResult | typeof nothing {
+    if (query !== "collector_read" && query !== "basic_read" && query !== "property") return nothing;
+    return html`<p class="line">${ctx.i18n.t(`tests.query.${query}`)}</p>`;
+}
+
 function ms(ctx: AppContext, value: number | null | undefined): string {
     return value === null || value === undefined ? "–" : ctx.i18n.withUnit(Math.round(value), "unit.ms");
 }
@@ -438,7 +444,13 @@ export class AzdTests extends SafeElement {
                 ${this.renderNotices(status)} ${this.renderStart(status, instanceId)} ${this.renderActive(status)}
                 ${this.renderResult(status)} ${this.renderRecent(status)} ${this.renderMore(status, instanceId)}
                 ${this.renderBackground(status)} ${this.renderFailures(instanceId)}
-                <p class="muted small">${i18n.t("tests.explain", { channel: status.channel })}</p>
+                <p class="muted small">
+                    ${
+                        status.channel === "collector"
+                            ? i18n.t("tests.explain_collector")
+                            : i18n.t("tests.explain", { channel: status.channel })
+                    }
+                </p>
             </div>`;
     }
 
@@ -888,7 +900,8 @@ export class AzdTests extends SafeElement {
             </p>
             ${row.reason ? html`<p class="line">${reasonText(this.ctx, row)}</p>` : nothing}
             ${hints ? html`<p class="line">${i18n.t("tests.result.hint", { text: hints })}</p>` : nothing}
-            ${row.query === "basic_read" ? html`<p class="line">${i18n.t("tests.query.basic_read")}</p>` : nothing}
+            ${queryLine(this.ctx, row.query)}
+            ${row.channel_lost ? html`<p class="line">${i18n.t("tests.query.channel_lost")}</p>` : nothing}
             <div class="buttons">
                 ${
                     writeState(this.ctx) === "write" && task.state !== "running" && task.state !== "waiting"
@@ -944,9 +957,9 @@ export class AzdTests extends SafeElement {
                             <td>
                                 ${this.name(row.ieee)}
                                 ${
-                                    row.query === "basic_read"
-                                        ? html`<div class="small muted" title=${i18n.t("tests.query.basic_read")}>
-                                              ${i18n.t("tests.query.basic_read_short")}
+                                    row.query === "basic_read" || row.query === "property"
+                                        ? html`<div class="small muted" title=${i18n.t(`tests.query.${row.query}`)}>
+                                              ${i18n.t(`tests.query.${row.query}_short`)}
                                           </div>`
                                         : nothing
                                 }

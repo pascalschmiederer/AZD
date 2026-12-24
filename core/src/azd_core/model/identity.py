@@ -112,6 +112,14 @@ class IdentityRegistry:
         """Load a stored device (after a restart); not reported by :meth:`take_changed`."""
         self._devices[snapshot.key] = _DeviceRecord(list(snapshot.addresses), snapshot.name)
 
+    def remove_instance(self, instance_id: str) -> int:
+        """Forget every device of a deleted instance; returns how many there were."""
+        keys = [k for k in self._devices if k.instance_id == instance_id]
+        for key in keys:
+            del self._devices[key]
+            self._changed.pop(key, None)
+        return len(keys)
+
     def name(self, key: DeviceKey) -> str | None:
         """Return the current display name, if known."""
         record = self._devices.get(key)

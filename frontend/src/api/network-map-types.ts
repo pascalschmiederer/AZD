@@ -1,4 +1,4 @@
-// Answer of network_map/get (docs/API.md "Netzwerkkarte"). The core decides
+// Answer of network_map/get (docs/API.md "Network map"). The core decides
 // connections, their kind, LQI level, weakness and the layout; the map only draws them.
 
 export type EdgeKind = "observed" | "possible" | "historical" | "unknown";
@@ -115,6 +115,8 @@ export interface NetworkMapResult {
     next_scan_at: number | null;
     min_interval_s: number;
     channel: { streamed: boolean; reason: string | null };
+    /** Devices a scan would ask (routers and coordinator) and the most it waits (s), without and with routes. */
+    scan_estimate: { routers: number; max_s: number; max_routes_s: number };
     tables: { count: number; newest_at: number | null; oldest_at: number | null };
     audit: Record<string, number>;
     rtg_unsupported: number;

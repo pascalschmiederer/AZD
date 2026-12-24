@@ -5,12 +5,17 @@ name: Validate
 # scripts/sammler-pruefen.sh, but Node runs directly instead of in a container.
 # Python checks: tests.yml.
 on:
+  # Branch pushes only: a release pushes main and its tag at once, and the tag would start
+  # a second, identical run. For a tag, release.yml calls this workflow and creates the
+  # release only if it passes.
   push:
+    branches: [main]
   pull_request:
   schedule:
     # Weekly, so new versions of hassfest and the HACS check are seen without a change here.
     - cron: "17 5 * * 1"
   workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
@@ -20,14 +25,14 @@ jobs:
     name: hassfest
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: home-assistant/actions/hassfest@master
 
   hacs:
     name: HACS
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: hacs/action@main
         with:
           category: integration
@@ -39,8 +44,8 @@ jobs:
       run:
         working-directory: frontend
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: "22"
           cache: npm
@@ -71,8 +76,8 @@ jobs:
       run:
         working-directory: frontend
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: "22"
           cache: npm
@@ -96,8 +101,8 @@ jobs:
       run:
         working-directory: z2m_extension
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: "22"
           cache: npm
@@ -120,7 +125,7 @@ jobs:
       # Load the build the way Zigbee2MQTT does, on every Node major version Zigbee2MQTT 2.x
       # supports (^22.2.0 || ^24). Run outside z2m_extension/ so no node_modules is found,
       # and require an empty stderr: a module warning would be a finding in the Zigbee2MQTT log.
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: "22.2.0"
       - name: Load like Zigbee2MQTT (Node 22.2)
@@ -128,7 +133,7 @@ jobs:
         run: |
           node ../z2m_extension/test/load.mjs "$AZD_BUILD_OUT" 2> load.err || { cat load.err; exit 1; }
           if [ -s load.err ]; then cat load.err; exit 1; fi
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: "24"
       - name: Load like Zigbee2MQTT (Node 24)
@@ -136,7 +141,7 @@ jobs:
         run: |
           node ../z2m_extension/test/load.mjs "$AZD_BUILD_OUT" 2> load.err || { cat load.err; exit 1; }
           if [ -s load.err ]; then cat load.err; exit 1; fi
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: "22"
       - name: Load like Zigbee2MQTT (Node 22)

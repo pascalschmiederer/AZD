@@ -60,6 +60,28 @@ async def _ingest(hass: HomeAssistant, count: int) -> None:
         await asyncio.sleep(0)
 
 
+async def _until_stored(hass: HomeAssistant, batches: int, timeout_s: float = 5.0) -> None:
+    """Wait until ``batches`` batches are accepted and no capability check is running.
+
+    ``async_block_till_done`` covers neither: the ingest worker is a background task, and
+    the first detection of a capability reads the stored history in the storage's own
+    executor before it buffers its event.
+    """
+    core = hass.data[HUB_KEY].core
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + timeout_s
+
+    def busy() -> bool:
+        (instance,) = [i for i in core.status()["instances"] if i["id"] == INSTANCE_ID]
+        checking = any(name.startswith("capability:") for name in core.services.tasks.running())
+        return bool(instance["ingest"]["batches_accepted"] < batches or checking)
+
+    while busy() and loop.time() < deadline:
+        await asyncio.sleep(0.01)
+        await hass.async_block_till_done()
+    assert not busy()
+
+
 def _wal_size(path: Path) -> int:
     return Path(f"{path}-wal").stat().st_size
 
@@ -127,6 +149,7 @@ async def test_backup_while_running_restores_complete_history(
     storage = core.services.storage
     assert isinstance(storage, SqliteStorage)
     await _ingest(hass, 3)
+    await _until_stored(hass, 3)  # counted below, so nothing may still be on its way
     await storage.flush()
     assert _wal_size(_db(hass)) > 0  # written rows are still only in the WAL
     observations, events, _ = _rows(_db(hass))  # SQLite reads the WAL as well

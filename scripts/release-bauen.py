@@ -5,7 +5,8 @@ HA-Adapter, den Laufzeitteil von ``azd_core`` (ohne Testhilfen, Beispiele und
 Kommandozeile), Lizenz und Herkunftshinweise (``LICENSE``, ``NOTICE``,
 ``LICENSE-APACHE-2.0``) und, sobald vorhanden, das gebaute Frontend und den gebauten Sammler
 (SYSTEMBESCHREIBUNG.md, „Auslieferung des Core“). Der Symlink auf den Core wird dabei
-durch echte Dateien ersetzt. Gleiche Eingaben ergeben ein bytegleiches ZIP.
+durch echte Dateien ersetzt. Gleiche Eingaben ergeben ein bytegleiches ZIP (feste Zeitstempel und
+Rechte, sortierte Einträge); der Release-Workflow auf GitHub baut es so aus dem Tag nach.
 
 Der gebaute Sammler liegt versioniert im Core (``azd_core/bundles/azd_collector.cjs``;
 ``bash scripts/sammler-pruefen.sh`` prüft, dass er zum Quelltext passt). Er kommt
@@ -30,6 +31,9 @@ CORE = ROOT / "core" / "src" / "azd_core"
 CORE_EXCLUDED = ("examples", "__main__.py", "replay_runner.py", "replay_summary.py")
 #: Fixed timestamp so that equal inputs give byte-identical archives.
 FIXED_TIME = (2020, 1, 1, 0, 0, 0)
+#: Line of the release tag annotation with the SHA-256 of the locally built ZIP; the release
+#: workflow (.github/workflows/release.yml) rebuilds the ZIP and compares it with this value.
+CHECKSUM_LABEL = "azd.zip SHA-256: "
 
 
 def _skip(path: Path) -> bool:

@@ -64,6 +64,11 @@
   "read",
   "none"
  ],
+ "device/history": [
+  "query",
+  "read",
+  "none"
+ ],
  "device/list": [
   "query",
   "read",
@@ -224,6 +229,16 @@
   "write",
   "none"
  ],
+ "firmware/compare": [
+  "query",
+  "read",
+  "none"
+ ],
+ "firmware/history": [
+  "query",
+  "read",
+  "none"
+ ],
  "group/list": [
   "query",
   "read",
@@ -264,12 +279,12 @@
   "write",
   "none"
  ],
- "network_map/layout/settle": [
+ "network_map/layout/reset": [
   "action",
   "write",
   "none"
  ],
- "network_map/layout/reset": [
+ "network_map/layout/settle": [
   "action",
   "write",
   "none"
@@ -430,6 +445,11 @@
   "passive"
  ],
  "zerostack/devices": [
+  "query",
+  "read",
+  "none"
+ ],
+ "zerostack/history": [
   "query",
   "read",
   "none"

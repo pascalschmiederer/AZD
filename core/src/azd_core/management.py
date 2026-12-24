@@ -12,8 +12,8 @@ runtimes and replay transports refuse all of them. The request layer and the
 checks and the collector installation.
 
 Results of Zigbee2MQTT requests: ``confirmed`` after the answer of Zigbee2MQTT or
-``rejected`` with the text of Zigbee2MQTT. Contract: docs/API.md, "Aktionen an
-Zigbee2MQTT".
+``rejected`` with the text of Zigbee2MQTT. Contract: docs/API.md, "Actions sent
+to Zigbee2MQTT".
 """
 
 from __future__ import annotations

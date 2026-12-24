@@ -1,6 +1,21 @@
 """One small read query to a device and the wait for a device to wake up.
 
-Channel (fallback A), query kind ``property``: Zigbee2MQTT's own ``<device>/get`` with
+Query kind ``collector_read`` (the collector's read channel, used whenever the
+collector reports the capability ``read_requests``): AZD publishes a request with a
+unique id on ``<base>/bridge/azd/request``; the collector reads ``genBasic``/
+``zclVersion`` of the device itself (the read of Zigbee2MQTT's availability ping, nothing
+else is possible) and answers on ``<base>/bridge/azd/response`` with the same id: the
+outcome of that very read call, its failure or ``timeout``. Device messages, the
+availability ping, other requests of the collector and cached states of Zigbee2MQTT
+never answer such a query, and a late answer can never land on the next one. The
+collector's time of the read call is the radio time. No answer at all from the
+collector within the time limit plus :data:`CHANNEL_MARGIN_S` is ``channel_timeout``
+(no failure of the device).
+
+The two kinds below are the fallback without such a collector (an old one or none);
+results name their query kind, so the fallback stays visible.
+
+Fallback A, query kind ``property``: Zigbee2MQTT's own ``<device>/get`` with
 one readable property. It reads, it never writes. The answer is the next device message
 that carries the property; a failure is the ``Publish 'get' ... failed`` line on
 ``bridge/logging`` (classified like "Vom Gerät abrufen"); no answer within the
@@ -8,10 +23,9 @@ time limit is the failure ``timeout``. Values of the answer are never looked at,
 its keys. When the collector reports a round trip time of the device inside the
 query window, it is the radio time of the query.
 
-Limits of this channel, documented in docs/ARCHITEKTUR.md: a report the device sends by
+Limits of this fallback, documented in docs/ARCHITEKTUR.md: a report the device sends by
 itself during the query also carries the property and counts as answer; Zigbee2MQTT
-with ``cache_state`` publishes all cached keys with every message. The collector's
-query channel (variant B) will replace it once it exists.
+with ``cache_state`` publishes all cached keys with every message.
 
 Query kind ``basic_read`` for a device without a readable property (a plain repeater):
 ``<device>/set`` with exactly :data:`BASIC_READ_PAYLOAD`, the generic ``read`` converter
@@ -32,6 +46,8 @@ from __future__ import annotations
 
 import asyncio
 import json
+import math
+import uuid
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
@@ -65,9 +81,42 @@ COLLECTOR_ACTIVE_MS = 15 * 60_000
 #: Measured values (power, voltage ...) are left out: devices report them by themselves,
 #: and such a report would count as answer (with ``cache_state`` it carries every key).
 PREFERRED = ("state", "brightness", "color_temp")
-#: Query kinds: one readable property over ``/get``, or the basic read over ``/set``.
+#: Query kinds: the collector's read channel; as fallback one readable property over
+#: ``/get``, or the basic read over ``/set``.
+COLLECTOR_READ = "collector_read"
 PROPERTY = "property"
 BASIC_READ = "basic_read"
+#: Topics of the collector's read channel, relative to the base topic.
+REQUEST_TOPIC = "bridge/azd/request"
+RESPONSE_TOPIC = "bridge/azd/response"
+#: The only action of the read channel (genBasic/zclVersion).
+READ_ACTION = "read_zcl_version"
+RESPONSE_SCHEMA = "azd.collector.response"
+RESPONSE_VERSION = 1
+#: Largest answer of the collector looked at (bytes).
+MAX_RESPONSE_BYTES = 4096
+#: The collector answers ``timeout`` at its read limit plus 2 s; AZD waits this much
+#: longer than the read limit before it gives up on the channel (s).
+CHANNEL_MARGIN_S = 5.0
+#: Capability of the collector that offers the read channel.
+READ_CAPABILITY = "read_requests"
+#: Failure codes of the read channel as test codes. A code of the device's read keeps its
+#: meaning; ``channel_busy``, ``rejected`` and unknown codes say nothing about the
+#: device (``channel_error``).
+_CHANNEL_CODES = {
+    "timeout": "timeout",
+    "no_route": "no_route",
+    "no_ack": "mac_no_ack",
+    "expired": "transaction_expired",
+    "busy": "busy",
+    "other": "other",
+    "unknown_device": "not_in_inventory",
+    "no_endpoint": "not_readable",
+    # The collector's read did not end in time inside herdsman: no statement about the device.
+    "no_result": "channel_error",
+}
+#: Largest radio time taken from an answer (ms); anything above is not a time.
+MAX_RADIO_MS = 600_000.0
 #: The only message the basic read sends; it reads, it never writes.
 BASIC_READ_PAYLOAD = {"read": {"cluster": "genBasic", "attributes": ["zclVersion"]}}
 BASIC_READ_ATTRIBUTE = "zclVersion"
@@ -107,13 +156,17 @@ class Probe:
 
 
 BASIC_PROBE = Probe(BASIC_READ, BASIC_READ_ATTRIBUTE)
+COLLECTOR_PROBE = Probe(COLLECTOR_READ, BASIC_READ_ATTRIBUTE)
 
 
-def choose_probe(readable: tuple[str, ...], collector: bool) -> Probe | None:
-    """A readable property; without one the basic read, which needs the collector.
+def choose_probe(readable: tuple[str, ...], collector: bool, channel: bool = False) -> Probe | None:
+    """The collector's read channel; as fallback a readable property, without one the
+    basic read, which needs the collector.
 
     ``None``: nothing readable and no active collector (code ``needs_collector``).
     """
+    if channel:
+        return COLLECTOR_PROBE
     attribute = probe_attribute(readable)
     if attribute is not None:
         return Probe(PROPERTY, attribute)
@@ -135,6 +188,8 @@ class Answer:
     at: int = 0
     #: Time from receiving the answer over MQTT to its handling in AZD (ms).
     azd_ms: float | None = None
+    #: Query kind that produced this answer (``None`` when nothing was sent).
+    query: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -145,6 +200,7 @@ class Answer:
             "status": self.error.get("status") if self.error else None,
             "at": self.at,
             "azd_ms": round(self.azd_ms, 1) if self.azd_ms is not None else None,
+            "query": self.query,
         }
 
 
@@ -155,6 +211,8 @@ class _Pending:
     sent_at: int
     future: asyncio.Future[Answer]
     radio_ms: float | None = None
+    #: Id of the request on the collector's read channel.
+    request_id: str | None = None
 
 
 @dataclass(slots=True)
@@ -178,6 +236,8 @@ class Prober:
         self._monotonic_ms = monotonic_ms
         self._publish = publish
         self._pending: dict[tuple[str, str], _Pending] = {}
+        #: Open requests of the read channel: request id -> (instance, IEEE).
+        self._by_id: dict[str, tuple[str, str]] = {}
         self._wakes: dict[tuple[str, str], list[_Wake]] = {}
         #: Answered queries still waiting for the radio time of the collector.
         self._late: dict[tuple[str, str], list[Answer]] = {}
@@ -200,6 +260,7 @@ class Prober:
         timeout_s: float,
         *,
         drain_s: float = 0.0,
+        read_timeout_ms: int = 10_000,
     ) -> Answer:
         """Send one query and wait for its answer, its failure or the time limit.
 
@@ -208,6 +269,10 @@ class Prober:
         only after about 25 s) is never taken for the next query. A late failure gives
         its code; a late answer stays ``timeout``. The caller adds the collector's batch
         delay to ``timeout_s`` for the basic read.
+
+        ``collector_read``: ``read_timeout_ms`` is the collector's limit of the read;
+        ``timeout_s`` (the caller adds :data:`CHANNEL_MARGIN_S`) is how long AZD waits for
+        the answer with the request's id. A late answer has no open id any more.
         """
         key = (instance_id, ieee)
         if key in self._pending:
@@ -220,6 +285,10 @@ class Prober:
             probe, self._monotonic_ms(), at, asyncio.get_running_loop().create_future()
         )
         self._pending[key] = pending
+        if probe.query == COLLECTOR_READ:
+            return await self._channel_query(
+                mirror, instance_id, ieee, key, pending, timeout_s, read_timeout_ms
+            )
         try:
             if probe.query == BASIC_READ:
                 topic = f"{mirror.base_topic}/{name}/set"
@@ -242,11 +311,96 @@ class Prober:
                 _no_faster_than_radio(answer)
             elif answer.ok:
                 self._late.setdefault(key, []).append(answer)
+            answer.query = probe.query
             return answer
         finally:
             self._pending.pop(key, None)
             if not pending.future.done():
                 pending.future.cancel()
+
+    async def _channel_query(
+        self,
+        mirror: BridgeMirror,
+        instance_id: str,
+        ieee: str,
+        key: tuple[str, str],
+        pending: _Pending,
+        timeout_s: float,
+        read_timeout_ms: int,
+    ) -> Answer:
+        """One read over the collector's channel, answered only by its own id."""
+        request_id = uuid.uuid4().hex
+        pending.request_id = request_id
+        self._by_id[request_id] = key
+        try:
+            body = {
+                "id": request_id,
+                "action": READ_ACTION,
+                "ieee": ieee,
+                "timeout_ms": int(read_timeout_ms),
+            }
+            payload = json.dumps(body, separators=(",", ":")).encode()
+            await self._publish(instance_id, f"{mirror.base_topic}/{REQUEST_TOPIC}", payload)
+            try:
+                async with asyncio.timeout(timeout_s):
+                    answer = await asyncio.shield(pending.future)
+            except TimeoutError:
+                answer = Answer(
+                    False, error={"code": "channel_timeout", "status": None}, at=pending.sent_at
+                )
+            _no_faster_than_radio(answer)
+            answer.query = COLLECTOR_READ
+            return answer
+        finally:
+            self._by_id.pop(request_id, None)
+            self._pending.pop(key, None)
+            if not pending.future.done():
+                pending.future.cancel()
+
+    def on_response(self, instance_id: str, message: InboundMessage) -> None:
+        """An answer of the collector's read channel; only an open id of this instance
+        for the same device counts, anything else is dropped."""
+        if message.retained or not self._by_id:
+            return
+        data = json_object(message.payload, MAX_RESPONSE_BYTES)
+        if (
+            data is None
+            or data.get("schema") != RESPONSE_SCHEMA
+            or data.get("version") != RESPONSE_VERSION
+        ):
+            return
+        request_id = data.get("id")
+        key = self._by_id.get(request_id) if isinstance(request_id, str) else None
+        if key is None or key[0] != instance_id or data.get("ieee") != key[1]:
+            return
+        pending = self._pending.get(key)
+        if pending is None or pending.request_id != request_id or pending.future.done():
+            return
+        ok = data.get("ok")
+        if ok is True:
+            radio = _radio_ms(data.get("ms"))
+            azd_ms = None
+            if message.received_at > 0:
+                azd_ms = float(max(0, self._now_ms() - message.received_at))
+            pending.future.set_result(
+                Answer(
+                    True,
+                    response_ms=self._monotonic_ms() - pending.sent_mono,
+                    radio_ms=radio,
+                    at=pending.sent_at,
+                    azd_ms=azd_ms,
+                )
+            )
+        elif ok is False:
+            raw = data.get("code")
+            code = _CHANNEL_CODES.get(raw, "channel_error") if isinstance(raw, str) else None
+            pending.future.set_result(
+                Answer(
+                    False,
+                    error={"code": code or "channel_error", "status": None},
+                    at=pending.sent_at,
+                )
+            )
 
     def on_message(self, instance_id: str, mirror: BridgeMirror, message: InboundMessage) -> None:
         """Answers, failures and wake-ups; called for every bridge message."""
@@ -297,7 +451,7 @@ class Prober:
             return
         kind, key, ieee, reason = failure
         pending = self._pending.get((instance_id, ieee)) if ieee else None
-        if pending is None or pending.future.done():
+        if pending is None or pending.future.done() or pending.probe.query == COLLECTOR_READ:
             return
         expected = ("set", "read") if pending.probe.query == BASIC_READ else ("get", None)
         if kind != expected[0] or key != (expected[1] or pending.probe.attribute):
@@ -323,6 +477,8 @@ class Prober:
             key = (instance_id, observation.device.ieee)
             radio = float(observation.value)
             pending = self._pending.get(key)
+            if pending is not None and pending.probe.query == COLLECTOR_READ:
+                continue  # its radio time comes with the channel's answer
             if (
                 pending is not None
                 and pending.radio_ms is None
@@ -429,6 +585,19 @@ async def _wait_for(future: asyncio.Future[Answer], timeout_s: float) -> Answer 
             return await asyncio.shield(future)
     except TimeoutError:
         return None
+
+
+def _radio_ms(value: Any) -> float | None:
+    """The collector's time of the read: a number within 0..MAX_RADIO_MS, else ``None``."""
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        return None
+    try:
+        number = float(value)
+    except OverflowError:  # an integer beyond the float range
+        return None
+    if not math.isfinite(number) or not 0 <= number <= MAX_RADIO_MS:
+        return None
+    return number
 
 
 def _began_after(end_at: int, rtt_ms: float, sent_at: int) -> bool:

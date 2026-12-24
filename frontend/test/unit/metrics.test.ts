@@ -7,7 +7,7 @@ import { test } from "node:test";
 import type { Metric, SeriesPoint } from "../../src/api/metrics-types.ts";
 import { segments, valueAxis } from "../../src/components/chart-scale.ts";
 import { Translator } from "../../src/i18n.ts";
-import { originText, reasonText, showMetric } from "../../src/views/metric-format.ts";
+import { disturbanceParts, originText, reasonText, shortTime, showMetric } from "../../src/views/metric-format.ts";
 
 const de = new Translator(
     "de",
@@ -63,8 +63,8 @@ test("a missing value shows its state and reason, never 0", () => {
         assert.ok(shown.detail.length > 0, key);
     }
     assert.equal(reasonText(de, cases[1]?.[1] as Metric), "3 von mindestens 5 Werten");
-    assert.equal(reasonText(de, cases[2]?.[1] as Metric), "Sammler oder Coordinator liefern diese Angabe nicht.");
-    assert.match(reasonText(de, cases[3]?.[1] as Metric), /Diagnose/);
+    assert.equal(reasonText(de, cases[2]?.[1] as Metric), "Sammler oder Coordinator liefern diesen Wert nicht.");
+    assert.match(reasonText(de, cases[3]?.[1] as Metric), /Geräte bewertet/);
     assert.equal(showMetric(de, "stable_since", undefined).ok, false);
 });
 
@@ -80,11 +80,66 @@ test("values carry unit, reference amount, provenance and period", () => {
         timeouts,
     );
     assert.equal(lost.value, "1 %");
-    assert.equal(lost.detail, "3 von 300 Anfragen · davon 2 Zeitüberschreitungen");
+    assert.equal(lost.detail, "3 von 300 · davon 2 Zeitüberschreitungen");
     const origin = originText(de, metric({ provenance: ["derived", "estimated"], complete: false }), "24h");
-    assert.equal(origin, "berechnet, geschätzt · letzte 24 h · Zeitraum unvollständig aufgezeichnet");
+    assert.equal(origin, "berechnet, geschätzt · letzte 24 h · Zeitraum nicht ganz aufgezeichnet");
     const dated = originText(de, metric({}), "1h", Date.UTC(2026, 11, 22, 18, 30));
     assert.match(dated, /^gemessen · letzte 1 h · Stand 22\.12\.26/);
+});
+
+test("while disturbed, stable since names what is open and leads there", () => {
+    const now = Date.UTC(2026, 11, 24, 12, 0);
+    const disturbed = metric({
+        unit: null,
+        stable: false,
+        since: null,
+        disturbed_since: now - 30 * 60_000,
+        open: [
+            {
+                type: "device_rating",
+                since: now - 20 * 60_000,
+                counts: { warning: 2, critical: 1 },
+                devices: { warning: ["0x01", "0x02"], critical: ["0x03"] },
+            },
+            { type: "infrastructure", kind: "coordinator_unresponsive", since: now - 30 * 60_000 },
+        ],
+    });
+    const shown = showMetric(de, "stable_since", disturbed);
+    assert.equal(shown.value, "Gerade gestört");
+    assert.match(shown.detail, /^2 Geräte mit Warnung, 1 kritisch · Coordinator reagiert nicht · seit /);
+    assert.deepEqual(
+        shown.parts?.map((p) => [p.sep, p.text, p.route]),
+        [
+            ["", "2 Geräte mit Warnung", { view: "diagnosis", stop: "devices", filter: "warning" }],
+            [", ", "1 kritisch", { view: "diagnosis", stop: "devices", filter: "critical" }],
+            [" · ", "Coordinator reagiert nicht", { view: "diagnosis", stop: "coordinator" }],
+        ],
+    );
+    // One level alone names the devices itself; an unknown kind stays as delivered.
+    const single = disturbanceParts(de, [
+        {
+            type: "device_rating",
+            since: now,
+            counts: { warning: 0, critical: 1 },
+            devices: { warning: [], critical: ["0x03"] },
+        },
+        { type: "infrastructure", kind: "something_new", since: now },
+    ]);
+    assert.deepEqual(
+        single.map((p) => p.sep + p.text),
+        ["1 Gerät kritisch", " · something_new"],
+    );
+    // The time: only the clock on the same day, with the date otherwise.
+    assert.match(shortTime(de, now - 60_000, now), /^\d{1,2}:\d{2}$/);
+    assert.match(shortTime(de, now - 3 * 86_400_000, now), /^\d{2}\.\d{2}\.\d{2}, \d{1,2}:\d{2}$/);
+    // Nothing named (source unknown): the general sentence stays.
+    const unknown = showMetric(
+        de,
+        "stable_since",
+        metric({ unit: null, stable: false, open: [], disturbed_since: now }),
+    );
+    assert.equal(unknown.detail, "Die Störung hält noch an.");
+    assert.equal(unknown.parts, undefined);
 });
 
 test("the chart breaks its lines where a slice has no value", () => {

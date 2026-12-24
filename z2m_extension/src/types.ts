@@ -5,6 +5,8 @@
  * 2.14 and zigbee-herdsman 11.
  */
 
+import type { DiagnosticsAdapter } from "./diagnostics.ts";
+
 export interface Logger {
     info(message: string): void;
     warning(message: string): void;
@@ -77,4 +79,6 @@ export interface CollectorOptions {
     randomId?: () => string;
     batchIntervalMs?: number;
     heartbeatMs?: number;
+    /** Coordinator diagnostics adapters instead of coordinators.ts (fault injection in tests). */
+    diagnostics?: readonly DiagnosticsAdapter[];
 }

@@ -72,7 +72,7 @@ test("band links to the settings; the button asks first; Esc and cancel send not
     await page.goto("/azd/?mode=ha");
     const band = page.locator(".banner", { hasText: "Sammler nicht installiert" });
     await expect(band.getByRole("button")).toHaveCount(1); // only "dismiss": no action on the overview
-    await band.getByRole("link", { name: "Zum Sammler in den Einstellungen" }).click();
+    await band.getByRole("link", { name: "Sammler in den Einstellungen" }).click();
     await expect(page).toHaveURL(/\/azd\/settings\/collector(\?|$)/);
     const install = card(page, "Garage").getByRole("button", { name: /^Sammler installieren/ });
     await expect(install).toContainText("ohne Funkverkehr");
@@ -80,7 +80,7 @@ test("band links to the settings; the button asks first; Esc and cancel send not
     await expect(dialog(page).getByRole("heading", { name: "Sammler installieren?" })).toBeVisible();
     await expect(dialog(page)).toContainText("0.0.55");
     await expect(dialog(page)).toContainText("Garage");
-    await expect(dialog(page)).toContainText("sendet nichts an Geräte");
+    await expect(dialog(page)).toContainText("sendet von sich aus nichts an deine Geräte");
     await expect(dialog(page)).toContainText("SHA-256");
     await page.keyboard.press("Escape");
     await expect(dialog(page)).toBeHidden();
@@ -117,10 +117,10 @@ test("update available: the dialog names both versions", async ({ page }) => {
 
 test("the overview names an available update and links to the settings (real test 2026-12-23)", async ({ page }) => {
     await page.goto("/azd/?mode=ha&collector=update_available");
-    const band = page.locator(".banner", { hasText: "Sammler-Aktualisierung verfügbar" });
-    await expect(band.first()).toContainText("installiert 0.0.40, mitgeliefert 0.0.55");
+    const band = page.locator(".banner", { hasText: "Neuer Sammler verfügbar" });
+    await expect(band.first()).toContainText("0.0.40 → 0.0.55");
     await expect(band.first().getByRole("button")).toHaveCount(0);
-    await band.first().getByRole("link", { name: "Zum Sammler in den Einstellungen" }).click();
+    await band.first().getByRole("link", { name: "Sammler in den Einstellungen" }).click();
     await expect(page).toHaveURL(/\/azd\/settings\/collector(\?|$)/);
 });
 
@@ -130,7 +130,7 @@ test("a newer collector is only replaced after an explicit confirmation", async 
     await expect(home.getByText("neuere Version installiert")).toBeVisible();
     await home.getByRole("button", { name: /^Ältere Version 0\.0\.55 installieren/ }).click();
     await dialog(page).getByRole("button", { name: "Aktualisieren" }).click();
-    await expect(dialog(page).getByRole("alert")).toContainText("ausdrücklich bestätigen");
+    await expect(dialog(page).getByRole("alert")).toContainText("ausdrücklich");
     expect(await sent(page)).toEqual([]);
     await dialog(page)
         .getByRole("checkbox", { name: /0\.1\.0 durch die ältere 0\.0\.55/ })
@@ -147,7 +147,7 @@ test("an unknown installed version is only replaced after an explicit confirmati
     const home = card(page, "Zuhause");
     await home.getByRole("button", { name: /^0\.0\.55 neu installieren/ }).click();
     await dialog(page).getByRole("button", { name: "Aktualisieren" }).click();
-    await expect(dialog(page).getByRole("alert")).toContainText("ausdrücklich bestätigen");
+    await expect(dialog(page).getByRole("alert")).toContainText("ausdrücklich");
     expect(await sent(page)).toEqual([]);
     await dialog(page)
         .getByRole("checkbox", { name: /0\.2\.0-dev/ })
@@ -204,7 +204,7 @@ test("removing asks first and is sent once", async ({ page }) => {
     const home = card(page, "Zuhause");
     await home.getByRole("button", { name: /^Sammler entfernen/ }).click();
     await expect(dialog(page).getByRole("heading", { name: "Sammler entfernen?" })).toBeVisible();
-    await expect(dialog(page)).toContainText("Geräteverwaltung funktioniert weiter");
+    await expect(dialog(page)).toContainText("Geräte verwalten geht weiter");
     await dialog(page).getByRole("button", { name: "Sammler entfernen" }).click();
     await expect(home.getByText("Bestätigt: Sammler aus Zigbee2MQTT entfernt.")).toBeVisible();
     expect(await sent(page)).toEqual([{ command: "collector/remove", params: { instance_id: HOME } }]);

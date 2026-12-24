@@ -16,7 +16,7 @@ Rules shared by every metric:
 from __future__ import annotations
 
 from collections.abc import Iterable, Mapping, Sequence
-from typing import Any
+from typing import Any, NamedTuple
 
 from ..config import MetricsSettings
 from .catalog import CATALOG, MetricState
@@ -526,27 +526,86 @@ def not_evaluable_messages(ctx: _Context, ingest: Mapping[str, Any] | None) -> M
     return metric
 
 
+class Disturbance(NamedTuple):
+    """One period in which the network counted as disturbed (``stable_since``).
+
+    ``device`` and ``level`` name a device rated warning or critical, ``kind`` an
+    infrastructure incident (``infra.kind``); both empty: source unknown.
+    """
+
+    start: int
+    end: int | None
+    device: str | None = None
+    level: str | None = None
+    kind: str | None = None
+
+
+#: Device levels that count as disturbance, in display order.
+_DISTURBED_LEVELS = ("warning", "critical")
+
+
+def open_disturbances(items: Iterable[Disturbance]) -> list[dict[str, Any]]:
+    """Open disturbances grouped for display: device ratings, then infrastructure kinds.
+
+    ``device_rating``: devices per level (sorted) with their count and the oldest start;
+    ``infrastructure``: one entry per ``kind`` with its oldest start. Disturbances
+    without a known source are not listed (they still count as disturbed).
+    """
+    devices: dict[str, dict[str, int]] = {level: {} for level in _DISTURBED_LEVELS}
+    kinds: dict[str, int] = {}
+    for item in items:
+        if item.device is not None and item.level in devices:
+            seen = devices[item.level]
+            seen[item.device] = min(item.start, seen.get(item.device, item.start))
+        elif item.kind is not None:
+            kinds[item.kind] = min(item.start, kinds.get(item.kind, item.start))
+    out: list[dict[str, Any]] = []
+    starts = [at for seen in devices.values() for at in seen.values()]
+    if starts:
+        out.append(
+            {
+                "type": "device_rating",
+                "since": min(starts),
+                "counts": {level: len(seen) for level, seen in devices.items()},
+                "devices": {level: sorted(seen) for level, seen in devices.items()},
+            }
+        )
+    out.extend(
+        {"type": "infrastructure", "kind": kind, "since": at}
+        for kind, at in sorted(kinds.items(), key=lambda pair: (pair[1], pair[0]))
+    )
+    return out
+
+
 def stable_since(
     *,
     now: int,
     history_start: int | None,
-    disturbances: Iterable[tuple[int, int | None]],
+    disturbances: Iterable[Disturbance | tuple[int, int | None]],
     gaps: Iterable[tuple[int | None, int | None]],
     min_history_ms: int,
 ) -> dict[str, Any]:
     """Time since the instance runs without disturbance.
 
-    ``disturbances`` are ``(start, end)`` periods in which a device was rated warning or
-    critical or an infrastructure event was open (``end`` ``None``: still open).
-    ``gaps`` are periods without recording. Never more stability than recorded:
+    ``disturbances`` are periods in which a device was rated warning or critical or an
+    infrastructure event was open (``end`` ``None``: still open); plain ``(start, end)``
+    pairs have no known source. ``gaps`` are periods without recording. Never more
+    stability than recorded:
 
-    * still disturbed: ``stable`` false, ``since`` ``None``;
+    * still disturbed: ``stable`` false, ``since`` ``None``; ``open`` names what is open
+      (:func:`open_disturbances`), ``disturbed_since`` the oldest open start;
     * history shorter than ``min_history_ms``: ``insufficient_data``;
     * a gap after the last disturbance: "at least since" the end of the gap;
     * an open gap or one without known end: ``unknown`` (``state`` ``no_data``);
     * no disturbance recorded at all: "at least since" the start of the history.
     """
-    base: dict[str, Any] = {"since": None, "qualifier": None, "stable": None}
+    base: dict[str, Any] = {
+        "since": None,
+        "qualifier": None,
+        "stable": None,
+        "open": [],
+        "disturbed_since": None,
+    }
     if history_start is None or now - history_start < min_history_ms:
         return {
             **base,
@@ -555,11 +614,22 @@ def stable_since(
         }
     last_end = history_start
     qualifier = "at_least"
-    for _start, end in disturbances:
-        if end is None or end > now:
-            return {**base, "state": MetricState.OK.value, "reason": None, "stable": False}
-        if end >= last_end:
-            last_end, qualifier = end, "exact"
+    still_open: list[Disturbance] = []
+    for raw in disturbances:
+        item = raw if isinstance(raw, Disturbance) else Disturbance(*raw)
+        if item.end is None or item.end > now:
+            still_open.append(item)
+        elif item.end >= last_end:
+            last_end, qualifier = item.end, "exact"
+    if still_open:
+        return {
+            **base,
+            "state": MetricState.OK.value,
+            "reason": None,
+            "stable": False,
+            "open": open_disturbances(still_open),
+            "disturbed_since": min(item.start for item in still_open),
+        }
     for _low, high in gaps:
         if high is None or high > now:
             return {
@@ -570,6 +640,7 @@ def stable_since(
         if high > last_end:
             last_end, qualifier = high, "at_least"
     return {
+        **base,
         "state": MetricState.OK.value,
         "reason": None,
         "since": last_end,
@@ -593,6 +664,8 @@ def stable_since_metric(ctx: _Context, stable: Mapping[str, Any] | None = None) 
             since=None,
             qualifier=None,
             stable=None,
+            open=[],
+            disturbed_since=None,
         )
     return ctx.metric(
         "stable_since",
@@ -601,6 +674,8 @@ def stable_since_metric(ctx: _Context, stable: Mapping[str, Any] | None = None) 
         since=stable.get("since"),
         qualifier=stable.get("qualifier"),
         stable=stable.get("stable"),
+        open=list(stable.get("open") or []),
+        disturbed_since=stable.get("disturbed_since"),
     )
 
 

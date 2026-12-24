@@ -43,6 +43,7 @@ from ..model import (
     StatsResult,
 )
 from ..ports import Clock, EventHandler
+from ..zerostack.history import ZsBucket, ZsQuery, ZsRows
 from .aggregate import HOUR_MS, check_query
 from .database import Database
 from .schema import StorageError
@@ -52,6 +53,10 @@ _LOGGER = logging.getLogger(__name__)
 DAY_MS = 24 * HOUR_MS
 #: Events are rare; their buffer is fixed and separate from the observation buffer.
 EVENT_BUFFER_LIMIT = 10_000
+#: Closed ZeroStack buckets waiting to be written (one per device and 5 minutes).
+ZS_BUFFER_LIMIT = 20_000
+#: Buckets (per instance and 5 minutes) remembered as lost until the loss is written.
+ZS_LOST_LIMIT = 10_000
 #: Upper bound for one size-triggered flush.
 MAX_FLUSH_SIZE = 5_000
 #: Seconds between two retention runs.
@@ -127,6 +132,11 @@ class _Drops:
             self.not_storable += 1
         self.first = at if self.first is None else min(self.first, at)
         self.last = at if self.last is None else max(self.last, at)
+
+
+def _is_gap(row: ZsBucket) -> bool:
+    """A row that only records lost ZeroStack buckets (written by the storage itself)."""
+    return row.instance_level and bool(row.values.get("dropped"))
 
 
 def _storable_value(value: ObservationValue) -> bool:
@@ -207,6 +217,11 @@ class SqliteStorage:
         self._observations: list[Observation] = []
         self._events: list[DiagnosticEvent] = []
         self._devices: dict[DeviceKey, DeviceSnapshot] = {}
+        self._zs: list[ZsBucket] = []
+        self.dropped_zerostack = 0
+        #: Lost ZeroStack rows per ``(instance_id, bucket)``, written as ``dropped`` of
+        #: the instance so that the history shows the gap.
+        self._zs_lost: dict[tuple[str, int], int] = {}
         self._drops: dict[str, _Drops] = {}
         self._gap_ids: set[str] = set()
         self._to_publish: list[DiagnosticEvent] = []
@@ -316,12 +331,13 @@ class SqliteStorage:
                     await self._call(self._db.close)
             finally:
                 self.state = StorageState.CLOSED
-                lost = len(self._observations) + len(self._events)
+                lost = len(self._observations) + len(self._events) + len(self._zs)
                 if lost:
                     _LOGGER.error("%d buffered entries could not be written before closing", lost)
                     self.dropped_observations += len(self._observations)
                     self.dropped_events += len(self._events)
-                    self._observations, self._events = [], []
+                    self.dropped_zerostack += sum(not _is_gap(row) for row in self._zs)
+                    self._observations, self._events, self._zs = [], [], []
         if self._executor is not None:
             self._executor.shutdown(wait=False)
             self._retired.append(self._executor)
@@ -497,6 +513,48 @@ class SqliteStorage:
             else:
                 self._events.append(event)
 
+    def append_zerostack(self, rows: Sequence[ZsBucket]) -> None:
+        """Buffer closed ZeroStack buckets; beyond the limit they are lost (counted, and
+        written as a gap of the instance)."""
+        room = 0 if self.state is StorageState.CLOSED else ZS_BUFFER_LIMIT - len(self._zs)
+        room = max(0, room)
+        self._zs.extend(rows[:room])
+        self._lose_zs(rows[room:])
+
+    def _lose_zs(self, rows: Sequence[ZsBucket]) -> None:
+        """Count buckets that will not be written and remember them as a gap.
+
+        A lost gap row itself is remembered again, not counted twice.
+        """
+        for row in rows:
+            key = (row.instance_id, row.bucket)
+            gap = row.values["dropped"] if _is_gap(row) else 0
+            if not gap:
+                self.dropped_zerostack += 1
+                gap = 1
+            if key in self._zs_lost or len(self._zs_lost) < ZS_LOST_LIMIT:
+                self._zs_lost[key] = self._zs_lost.get(key, 0) + gap
+
+    def _take_zs(self) -> list[ZsBucket]:
+        """The buffered buckets and the remembered gaps, for one write."""
+        gaps = [
+            ZsBucket(instance_id, None, bucket, {"dropped": n}, instance_level=True)
+            for (instance_id, bucket), n in self._zs_lost.items()
+        ]
+        self._zs_lost = {}
+        rows, self._zs = self._zs, []
+        return rows + gaps
+
+    def _requeue_zs(self, rows: list[ZsBucket]) -> None:
+        pending = rows + self._zs
+        self._zs = pending[:ZS_BUFFER_LIMIT]
+        self._lose_zs(pending[ZS_BUFFER_LIMIT:])
+
+    def take_buffered_zerostack(self) -> list[ZsBucket]:
+        """Hand over the buffered ZeroStack buckets (fallback after a failed open)."""
+        rows, self._zs = self._zs, []
+        return rows
+
     async def save_devices(self, devices: Sequence[DeviceSnapshot]) -> None:
         """Buffer the current state of devices; only the newest state per device is kept."""
         for snapshot in devices:
@@ -554,6 +612,52 @@ class SqliteStorage:
                 await self._write_buffer()
                 await self._write_open_rollups()
 
+    async def count_instance(self, instance_id: str) -> dict[str, int]:
+        """Rows :meth:`delete_instance` would delete (devices, events, raw values roughly)."""
+        self._require_open()
+        async with self._locked():
+            return await self._call(self._db.count_instance, instance_id)
+
+    async def instance_ids(self) -> set[str]:
+        """Instances with stored devices or events."""
+        self._require_open()
+        async with self._locked():
+            return await self._call(self._db.instance_ids)
+
+    async def delete_instance(self, instance_id: str) -> dict[str, int]:
+        """Delete every stored row of an instance in one transaction (on request only).
+
+        The instance must no longer deliver data. Refused while paused for a backup.
+        Under the write lock: the rows go first; only after the commit is what is still
+        buffered for the instance dropped (a failed deletion keeps it), then the WAL is
+        copied into the main file, so the deletion does not stay in a large WAL. Returns
+        the deleted rows per table.
+        """
+        self._require_open()
+        if self._paused:
+            raise StorageError("the history is paused for a backup")
+        async with self._locked():
+            if self._paused:
+                raise StorageError("the history is paused for a backup")
+            self._require_open()
+            deleted = await self._call(self._db.delete_instance, instance_id)
+            self._observations = [
+                o for o in self._observations if o.device.instance_id != instance_id
+            ]
+            self._events = [e for e in self._events if e.instance_id != instance_id]
+            self._devices = {k: v for k, v in self._devices.items() if k.instance_id != instance_id}
+            self._zs = [row for row in self._zs if row.instance_id != instance_id]
+            self._zs_lost = {k: n for k, n in self._zs_lost.items() if k[0] != instance_id}
+            self._drops.pop(instance_id, None)
+            if not self._paused:
+                try:
+                    await self._call(self._db.checkpoint)
+                except Exception as err:  # the deletion is committed; the WAL waits
+                    _LOGGER.warning("WAL checkpoint after deleting an instance failed: %s", err)
+            with contextlib.suppress(Exception):
+                self._info = await self._call(self._db.info)
+        return deleted
+
     @property
     def _write_failed(self) -> str:
         return f"writing to {self.path} failed"
@@ -569,12 +673,13 @@ class SqliteStorage:
         observations, self._observations = self._observations, []
         events, self._events = self._events + gaps, []
         devices, self._devices = list(self._devices.values()), {}
-        if not (observations or events or devices or self._rollups_due()):
+        zs = self._take_zs()
+        if not (observations or events or devices or zs or self._rollups_due()):
             return
         loop = asyncio.get_running_loop()
         self._last_write_loop = loop.time()
         try:
-            info = await self._write_isolating(devices, events, observations)
+            info = await self._write_isolating(devices, events, observations, zs)
         except Exception as err:
             self.write_errors += 1
             self._backoff_s = min(BACKOFF_MAX_S, max(BACKOFF_MIN_S, self._backoff_s * 2))
@@ -618,21 +723,27 @@ class SqliteStorage:
         devices: list[DeviceSnapshot],
         events: list[DiagnosticEvent],
         observations: list[Observation],
+        zerostack: list[ZsBucket],
     ) -> dict[str, Any]:
-        """Write a batch; a batch failing because of its data is split until the culprit
-        is isolated and dropped (counted, reported as data gap).
+        """Write a batch in one transaction; a batch failing because of its data is split
+        until the culprit is isolated and dropped (counted, reported as data gap).
+
+        ZeroStack buckets add to stored rows, so a part is never written twice: after a
+        cancellation a part goes back only if its job did not finish.
 
         Other errors (disk, I/O) and cancellation put everything not yet written back
         into the buffer and are raised.
         """
         items: list[_Item] = [("d", d) for d in devices]
         items += [("e", e) for e in events] + [("o", o) for o in observations]
+        items += [("z", z) for z in zerostack]
         pending = [items]  # a stack: the next part to write is at the end
         info: dict[str, Any] = {}
         while pending:
             part = pending.pop()
-            batch = self._unpack(part)
-            future, cancelled = await self._job(self._db.write, *batch, self._clock.now_ms())
+            obs, evs, devs, zs = self._unpack(part)
+            now = self._clock.now_ms()
+            future, cancelled = await self._job(self._db.write, obs, evs, devs, now, zs)
             if cancelled:
                 written = not future.cancelled() and future.exception() is None
                 rest = pending if written else [*pending, part]
@@ -655,11 +766,12 @@ class SqliteStorage:
     @staticmethod
     def _unpack(
         items: list[_Item],
-    ) -> tuple[list[Observation], list[DiagnosticEvent], list[DeviceSnapshot]]:
+    ) -> tuple[list[Observation], list[DiagnosticEvent], list[DeviceSnapshot], list[ZsBucket]]:
         return (
             [x for t, x in items if t == "o"],
             [x for t, x in items if t == "e"],
             [x for t, x in items if t == "d"],
+            [x for t, x in items if t == "z"],
         )
 
     def _reject(self, item: _Item) -> None:
@@ -669,12 +781,15 @@ class SqliteStorage:
         elif kind == "e":
             self._gap_ids.discard(value.id)
             self._drop(value.instance_id, value.at, event=True, invalid=True)
+        elif kind == "z":
+            self._lose_zs([value])
         else:
             self.not_storable += 1  # a device state; the next change stores it again
 
     def _requeue(self, items: list[_Item]) -> None:
         """Put a failed batch back in front of newer data, within the limits."""
-        observations, events, devices = self._unpack(items)
+        observations, events, devices, zerostack = self._unpack(items)
+        self._requeue_zs(zerostack)
         for snapshot in devices:
             self._devices.setdefault(snapshot.key, snapshot)
         pending = observations + self._observations
@@ -695,7 +810,7 @@ class SqliteStorage:
         if self._rollups_due():
             await self.flush()
             return
-        if not (self._observations or self._events or self._devices):
+        if not (self._observations or self._events or self._devices or self._zs):
             return
         last = self._last_write_loop
         due = last is None or (
@@ -747,6 +862,10 @@ class SqliteStorage:
                         next_device,
                         DEVICES_PER_STEP,
                     )
+            # The ZeroStack history is kept as long as the 5-minute values.
+            zs_cutoff = now - s.rollup_5m_retention_days * DAY_MS
+            while await self._step(deadline, self._db.delete_zerostack_before, zs_cutoff):
+                pass
             event_cutoff = now - s.event_retention_days * DAY_MS
             while await self._step(
                 deadline, self._db.delete_events_before, event_cutoff, DELETE_CHUNK
@@ -782,6 +901,12 @@ class SqliteStorage:
         self._require_open()
         await self.flush()
         return await self._call(self._db.query_stats, query)
+
+    async def query_zerostack(self, query: ZsQuery) -> ZsRows:
+        """Stored ZeroStack buckets (buffered ones are written first)."""
+        self._require_open()
+        await self.flush()
+        return await self._call(self._db.query_zerostack, query)
 
     def redact(self, text: str | None) -> str | None:
         """``text`` without the folder of the database (``system/status`` is readable
@@ -820,6 +945,7 @@ class SqliteStorage:
             ("5m", "rollup_5m_days", s.rollup_5m_retention_days * DAY_MS, DAY_MS),
             ("1h", "rollup_1h_days", s.rollup_1h_retention_days * DAY_MS, DAY_MS),
             ("events", "event_days", s.event_retention_days * DAY_MS, DAY_MS),
+            ("zs", "zerostack_days", s.rollup_5m_retention_days * DAY_MS, DAY_MS),
         ):
             before = int(purged.get(key) or 0)
             shortened = before > now - span
@@ -847,6 +973,8 @@ class SqliteStorage:
             "buffered_observations": len(self._observations),
             "buffered_events": len(self._events),
             "buffered_devices": len(self._devices),
+            "buffered_zerostack": len(self._zs),
+            "dropped_zerostack": self.dropped_zerostack,
             "buffer_limit": self._settings.buffer_limit,
             "dropped_observations": self.dropped_observations,
             "dropped_events": self.dropped_events,

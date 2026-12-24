@@ -8,7 +8,7 @@ import type { InstanceStatus, StorageStatus, SystemStatus } from "../api/types.t
 import { appLink, followLink } from "../components/links.ts";
 import { SafeElement } from "../components/safe-element.ts";
 import { banner, facts } from "../components/ui.ts";
-import { COLLECTOR_DOC_URL, chosenInstances } from "../context.ts";
+import { chosenInstances, collectorDocUrl } from "../context.ts";
 import {
     mdiAccessPoint,
     mdiAlert,
@@ -361,7 +361,7 @@ export class AzdOverview extends SafeElement {
                     mdiAlert,
                     html`<strong>${instances.length > 1 ? `${instance.name}: ` : ""}${i18n.t("banner.collector.title")}</strong>
                         – ${i18n.t("banner.collector.text")}
-                        <a href=${COLLECTOR_DOC_URL} target="_blank" rel="noreferrer">${i18n.t("banner.collector.link")}</a>
+                        <a href=${collectorDocUrl(i18n)} target="_blank" rel="noreferrer">${i18n.t("banner.collector.link")}</a>
                         · ${appLink(this.ctx, { view: "settings", section: "collector" }, i18n.t("banner.collector.settings"))}`,
                     { end: dismiss },
                 ),

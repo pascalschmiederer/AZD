@@ -110,6 +110,30 @@ test("read only: no check and no switch", async ({ page }) => {
     await expect(row.locator("[data-zs-switch]")).toHaveCount(0);
 });
 
+test("history below the switch: totals, bars, most retries; the period is chosen by click", async ({ page }) => {
+    const errors = errorsOf(page);
+    await page.goto("/azd/settings/system?mode=ha&infra=zs");
+    const history = page.locator("azd-system-status [data-zs-history]").first();
+    await expect(history.locator("[data-zs-history-summary]")).toContainText("120 Frames gesendet");
+    await expect(history.locator("[data-zs-history-summary]")).toContainText("37,5");
+    await expect(history.locator("[data-zs-bars] rect")).toHaveCount(3);
+    await expect(history.locator("[data-zs-history-devices] li")).toHaveCount(1);
+    await history.locator('[data-period="7d"]').click();
+    await expect(history.locator('[data-period="7d"]')).toHaveAttribute("aria-pressed", "true");
+    await expect(history.locator("[data-zs-bars]")).toHaveAttribute("aria-label", /60 min/);
+    await expect(history.locator("[data-zs-history-dropped]")).toHaveCount(0);
+    await history.locator('[data-period="14d"]').click();
+    await expect(history.locator("[data-zs-history-dropped]")).toContainText("Lücke: 3 Werte");
+    await axe(page);
+    expect(errors).toEqual([]);
+});
+
+test("without telemetry there is no history", async ({ page }) => {
+    await page.goto("/azd/settings/system?mode=ha");
+    await expect(zsRow(page).locator("[data-zs-state]")).toHaveText("nicht geprüft");
+    await expect(page.locator("azd-system-status [data-zs-history]")).toHaveCount(0);
+});
+
 test("device values with source 'Coordinator (ZeroStack)' in diagnosis, router card and route (A11.35, F-373)", async ({
     page,
 }) => {
@@ -139,12 +163,12 @@ test("device values with source 'Coordinator (ZeroStack)' in diagnosis, router c
     const route = page.locator("azd-device-route [data-zerostack]");
     await expect(route).toContainText("Coordinator (ZeroStack)");
     await expect(route.locator("[data-zs-topo]")).toContainText("3 Sprünge");
-    await expect(route).toContainText("nicht mit den gemessenen Sprüngen oben vermischt");
+    await expect(route).toContainText("getrennt von den gemessenen Sprüngen oben");
     // The last section names the coordinator's RSSI beside its LQI when the table has the same sender.
     const rssi = page.locator("azd-device-route ol.path [data-rssi]");
     await expect(rssi).toHaveCount(1);
     await expect(rssi).toHaveText("· RSSI -70 dBm");
-    await expect(rssi).toHaveAttribute("title", /Gerätetabelle, ZeroStack/);
+    await expect(rssi).toHaveAttribute("title", /Gerätetabelle über ZeroStack/);
     expect(errors).toEqual([]);
 });
 

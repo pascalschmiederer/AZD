@@ -6,12 +6,17 @@ name: Tests
 # Assistant release that breaks the integration shows up here first. Outside a beta phase the
 # beta leg runs the newest stable release. Node checks: validate.yml.
 on:
+  # Branch pushes only: a release pushes main and its tag at once, and the tag would start
+  # a second, identical run. For a tag, release.yml calls this workflow and creates the
+  # release only if it passes.
   push:
+    branches: [main]
   pull_request:
   schedule:
     # Weekly: the beta leg fails about a week before a breaking Home Assistant release.
     - cron: "23 5 * * 1"
   workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
@@ -25,8 +30,8 @@ jobs:
     name: core (ruff, mypy, pytest)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.14"
           cache: pip
@@ -74,8 +79,8 @@ jobs:
         # stable release; beta: the newest pre-release, to catch breaking changes early.
         channel: [minimum, latest, beta]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.14"
           cache: pip

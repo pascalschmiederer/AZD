@@ -53,7 +53,7 @@ test("stop 'Coordinator bis HA': path, coordinator facts, unknowns and no networ
     await expect(home.locator('li[data-segment="radio"]')).toContainText("31 ms typisch · 180 ms schlechteste");
     await expect(home.locator('li[data-segment="mqtt"]')).toContainText("geschätzt");
     await expect(home.locator('li[data-segment="ha"]')).toContainText("wird nicht gemessen");
-    await expect(home).toContainText("Keine Hinweise zum ganzen Netz.");
+    await expect(home).toContainText("Keine Hinweise fürs ganze Netz.");
     const facts = coord(page).locator("azd-card", { hasText: "Coordinator und Netz" }).first();
     await expect(facts).toContainText("zStack3x0");
     await expect(facts).toContainText("2.7.1 · 20240710");
@@ -93,7 +93,7 @@ test("'Jetzt prüfen' asks the bridge; no answer means not reachable (A11.27)", 
         (window as unknown as { azdTest: InfraApi }).azdTest.server.infra.healthAnswers = false;
     });
     await facts.getByRole("button", { name: "Jetzt prüfen" }).click();
-    await expect(facts).toContainText("Keine Antwort innerhalb von 10 s: nicht erreichbar");
+    await expect(facts).toContainText("Keine Antwort in 10 s: nicht erreichbar");
     expect((await sent(page)).filter((c) => c === "bridge/health_check")).toHaveLength(2);
 });
 
@@ -108,7 +108,7 @@ test("check for missing routers: confirm, list, read failure is no empty success
     expect(await sent(page)).not.toContain("coordinator/check");
     await card.getByRole("button", { name: "Erneut prüfen" }).click();
     await dialog(page).getByRole("button", { name: "Erneut prüfen" }).click();
-    await expect(card).toContainText("Fehlende Router in der Tabelle des Coordinators: 1");
+    await expect(card).toContainText("Fehlen in der Tabelle des Coordinators: 1");
     // The name of the current inventory wins over the one in the answer.
     await expect(card).toContainText("Werkstatt Bewegung");
     await page.evaluate(() => {
@@ -116,7 +116,7 @@ test("check for missing routers: confirm, list, read failure is no empty success
     });
     await card.getByRole("button", { name: "Erneut prüfen" }).click();
     await dialog(page).getByRole("button", { name: "Erneut prüfen" }).click();
-    await expect(card).toContainText("Konnte nicht gelesen werden.");
+    await expect(card).toContainText("Ließ sich nicht lesen.");
 });
 
 test("readers see no bridge/health and no check buttons (A11.26, G2)", async ({ page }) => {
@@ -124,7 +124,8 @@ test("readers see no bridge/health and no check buttons (A11.26, G2)", async ({ 
     await expect(coord(page).locator("azd-card", { hasText: "Coordinator und Netz" }).first()).toContainText(
         "zStack3x0",
     );
-    await expect(coord(page).getByRole("button")).toHaveCount(0);
+    // Only the firmware comparison, which reads stored data, offers a button to readers.
+    await expect(coord(page).getByRole("button").filter({ hasNotText: "Vergleichen" })).toHaveCount(0);
     await expect(coord(page).getByText("Zustand von Zigbee2MQTT")).toHaveCount(0);
     expect(await sent(page)).toEqual([]);
 });
@@ -132,7 +133,7 @@ test("readers see no bridge/health and no check buttons (A11.26, G2)", async ({ 
 test("settings 'System' warns of a further collector copy by name (T-011)", async ({ page }) => {
     await page.goto("/azd/settings/system?mode=ha&infra=copy");
     const home = system(page).locator("azd-card", { hasText: "Zuhause" }).first();
-    await expect(home).toContainText("Weitere Kopie des Sammlers unter anderem Namen (azd_collector_alt.js)");
+    await expect(home).toContainText("Zweiter Sammler unter anderem Namen (azd_collector_alt.js)");
     const garage = system(page).locator("azd-card", { hasText: "Garage" }).first();
     await expect(garage).not.toContainText("Weitere Kopie des Sammlers");
 });
@@ -170,9 +171,7 @@ test("settings 'System': self-diagnosis per instance, SD card hint, diagnosis se
     const garage = system(page).locator("azd-card", { hasText: "Garage" }).first();
     await expect(garage).toContainText("Installiert, aber keine Daten");
     // right after the start no rate and no queue length, never 0.
-    await expect(garage.locator('dd[data-field="messages"]')).toContainText(
-        "zu wenig Daten: erst 2 von 5 vollen Minuten erfasst",
-    );
+    await expect(garage.locator('dd[data-field="messages"]')).toContainText("zu wenig Daten: erst 2 von 5 Minuten");
     await expect(garage.locator('dd[data-field="queue"]')).toContainText("nicht verfügbar");
     const settings = system(page).locator("azd-card", { hasText: "Diagnose-Einstellungen" });
     await expect(settings).toContainText("Hintergrundprüfungen");
@@ -197,7 +196,7 @@ test("thresholds: a wrong value shows the error and keeps the old one; a valid o
     page,
 }) => {
     await page.goto("/azd/settings/system?mode=ha");
-    const card = system(page).locator("azd-card", { hasText: "Schwellen der Infrastrukturregeln" });
+    const card = system(page).locator("azd-card", { hasText: "Grenzwerte für Infrastrukturprobleme" });
     const field = card.getByRole("spinbutton", { name: /Hänger: Anteil fehlgeschlagener Sendungen/ });
     await expect(field).toHaveValue("90");
     await field.fill("500");
@@ -369,7 +368,7 @@ test("event history: older event types get translated texts, recovery action gro
     await expect(view).toContainText("Anlernen fehlgeschlagen: Das Gerät hat das Netz wieder verlassen");
     await expect(view).not.toContainText("nach 0 s");
     await expect(view).toContainText("Coordinator kennt keinen Weg zum Gerät");
-    await expect(view).toContainText("Zigbee2MQTT meldet sich offline");
+    await expect(view).toContainText("Zigbee2MQTT ist offline");
     await expect(view).not.toContainText("no_route");
     await expect(view).not.toContainText("bridge_state_offline");
     await expect(view).not.toContainText("English text of");

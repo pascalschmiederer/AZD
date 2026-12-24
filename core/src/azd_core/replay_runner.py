@@ -25,11 +25,15 @@ from .adapters.replay import (
     ReplayClock,
     ReplayTransport,
     StepHandler,
+    StoredBatch,
     load_replay,
+    stored_batches,
 )
+from .adapters.replay_stored import StoredPoint
 from .api import ApiUnavailableError
 from .config import CONFIG_SCHEMA_VERSION, CoreConfig, parse_config
 from .ingest.contract import EVENTS_TOPIC
+from .model import DeviceKey, Observation, ObservationKind, Provenance, Quality
 from .runtime import Core, CoreServices, RuntimeMode
 
 #: Fixed id of the replay instance, so that links and summaries match across runs.
@@ -134,7 +138,10 @@ def build_replay(
         if config_data is not None
         else default_config(detect_base_topic(messages))
     )
-    clock = ReplayClock(messages[0].received_at if messages else REPLAY_BASE_MS)
+    batches = stored_batches(info.stored)
+    first = [t for t in (messages[0].received_at if messages else None,) if t is not None]
+    first += [batches[0].at] if batches else []
+    clock = ReplayClock(min(first) if first else REPLAY_BASE_MS)
     storage = MemoryStorage(max_observations=REPLAY_MAX_OBSERVATIONS, max_events=REPLAY_MAX_EVENTS)
     services = CoreServices(
         clock=clock,
@@ -147,10 +154,67 @@ def build_replay(
     core = Core(RuntimeMode.REPLAY, config, services)
     for name in REPLAY_BLOCKED_COMMANDS:
         core.api.replace_handler(name, _refused_in_replay)
-    transport = ReplayTransport(messages, clock=clock, speed=speed, step=step)
+    instance_ids = [instance.id for instance in config.instances]
+
+    async def store(batch: StoredBatch) -> None:
+        # Stored data of an export: every instance gets them, like the messages.
+        for instance_id in instance_ids:
+            storage.import_aggregates(batch.aggregates, instance_id)
+            await core.import_observations(
+                instance_id, [_observation(instance_id, point) for point in batch.points]
+            )
+
+    transport = ReplayTransport(
+        messages,
+        clock=clock,
+        speed=speed,
+        step=step,
+        stored=batches,
+        on_stored=store if batches else None,
+    )
     for instance in config.instances:
         core.attach_transport(instance.id, transport)
     return ReplaySession(core, transport, clock, info, path)
+
+
+#: Method of observations taken from an export (provenance and method are not exported).
+IMPORTED_METHOD = "export_import"
+#: Provenance by kind, as the normalizer sets it; hop counts below.
+_COORDINATOR_KINDS = frozenset(
+    {
+        ObservationKind.LINK_QUALITY,
+        ObservationKind.SIGNAL_STRENGTH,
+        ObservationKind.LAST_HOP,
+        ObservationKind.ROUTE_RECORD,
+        ObservationKind.JOIN_PARENT,
+        ObservationKind.SEND_STATUS,
+    }
+)
+
+
+def _observation(instance_id: str, point: StoredPoint) -> Observation:
+    """An observation of the export: provenance from its kind (not exported).
+
+    Estimated hop counts (assumed initial radius) are the only ones of limited quality;
+    the routing must not take them for measured ones.
+    """
+    if point.kind is ObservationKind.HOP_COUNT:
+        provenance = Provenance.DERIVED if point.quality is Quality.GOOD else Provenance.ESTIMATED
+    elif point.kind in _COORDINATOR_KINDS:
+        provenance = Provenance.COORDINATOR
+    else:
+        provenance = Provenance.MEASURED
+    return Observation(
+        DeviceKey(instance_id, point.ieee),
+        point.kind,
+        point.at,
+        point.value,
+        point.unit,
+        provenance,
+        IMPORTED_METHOD,
+        point.quality,
+        point.unavailable_reason,
+    )
 
 
 async def _refused_in_replay(params: Mapping[str, Any]) -> None:

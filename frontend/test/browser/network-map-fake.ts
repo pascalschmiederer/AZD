@@ -1,5 +1,5 @@
 // Network map of the fake server: network_map/get, scan, layout in the layout of
-// the core (docs/API.md "Netzwerkkarte"). Positions are invented on rings like the core's
+// the core (docs/API.md "Network map"). Positions are invented on rings like the core's
 // layout; the view only draws them. ?map=slow delays network_map/get by 1.5 s;
 // ?map=empty: no tables yet; ?mapnodes=<n> builds a network of n devices (load test).
 // ?map=real: a network shaped like the user's (network-map-real.ts); the test
@@ -109,6 +109,13 @@ export class FakeNetworkMap {
         this.push({ api_version: 1, type: "network_map_changed", data: { instance_id: HOME, reason, at: Date.now() } });
     }
 
+    private estimate(routers: number): NetworkMapResult["scan_estimate"] {
+        const bound = (routes: boolean) =>
+            (this.z2m ? Math.max(120, (routers + 1) * 26) : Math.max(120, Math.ceil(routers / 2) * 45)) *
+            (routes ? 2 : 1);
+        return { routers, max_s: bound(false), max_routes_s: bound(true) };
+    }
+
     /** No query channel of the collector: Zigbee2MQTT's own map. */
     private get z2m(): boolean {
         return this.mode === "z2m";
@@ -122,8 +129,11 @@ export class FakeNetworkMap {
         const total = 4;
         const now = Date.now();
         const taskId =
-            this.tasks?.start("network_map", { routes: params.routes === true, mode }, { done: 0, total }) ??
-            "map-task-1";
+            this.tasks?.start(
+                "network_map",
+                { routes: params.routes === true, mode },
+                this.z2m ? { done: 0, total, mode } : { done: 0, total },
+            ) ?? "map-task-1";
         this.scan = {
             running: true,
             task_id: taskId,
@@ -159,6 +169,8 @@ export class FakeNetworkMap {
             if (!scan?.running) return;
             scan.done = (scan.done ?? 0) + 1;
             scan.last_answer = { ieee: scan.current?.ieee ?? null, at: Date.now() };
+            // Streamed: the task counts every router too, like the core's progress.
+            this.tasks?.progress(scan.task_id ?? "", { done: scan.done, total, mode: "streamed" });
             if ((scan.done ?? 0) >= total) {
                 this.finish("succeeded");
                 return;
@@ -457,6 +469,8 @@ export class FakeNetworkMap {
             next_scan_at: this.nextScanAt && this.nextScanAt > now ? this.nextScanAt : null,
             min_interval_s: LOCK_MS / 1000,
             channel: this.z2m ? { streamed: false, reason: "no_query_channel" } : { streamed: true, reason: null },
+            // Like the core: Z2M pattern with Z-Stack, (n + 1) x 26 s; streamed max(120, ceil(n/2) x 45) s.
+            scan_estimate: this.estimate(nodes.filter((n) => n.role !== "end_device").length),
             tables: {
                 count: tables,
                 newest_at: tables ? now - 600_000 : null,

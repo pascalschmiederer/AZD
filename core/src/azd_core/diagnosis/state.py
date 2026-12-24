@@ -117,10 +117,6 @@ class TrackFile:
         """The loaded tracks of an instance, once (the engine owns them afterwards)."""
         return self.kept.pop(instance_id, None)
 
-    def forget(self, instance_id: str) -> None:
-        """Drop the loaded tracks of a removed instance (the caller marks the change)."""
-        self.kept.pop(instance_id, None)
-
     def _to_dict(self) -> dict[str, Any]:
         now = self._now()
         instances: dict[str, Any] = {}

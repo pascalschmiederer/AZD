@@ -5,10 +5,18 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import type { Reason } from "../../src/api/diagnosis-types.ts";
+import type { DeviceRating, Reason } from "../../src/api/diagnosis-types.ts";
 import { Translator } from "../../src/i18n.ts";
 import { parentRoute, parsePath, routePath } from "../../src/router.ts";
-import { addCounts, keyValue, reasonSentence, verdict } from "../../src/views/diagnosis-format.ts";
+import {
+    addCounts,
+    beforeRestartText,
+    deviceStatus,
+    hintTitles,
+    keyValue,
+    reasonSentence,
+    verdict,
+} from "../../src/views/diagnosis-format.ts";
 
 const de = new Translator(
     "de",
@@ -42,20 +50,20 @@ test("without any rated device the verdict is 'noch keine Werte', never 'in Ordn
     assert.equal(addCounts([{ critical: 1, warning: 0, watch: 0, ok: 0, insufficient: 0 }, undefined]), null);
 });
 
-test("the cause sentence names values, limit, duration and period (A7.20)", () => {
-    const text = reasonSentence(
-        de,
-        reason({
-            values: { p50: 620, p95: 1400, n: 230 },
-            reference: { response_ms: 400, response_p95_ms: 1000 },
-            persistent: true,
-            duration_ms: 45 * 60_000,
-        }),
-        "Zeitraum: letzte 24 h",
+test("the cause sentence names values, duration and period; the detail panel adds the limit (A7.20, T-046)", () => {
+    const slow = reason({
+        values: { p50: 620, p95: 1400, n: 230 },
+        reference: { response_ms: 400, response_p95_ms: 1000 },
+        persistent: true,
+        duration_ms: 45 * 60_000,
+    });
+    assert.equal(
+        reasonSentence(de, slow, "Zeitraum: letzte 24 h"),
+        "Antwortet langsam: Median 620 ms, p95 1.400 ms bei 230 Antworten. Seit 45 min. Zeitraum: letzte 24 h",
     );
     assert.equal(
-        text,
-        "Antwortet langsam: Median 620 ms, p95 1.400 ms bei 230 Antworten; Grenze 400 ms bzw. 1.000 ms. Anhaltend seit 45 min. Zeitraum: letzte 24 h",
+        reasonSentence(de, slow, "Zeitraum: letzte 24 h", Date.now(), true),
+        "Antwortet langsam: Median 620 ms, p95 1.400 ms bei 230 Antworten. Grenze 400 ms bzw. 1.000 ms. Seit 45 min. Zeitraum: letzte 24 h",
     );
 });
 
@@ -71,8 +79,22 @@ test("a missing value is 'nicht gemessen' and a suspicion is marked (G6, G12)", 
         }),
         "",
     );
-    assert.match(text, /LQI im Mittel 31, RSSI nicht gemessen; Grenze LQI 50 bzw. RSSI -85 dBm/);
-    assert.match(text, /\(Vermutung\)$/);
+    assert.match(text, /LQI 31, RSSI nicht gemessen\./);
+    assert.doesNotMatch(text, /Grenze/);
+    assert.match(text, /\(vermutlich\)$/);
+    const detailed = reasonSentence(
+        de,
+        reason({
+            code: "weak_signal",
+            severity: "watch",
+            values: { lqi_mean: 31, rssi_mean: null, n: 40, transmits_reliably: false },
+            reference: { min_lqi: 50, min_rssi: -85 },
+        }),
+        "",
+        Date.now(),
+        true,
+    );
+    assert.match(detailed, /Grenze LQI 50 bzw\. RSSI -85 dBm/);
 });
 
 test("failures name their most common error class (F-561)", () => {
@@ -82,11 +104,9 @@ test("failures name their most common error class (F-561)", () => {
         values: { attempts: 12, failed: 9, failed_pct: 75, error_classes: ["no_route"] },
         reference: { failing_pct: 50, min_attempts: 4 },
     });
-    assert.match(
-        reasonSentence(de, r, ""),
-        /9 von 12 Anfragen unbeantwortet \(75 %\).*Häufigste Fehlerart: keine Route\./,
-    );
-    assert.equal(keyValue(de, r), "9 von 12 unbeantwortet");
+    assert.match(reasonSentence(de, r, ""), /9 von 12 Anfragen blieben ohne Antwort \(75 %\)\. Meist: keine Route\./);
+    assert.match(reasonSentence(de, r, "", Date.now(), true), /\(75 %\)\. Grenze 50 % ab 4 Anfragen\./);
+    assert.equal(keyValue(de, r), "9 von 12 ohne Antwort");
 });
 
 test("routing reasons carry the values the core sends (T-008 codes, review)", () => {
@@ -96,9 +116,10 @@ test("routing reasons carry the values the core sends (T-008 codes, review)", ()
         values: { changes: 9, max_per_hour: 5, complete: true },
         reference: { route_changes: 4, window: "sliding_hour" },
     });
+    assert.equal(reasonSentence(de, unstable, ""), "Route wechselt häufig: bis zu 5-mal pro Stunde (9 im Zeitraum).");
     assert.equal(
-        reasonSentence(de, unstable, ""),
-        "Route wechselt häufig: bis zu 5 Wechsel in einer gleitenden Stunde (9 im Zeitraum); Grenze 4 je Stunde.",
+        reasonSentence(de, unstable, "", Date.now(), true),
+        "Route wechselt häufig: bis zu 5-mal pro Stunde (9 im Zeitraum). Grenze 4 pro gleitende Stunde.",
     );
     const far = reason({
         code: "far",
@@ -106,11 +127,40 @@ test("routing reasons carry the values the core sends (T-008 codes, review)", ()
         values: { typical: 4, mean: 3.6, n: 50 },
         reference: { max_hops: 3 },
     });
-    assert.match(reasonSentence(de, far, ""), /^Weiter Weg: typisch 4/);
+    assert.match(reasonSentence(de, far, ""), /^Weiter Weg: meist 4/);
     for (const code of ["route_flapping", "path_varies", "slow_route", "behind_weak_relay"]) {
         const text = reasonSentence(de, reason({ code, severity: "info", values: { relay_name: "Atelier" } }), "");
         assert.ok(!text.includes(code), `${code}: ${text}`);
     }
+});
+
+function rated(category: DeviceRating["category"], reasons: Reason[]): DeviceRating {
+    return { category, reasons } as DeviceRating;
+}
+
+test("list, panel and device page name the same hints: rating and coordinator, each once", () => {
+    const tooFew = reason({ code: "insufficient_data", severity: "info" });
+    const weak = reason({ code: "weak_signal", severity: "info" });
+    // Too few values, a weak signal from the rating and the coordinator's hints.
+    const device = rated("insufficient", [tooFew, weak]);
+    assert.deepEqual(hintTitles(de, device, ["weak_signal", "link_retries"]), [
+        "Schwaches Signal",
+        "Coordinator-Wiederholungen",
+    ]);
+    assert.equal(deviceStatus(device, []), "hint");
+    // Too few values alone is no hint and no status.
+    assert.deepEqual(hintTitles(de, rated("insufficient", [tooFew])), []);
+    assert.equal(deviceStatus(rated("insufficient", [tooFew])), null);
+    // A fine device: its info reasons are hints; without any it has no status.
+    assert.deepEqual(hintTitles(de, rated("ok", [weak])), ["Schwaches Signal"]);
+    assert.equal(deviceStatus(rated("ok", [])), null);
+    assert.equal(deviceStatus(rated("ok", []), ["dup_repeats"]), "hint");
+    // Worse categories name themselves; the main reason is not repeated as a hint.
+    const slow = reason({});
+    assert.equal(deviceStatus(rated("warning", [slow])), "warning");
+    assert.equal(deviceStatus(rated("critical", [slow])), "critical");
+    assert.equal(deviceStatus(rated("watch", [slow, weak])), "watch");
+    assert.deepEqual(hintTitles(de, rated("watch", [slow, weak])), ["Schwaches Signal"]);
 });
 
 test("every stop has its own path; the panel and the editor lead back to the stop (A7.29)", () => {
@@ -163,4 +213,13 @@ test("the category in the path is accepted in any spelling; paths built from it 
     assert.equal(panel.known, true);
     assert.equal(panel.route.filter, "watch");
     assert.equal(parsePath("/azd/diagnosis/devices/Nonsense", base).known, false);
+});
+
+test("a rating from before a restart names the restart; a current one says nothing", () => {
+    const at = Date.UTC(2026, 11, 24, 10, 7);
+    const device = { before_restart: { restart_at: at, cause: "z2m_online", start: 0, end: at } } as DeviceRating;
+    const text = beforeRestartText(de, device);
+    assert.match(text, /^Stand vor dem Neustart .+ \(Zigbee2MQTT\)\. Neue Bewertung folgt/);
+    assert.equal(beforeRestartText(de, { before_restart: null } as DeviceRating), "");
+    assert.equal(beforeRestartText(de, {} as DeviceRating), "");
 });

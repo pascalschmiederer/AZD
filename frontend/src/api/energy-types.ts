@@ -1,4 +1,4 @@
-// Answers of energy_scan/* (docs/API.md "Energy Scan"). The core decides
+// Answers of energy_scan/* (docs/API.md "Energy scan and channel analysis"). The core decides
 // availability, values, comparison and recommendation; the views only show them.
 
 export interface EnergyAttention {

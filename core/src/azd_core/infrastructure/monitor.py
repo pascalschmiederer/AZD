@@ -41,6 +41,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from ..api import ApiEvent
+from ..metrics.compute import Disturbance
 from ..model import Certainty, DiagnosticEvent, EventQuery, EventType, ObservationKind
 from ..model.observation import Observation
 from ..ports import InboundMessage
@@ -248,6 +249,13 @@ class InfrastructureMonitor:
     def __init__(self, core: Core) -> None:
         self.core = core
         self._states: dict[str, InstanceState] = {}
+        #: Saved state of instances not attached in this run (HA adds its instances only
+        #: after the start): written back unchanged, taken over by :meth:`attach`.
+        self._kept: dict[str, dict[str, Any]] = {}
+        #: ``(stopped at, started at)`` when AZD was not running long enough for an
+        #: ``azd_stopped`` gap; given once to every instance known before the stop.
+        self._stopped: tuple[int, int] | None = None
+        self._gap_due: set[str] = set()
         self._path: Path | None = None
         self._last_heartbeat: int | None = None
         self._tasks: set[asyncio.Task[Any]] = set()
@@ -281,8 +289,38 @@ class InfrastructureMonitor:
         return st is not None and _debounced(st, ieee)
 
     def forget(self, instance_id: str) -> None:
-        """Drop the state of a removed instance."""
+        """Instance stopped (also on every reload of its HA entry): its open incidents and
+        disturbance group are kept like after a restart and taken over by :meth:`attach`."""
+        st = self._states.pop(instance_id, None)
+        if st is not None:
+            self._kept[instance_id] = _saved(st)
+
+    async def attach(self, instance_id: str) -> None:
+        """An instance (re)starts: take over its saved state; after a stop of AZD give it
+        the ``azd_stopped`` gap once (also when HA adds it after the start)."""
+        item = self._kept.pop(instance_id, None)
+        if item is not None and instance_id not in self._states:
+            self._restore(instance_id, item)
+        if self._stopped is not None and instance_id in self._gap_due:
+            self._gap_due.discard(instance_id)
+            event = self._gap(instance_id, "azd_stopped", *self._stopped)
+            with contextlib.suppress(Exception):
+                await self.core._publish_event(event)
+
+    def count_instance(self, instance_id: str) -> int:
+        return int(instance_id in self._states or instance_id in self._kept)
+
+    async def remove_instance(self, instance_id: str) -> int:
+        """Delete the state of a deleted instance and write the file now."""
+        removed = self.count_instance(instance_id)
         self._states.pop(instance_id, None)
+        self._kept.pop(instance_id, None)
+        self._gap_due.discard(instance_id)
+        await self._save()
+        return removed
+
+    def instance_ids(self) -> set[str]:
+        return set(self._states) | set(self._kept)
 
     def _now(self) -> int:
         return self.core.services.clock.now_ms()
@@ -915,22 +953,20 @@ class InfrastructureMonitor:
             devices.update(item.get("devices") or ())
         return devices or None
 
-    async def disturbance_periods(
-        self, instance_id: str, start: int
-    ) -> list[tuple[int, int | None]]:
+    async def disturbance_periods(self, instance_id: str, start: int) -> list[Disturbance]:
         """Periods of infrastructure incidents since ``start`` (``stable_since``)."""
         storage = self.core.services.storage
         page = await storage.list_events(
             EventQuery(instance_id=instance_id, types=INCIDENT_TYPES, start=start, limit=1000)
         )
-        out: list[tuple[int, int | None]] = []
+        out: list[Disturbance] = []
         for event in page.events:
             if event.details.get("phase") == "end":
                 low = event.details.get("from")
-                out.append((int(low) if isinstance(low, int) else event.at, event.at))
+                out.append(Disturbance(int(low) if isinstance(low, int) else event.at, event.at))
         st = self._states.get(instance_id)
         if st is not None:
-            out.extend((i.started_at, None) for i in st.incidents.values())
+            out.extend(Disturbance(i.started_at, None, kind=i.kind) for i in st.incidents.values())
         return out
 
     # -- outputs for the views ------------------------------------------------------------
@@ -1175,15 +1211,11 @@ class InfrastructureMonitor:
         alive = data.get("alive_at")
         instances = data.get("instances")
         if isinstance(instances, dict):
-            for instance_id, item in instances.items():
-                if self.core.config.instance(instance_id) is None or not isinstance(item, dict):
-                    continue
-                self._restore(instance_id, item)
+            self._kept = {str(i): item for i, item in instances.items() if isinstance(item, dict)}
         if isinstance(alive, int) and now - alive >= self.settings.azd_gap_min_s * 1000:
-            for instance in self.core.config.instances:
-                event = self._gap(instance.id, "azd_stopped", alive, now)
-                with contextlib.suppress(Exception):
-                    await self.core._publish_event(event)
+            self._stopped = (alive, now)
+            self._gap_due = set(self._kept) | {i.id for i in self.core.config.instances}
+        # Configured instances are attached when the core connects them.
 
     def _restore(self, instance_id: str, item: Mapping[str, Any]) -> None:
         st = self.state(instance_id)
@@ -1216,26 +1248,9 @@ class InfrastructureMonitor:
         if self._path is None:
             return
         now = self._now()
-        data = {
-            "version": 1,
-            "alive_at": now,
-            "instances": {
-                instance_id: {
-                    "group": {"id": st.group_id, "opened": st.group_opened, "last": st.group_last}
-                    if st.group_id
-                    else None,
-                    "incidents": {
-                        k: {
-                            "since": i.started_at,
-                            "correlation_id": i.correlation_id,
-                            "devices": list(i.devices),
-                        }
-                        for k, i in st.incidents.items()
-                    },
-                }
-                for instance_id, st in self._states.items()
-            },
-        }
+        instances: dict[str, Any] = dict(self._kept)
+        instances.update({i: _saved(st) for i, st in self._states.items()})
+        data = {"version": 1, "alive_at": now, "instances": instances}
         try:
             await asyncio.to_thread(write_atomic, self._path, json.dumps(data), sync=False)
             self._last_heartbeat = now
@@ -1280,6 +1295,23 @@ class InfrastructureMonitor:
         """Write the state (heartbeat) once more on a normal stop."""
         if self._path is not None:
             await self._save()
+
+
+def _saved(st: InstanceState) -> dict[str, Any]:
+    """State file entry of an instance: disturbance group and open incidents."""
+    return {
+        "group": {"id": st.group_id, "opened": st.group_opened, "last": st.group_last}
+        if st.group_id
+        else None,
+        "incidents": {
+            k: {
+                "since": i.started_at,
+                "correlation_id": i.correlation_id,
+                "devices": list(i.devices),
+            }
+            for k, i in st.incidents.items()
+        },
+    }
 
 
 def _broker_status(tstate: Any) -> dict[str, Any]:

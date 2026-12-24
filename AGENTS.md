@@ -5,19 +5,24 @@ These rules apply to everyone who changes this repository, people and AI coding 
 ## Scope of the project
 
 - AZD (Advanced Zigbee Diagnostics) is a Home Assistant integration for Zigbee2MQTT. Home Assistant is the only supported platform; do not add standalone, Docker or other runtimes.
-- The collector `azd_collector` (in `z2m_extension/`) and the core talk through the collector contract in [docs/SAMMLER_VERTRAG.md](docs/SAMMLER_VERTRAG.md) (German). Keep changes compatible with it; a breaking change needs a new contract version and must be discussed in an issue first.
-- Architecture, modules and dependency rules: [docs/ARCHITEKTUR.md](docs/ARCHITEKTUR.md) (German). Getting started for developers: [docs/ENTWICKLUNG.md](docs/ENTWICKLUNG.md) (German).
+- The collector `azd_collector` (in `z2m_extension/`) and the core talk through the collector contract in [docs/SAMMLER_VERTRAG.md](docs/SAMMLER_VERTRAG.md). Keep changes compatible with it; a breaking change needs a new contract version and must be discussed in an issue first.
+- Architecture, modules and dependency rules: [docs/ARCHITEKTUR.md](docs/ARCHITEKTUR.md). Getting started for developers: [docs/ENTWICKLUNG.md](docs/ENTWICKLUNG.md).
 
 ## Language
 
 - Code, identifiers, comments, docstrings, commit messages and pull requests in English. Keep names that are prescribed by APIs, tools or existing code.
-- `README.md` is English, `README.de.md` German; both have the same content. The same applies to `docs/FUNKTIONEN.md` (English) and `docs/FUNKTIONEN.de.md` (German). If you change one, change the other, or say in the pull request that a translation is still missing.
+- `README.md` is English, `README.de.md` German; both have the same content. The same applies to every file in `docs/`: `docs/X.md` is English, `docs/X.de.md` German. If you change one, change the other, or say in the pull request that a translation is still missing.
 - User interface texts live in `frontend/src/locales/en.json` and `de.json`; add every new text to both.
 
 ## Documentation and version
 
 - Change the documentation together with the code it describes (README, `docs/`).
 - Do not change the version. `VERSION` and all version fields derived from it (manifest, Python packages, frontend) are set only by the release process.
+
+## Structure
+
+- When a change touches a large module, check whether it still has one clear responsibility. Split by responsibility only, never just because of its length.
+- Keep the boundaries between data capture, storage, diagnosis, API and presentation; a split must not add dependencies across these layers.
 
 ## Tests and checks
 

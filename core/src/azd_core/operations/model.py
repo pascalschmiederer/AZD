@@ -1,4 +1,4 @@
-"""Tasks of the operations framework (docs/API.md "Aufgaben").
+"""Tasks of the operations framework (docs/API.md "Tasks and history").
 
 A task is one active operation (device read, test, map scan, routing query, energy
 scan) with its state, progress, waiting reason, time shares and result. It lives in

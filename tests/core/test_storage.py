@@ -212,7 +212,7 @@ def test_migration_lifts_older_database_with_content(tmp_path: Path) -> None:
 
     page, stats = _run(storage, work)
     assert [e.id for e in page.events] == ["e1"]
-    assert storage.migrated_to == [2, 3, 4, 5]
+    assert storage.migrated_to == [2, 3, 4, 5, 6, 7]
     (series,) = stats["series"]
     assert series["summary"]["count"] == 3
     assert series["summary"]["values"] == {"self": 3}
@@ -246,14 +246,14 @@ def test_migration_to_the_slice_index_keeps_the_raw_values(tmp_path: Path) -> No
         return await s.query_stats(query)
 
     stats = _run(storage, work)
-    assert storage.migrated_to == [5]
+    assert storage.migrated_to == [5, 6, 7]
     (series,) = stats["series"]
     assert [(p["at"], p["value"]) for p in series["points"]] == [
         (at, 100 + i) for i, at in enumerate(times)
     ]
     with sqlite3.connect(path) as check:
         names = {r[0] for r in check.execute("SELECT name FROM sqlite_master WHERE type='index'")}
-        assert check.execute("PRAGMA user_version").fetchone()[0] == DB_SCHEMA_VERSION == 5
+        assert check.execute("PRAGMA user_version").fetchone()[0] == DB_SCHEMA_VERSION == 7
     assert {"observations_slice", "observations_at"} <= names
     assert "observations_series" not in names
 

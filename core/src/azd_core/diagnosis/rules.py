@@ -558,19 +558,22 @@ def _weak_signal(
     if not weak or behind_relay:
         return
     reliable = _transmits_reliably(d)
+    # Without hop counts it is unknown whether the coordinator heard the device
+    # itself or a relay: then only a suspicion. Last hops that are all
+    # the device itself show the direct link as well.
+    observed = hop_mean is not None or bool(last_hops)
     reason = _reason(
         "weak_signal",
-        # Without hop counts it is unknown whether the coordinator heard the device
-        # itself or a relay: then only a suspicion. Last hops that are all
-        # the device itself show the direct link as well.
-        certainty="observed" if hop_mean is not None or last_hops else "suspected",
+        certainty="observed" if observed else "suspected",
         cause="radio_link",
         values={"lqi_mean": lqi_mean, "rssi_mean": rssi_mean, "n": n},
         reference={"min_lqi": s["min_lqi"], "min_rssi": s["min_rssi"]},
         start=a.start,
         end=a.end,
         # A weak link that carries every request without retries is no problem (Z. 178).
-        severity="info" if reliable else "watch",
+        # Without hop data (adapter without last hop) the weak link may be a relay's:
+        # missing data must not make the device a problem, so only a note.
+        severity="watch" if observed and not reliable else "info",
     )
     reason["values"]["transmits_reliably"] = reliable
     reason["values"]["heard_directly"] = True if hop_mean is not None else None
@@ -1038,6 +1041,8 @@ def rate(a: Assessment, eng: EngineSettings, spans: Mapping[str, int | None]) ->
         "recommendations": a.recommendations,
         "evidence": {"n": a.evidence, "min_samples": a.min_samples},
         "settling": dict(settling) if settling is not None else None,
+        # Set by the engine while the rating before a restart is shown.
+        "before_restart": None,
         "certainty": shown["certainty"],
         "start": a.start,
         "end": a.end,

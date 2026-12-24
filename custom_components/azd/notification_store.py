@@ -74,5 +74,10 @@ class NotificationCooldowns:
         for entry_id in set(self._entries) - entry_ids:
             self.forget(entry_id)
 
+    async def async_remove(self) -> None:
+        """Delete ``.storage/azd.notifications``; a pending delayed save is dropped."""
+        self._entries.clear()
+        await self._store.async_remove()
+
     def _data(self) -> dict[str, Any]:
         return {"entries": {k: dict(v) for k, v in sorted(self._entries.items())}}

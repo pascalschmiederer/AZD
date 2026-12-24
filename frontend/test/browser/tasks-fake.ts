@@ -128,6 +128,14 @@ export class FakeTasks {
         return task.id;
     }
 
+    /** Progress of a running task of another fake, pushed like the core does. */
+    progress(id: string, progress: TaskInfo["progress"]): void {
+        const task = this.active.find((t) => t.id === id);
+        if (!task) return;
+        task.progress = progress;
+        this.changed(task);
+    }
+
     /** ``push: false`` drops the closing task_changed (a push lost on the way). */
     finish(id: string, state: TaskInfo["state"], reason: TaskInfo["reason"] = null, push = true): void {
         const task = this.active.find((t) => t.id === id);

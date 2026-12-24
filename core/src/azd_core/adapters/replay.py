@@ -31,6 +31,7 @@ from ..ports import (
     TransportKind,
     TransportState,
 )
+from .replay_stored import StoredAggregate, StoredPoint, StoredSections, stored_sections
 
 #: Where relative times of a test data set start: 2026-01-01T00:00:00Z. Fixed, so that a
 #: replay gives the same timestamps everywhere; ``start`` moves it (e.g. to "now").
@@ -73,6 +74,9 @@ class DatasetInfo:
     #: Added to every time of the file (also inside payloads).
     offset_ms: int
     messages: int
+    #: ``observations`` and ``statistics`` of an export of stored data (origin ``live``
+    #: or ``database``), moved like the messages; ``None`` otherwise.
+    stored: StoredSections | None = None
 
 
 def load_jsonl(path: Path) -> list[RecordedMessage]:
@@ -244,12 +248,23 @@ def _from_export(
         messages.append(RecordedMessage(topic, payload, retained, at + offset))
     messages.sort(key=lambda m: m.received_at)
     dataset = document.get("dataset")
+    stored = stored_sections(document, offset)
+    if stored is not None:
+        times = [v.at for v in (*stored.points[:1], *stored.points[-1:])]
+        times += [v.at for v in (*stored.aggregates[:1], *stored.aggregates[-1:])]
+        for at in times:
+            if not 0 <= at <= MAX_REPLAY_TIME_MS:
+                raise ReplayFileError(
+                    f"{path}: time {at} of the stored data is outside 1970..2200 "
+                    "(check --start and the file's times)"
+                )
     info = DatasetInfo(
         _EXPORT_FORMAT,
         dict(dataset) if isinstance(dataset, dict) else None,
         mode,
         offset,
         len(messages),
+        stored if stored is not None and not stored.empty else None,
     )
     return messages, info
 
@@ -354,12 +369,43 @@ class ReplayClock:
 type StepHandler = Callable[[int, RecordedMessage], Awaitable[bool]]
 
 
+@dataclass(frozen=True, slots=True)
+class StoredBatch:
+    """Stored values of an export with the same time, delivered between the messages."""
+
+    at: int
+    points: tuple[StoredPoint, ...]
+    aggregates: tuple[StoredAggregate, ...]
+
+
+#: Stores one :class:`StoredBatch` (the replay runtime passes it to the core).
+type StoredHandler = Callable[[StoredBatch], Awaitable[None]]
+
+
+def stored_batches(sections: StoredSections | None) -> list[StoredBatch]:
+    """Group the stored values of an export by time, oldest first."""
+    if sections is None:
+        return []
+    points: dict[int, list[StoredPoint]] = {}
+    aggregates: dict[int, list[StoredAggregate]] = {}
+    for point in sections.points:
+        points.setdefault(point.at, []).append(point)
+    for aggregate in sections.aggregates:
+        aggregates.setdefault(aggregate.at, []).append(aggregate)
+    return [
+        StoredBatch(at, tuple(points.get(at, ())), tuple(aggregates.get(at, ())))
+        for at in sorted(points.keys() | aggregates.keys())
+    ]
+
+
 class ReplayTransport:
     """Delivers recorded messages in order; ``publish`` always raises.
 
     ``speed``: ``None`` delivers as fast as possible; a positive factor keeps the
     recorded spacing divided by it (``1.0`` = real time). ``step`` is awaited before
-    each message (single step). ``clock`` follows the replayed time.
+    each message (single step). ``clock`` follows the replayed time. ``stored`` are
+    stored values of an export (:func:`stored_batches`): each batch goes to
+    ``on_stored`` once the replay reaches its time, before a message of the same time.
     """
 
     kind = TransportKind.REPLAY
@@ -371,10 +417,16 @@ class ReplayTransport:
         clock: ReplayClock | None = None,
         speed: float | None = None,
         step: StepHandler | None = None,
+        stored: list[StoredBatch] | None = None,
+        on_stored: StoredHandler | None = None,
     ) -> None:
         if speed is not None and not speed > 0:
             raise ValueError("speed must be positive (or None for full speed)")
         self._messages = messages
+        self._stored = stored or []
+        self._on_stored = on_stored
+        self._next_stored = 0
+        self._previous: int | None = None
         self._subscriptions: list[tuple[str, MessageHandler]] = []
         self._clock = clock
         self._speed = speed
@@ -385,6 +437,8 @@ class ReplayTransport:
         self.position = 0
         #: Refused attempts to send (always refused; counted for tests and status).
         self.refused_publishes = 0
+        #: Stored batches delivered so far.
+        self.stored_delivered = 0
         self.finished = False
 
     @property
@@ -412,15 +466,15 @@ class ReplayTransport:
 
     async def run(self) -> None:
         """Deliver every recorded message to the matching subscriptions."""
-        previous: int | None = None
         for index, recorded in enumerate(self._messages):
-            if self._speed is not None and previous is not None:
-                await self._wait(previous, recorded.received_at)
+            await self._deliver_stored(recorded.received_at)
+            if self._speed is not None and self._previous is not None:
+                await self._wait(self._previous, recorded.received_at)
             if self._step is not None and not await self._step(index, recorded):
                 break
             if self._clock is not None:
                 self._clock.advance_to(recorded.received_at)
-            previous = recorded.received_at
+            self._previous = recorded.received_at
             message = InboundMessage(
                 recorded.topic, recorded.payload, recorded.retained, recorded.received_at
             )
@@ -431,7 +485,27 @@ class ReplayTransport:
                     self.delivered += 1
             if self._speed is None and self.position % _YIELD_EVERY == 0:
                 await asyncio.sleep(0)  # keep a server responsive during a long replay
+        else:
+            await self._deliver_stored(None)
         self.finished = True
+
+    async def _deliver_stored(self, until: int | None) -> None:
+        """Deliver the stored batches up to ``until`` (``None``: all that are left)."""
+        while self._next_stored < len(self._stored):
+            batch = self._stored[self._next_stored]
+            if until is not None and batch.at > until:
+                return
+            if self._speed is not None and self._previous is not None:
+                await self._wait(self._previous, batch.at)
+            if self._clock is not None:
+                self._clock.advance_to(batch.at)
+            self._previous = batch.at if self._previous is None else max(self._previous, batch.at)
+            self._next_stored += 1
+            if self._on_stored is not None:
+                await self._on_stored(batch)
+            self.stored_delivered += 1
+            if self._speed is None and self.stored_delivered % _YIELD_EVERY == 0:
+                await asyncio.sleep(0)
 
     async def _wait(self, previous: int, target: int) -> None:
         """Sleep the recorded distance divided by the speed; move the clock meanwhile."""

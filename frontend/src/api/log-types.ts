@@ -1,4 +1,4 @@
-// Result of the Zigbee2MQTT log command (docs/API.md "Z2M-Log").
+// Result of the Zigbee2MQTT log command (docs/API.md "Z2M log").
 
 export interface LogLine {
     seq: number;

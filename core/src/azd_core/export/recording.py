@@ -1,4 +1,4 @@
-"""Full recording (Vollaufzeichnung; docs/API.md, "Vollaufzeichnung").
+"""Full recording (docs/API.md, "Capture").
 
 While a recording runs, the raw observations of all instances (or of chosen devices)
 are spared from retention and the size limit, so that they can be exported later as a
@@ -250,6 +250,37 @@ class FullRecording:
                 return False
             await self._release("exported")
             return True
+
+    def count_instance(self, instance_id: str) -> int:
+        """Devices of the instance chosen for the recording, and its export mark."""
+        state = self.state
+        chosen = sum(i == instance_id for i, _e in state.devices or ())
+        return chosen + (instance_id in state.exported)
+
+    def instance_ids(self) -> set[str]:
+        return {i for i, _e in self.state.devices or ()} | set(self.state.exported)
+
+    async def remove_instance(self, instance_id: str) -> int:
+        """A deleted instance leaves the recording (its raw rows go with its data).
+
+        A recording of chosen devices that only had devices of this instance has
+        nothing left to protect and is handed back to the retention (as discarded).
+        """
+        async with self._lock:
+            removed = self.count_instance(instance_id)
+            if not removed:
+                return 0
+            state = self.state
+            if instance_id in state.exported:
+                state.exported.remove(instance_id)
+            if state.devices is not None:
+                state.devices = [pair for pair in state.devices if pair[0] != instance_id]
+                if not state.devices and state.state != "idle":
+                    await self._release("discarded")
+                    return removed
+            self._apply()
+            await self._save()
+            return removed
 
     def instances(self) -> list[str]:
         """Instances the recording covers."""

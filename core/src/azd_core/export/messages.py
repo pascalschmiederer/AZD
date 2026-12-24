@@ -54,6 +54,8 @@ _SHADOW_INSTANCE = "00000000-0000-4000-8000-0000000000e0"
 #: Text fields copied from device firmware or Zigbee2MQTT definitions: printable only.
 _SAFE_TEXT = re.compile(r"^[\w .,:;()/&+'\"%#*\[\]-]{0,200}$", re.UNICODE)
 _TOKEN = re.compile(r"^[A-Za-z0-9_.:+-]{1,64}$")
+#: 16 hex digits in a row (colons removed first): the shape of an IEEE address.
+_IEEE_IN_TEXT = re.compile(r"(?<![0-9a-f])[0-9a-f]{16}(?![0-9a-f])", re.IGNORECASE)
 _CAP_STATES = frozenset({"available", "limited", "unsupported", "unknown"})
 #: Capability names of the collector contract (docs/SAMMLER_VERTRAG.md); others are dropped.
 CAPABILITY_NAMES = frozenset(
@@ -69,17 +71,28 @@ CAPABILITY_NAMES = frozenset(
         "coordinator_reset",
         "join_parent",
         "sequence",
+        "table_requests",
         "z2m_processing",
         "transport_errors",
+        "read_requests",
     }
 )
 #: Collector version: plain semantic version, optional simple pre-release.
 _VERSION = re.compile(r"^\d{1,4}\.\d{1,4}\.\d{1,4}(?:-(?:dev|alpha|beta|rc)\.?\d{0,4})?$")
 
 
+def _names_ieee(value: str) -> bool:
+    """Whether a text holds an IEEE address (16 hex digits, also with colons)."""
+    return _IEEE_IN_TEXT.search(value.replace(":", "")) is not None
+
+
 def safe_text(value: object) -> str | None:
-    """A device or definition text, or ``None`` if it has unexpected characters."""
-    if isinstance(value, str) and _SAFE_TEXT.match(value):
+    """A device or definition text, or ``None`` if it has unexpected characters.
+
+    Firmware may put the device's own IEEE address into a model or build text;
+    such a text is dropped like one with unexpected characters.
+    """
+    if isinstance(value, str) and _SAFE_TEXT.match(value) and not _names_ieee(value):
         return value
     return None
 
@@ -96,7 +109,7 @@ def safe_version(value: object) -> str | None:
 
 def safe_token(value: object) -> str | None:
     """A short technical token (cluster, attribute, version), else ``None``."""
-    if isinstance(value, str) and _TOKEN.match(value):
+    if isinstance(value, str) and _TOKEN.match(value) and not _names_ieee(value):
         return value
     return None
 
@@ -759,14 +772,18 @@ def _render_batch(
             if owner is None or not ctx.included(owner):
                 omitted["collector_event_hidden"] += 1
                 continue
-            events.append(
-                {
-                    "type": "route_record",
-                    "t": time.must(event.t),
-                    "nwk": pseudo.nwk(event.nwk),
-                    "relays": [pseudo.nwk(r) for r in event.relays],
-                }
-            )
+            route: dict[str, Any] = {
+                "type": "route_record",
+                "t": time.must(event.t),
+                "nwk": pseudo.nwk(event.nwk),
+                "relays": [pseudo.nwk(r) for r in event.relays],
+            }
+            # Link values of the hop that handed the record to the coordinator
+            # (EmberZNet); the contract parser already bounded them.
+            for key in ("last_hop_lqi", "last_hop_rssi"):
+                if getattr(event, key) is not None:
+                    route[key] = getattr(event, key)
+            events.append(route)
         elif isinstance(event, AddressSeen):
             if not ctx.selected(event.ieee):
                 omitted["collector_event_hidden"] += 1

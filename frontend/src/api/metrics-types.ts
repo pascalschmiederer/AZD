@@ -19,6 +19,16 @@ export interface Metric {
     [field: string]: unknown;
 }
 
+/** An open disturbance of ``stable_since`` (``open``): device ratings or an infrastructure incident. */
+export type OpenDisturbance =
+    | {
+          type: "device_rating";
+          since: number;
+          counts: { warning: number; critical: number };
+          devices: { warning: string[]; critical: string[] };
+      }
+    | { type: "infrastructure"; kind: string; since: number };
+
 export interface SummaryResult {
     instance_id: string;
     ieee: string | null;

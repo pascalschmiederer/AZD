@@ -1227,26 +1227,41 @@ def test_replay_mode_serves_the_routing_commands(make_core: CoreFactory) -> None
 # -- documentation ----------------------------------------------------------
 
 
-def _section(title: str) -> str:
-    text = (REPO / "docs" / "DATENMODELL.md").read_text(encoding="utf-8")
+#: The data model in English and German: file, routing section and its metrics table.
+DOC_VERSIONS = (
+    ("DATENMODELL.md", "Routing analysis", "Routing metrics"),
+    ("DATENMODELL.de.md", "Routing-Analyse", "Routing-Kennzahlen"),
+)
+
+
+def _section(file: str, title: str) -> str:
+    text = (REPO / "docs" / file).read_text(encoding="utf-8")
     return text.split(f"\n## {title}", 1)[1].split("\n## ", 1)[0]
 
 
-def test_every_routing_measure_is_documented() -> None:
-    section = _section("Routing-Analyse")
-    table = section.split("### Routing-Kennzahlen", 1)[1].split("\n### ", 1)[0]
+@pytest.mark.parametrize(("file", "title", "metrics"), DOC_VERSIONS)
+def test_every_routing_measure_is_documented(file: str, title: str, metrics: str) -> None:
+    section = _section(file, title)
+    table = section.split(f"### {metrics}", 1)[1].split("\n### ", 1)[0]
     documented = set(re.findall(r"^\| `([a-z_]+)` \|", table, flags=re.MULTILINE))
     assert documented == set(ROUTING_METRICS)
 
 
 def test_documentation_describes_route_records_tables_and_direction() -> None:
-    section = _section("Routing-Analyse")
+    section = _section("DATENMODELL.de.md", "Routing-Analyse")
     assert "ab ZeroStack 1.0.1" in section
     assert "kein Verkehrsmaß" in section
     assert "Momentaufnahme" in section  # a snapshot, not a measure of traffic
     assert "systematisch zu niedrig" not in section.replace("nicht „systematisch zu niedrig“", "")
     assert "vermutlich Umkehrung" in section  # direction
     assert "Child Aging" in section  # child aging explains vanished children
+    english = _section("DATENMODELL.md", "Routing analysis")
+    assert "from ZeroStack 1.0.1" in english
+    assert "not a traffic measure" in english
+    assert "snapshot" in english
+    assert "systematically too low" not in english.replace('not "systematically too low"', "")
+    assert "presumably the reverse" in english
+    assert "Child aging" in english
 
 
 def test_hop_count_too_small_for_join_parent_and_relay_gives_no_number(

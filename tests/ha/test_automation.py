@@ -39,7 +39,8 @@ from custom_components.azd.azd_core.ports import Permission, Principal
 from custom_components.azd.azd_core.storage.sqlite import SqliteStorage
 from custom_components.azd.const import DOMAIN, MAX_ENTITY_DEVICES
 from custom_components.azd.hub import HUB_KEY, async_stop_hub
-from custom_components.azd.notification_texts import TEXTS
+from custom_components.azd.notification_texts import TEXTS, event_summary
+from custom_components.azd.notifications import LOGBOOK_TYPES
 
 from .conftest import INSTANCE_ID, make_entry
 
@@ -643,3 +644,19 @@ def test_notification_texts_have_the_same_keys_in_both_languages() -> None:
         for key, template in TEXTS[lang].items():
             # Same placeholders in both languages.
             assert re.findall(r"{(\w+)}", template) == re.findall(r"{(\w+)}", TEXTS["en"][key])
+
+
+def test_firmware_change_is_worded_and_logged() -> None:
+    event = _diagnostic(
+        EventType.FIRMWARE_CHANGED,
+        None,
+        from_revision="20230507",
+        from_release=None,
+        to_revision="20240710",
+        to_release="2.7.8",
+    )
+    assert event_summary(event, "de") == (
+        "Neue Firmware am Coordinator: 20230507 → 2.7.8 (20240710)."
+    )
+    assert event_summary(event, "en") == ("New coordinator firmware: 20230507 → 2.7.8 (20240710).")
+    assert EventType.FIRMWARE_CHANGED in LOGBOOK_TYPES

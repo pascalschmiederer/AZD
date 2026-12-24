@@ -21,8 +21,9 @@ export type SettingsSection = "instances" | "storage" | "export" | "system" | "p
 export type DevicesTab = "list" | "groups" | "bindings";
 /** Tabs below "Aufgaben": running and waiting, history ("Verlauf"). */
 export type TasksTab = "running" | "history";
-/** Tabs of the device page: diagnosis first, management (bindings, details) second. */
-export type DeviceTab = "diagnosis" | "manage";
+/** Tabs of the device page: diagnosis first, then its history, management (bindings, details) last. */
+export type DeviceTab = "diagnosis" | "history" | "manage";
+const DEVICE_TABS: readonly DeviceTab[] = ["history", "manage"];
 /** Stops of the diagnosis: "Geräte", "Relais/Router", "Coordinator bis HA". */
 export type DiagnosisStop = "devices" | "routers" | "coordinator";
 
@@ -94,10 +95,10 @@ function parseDevices(parts: readonly string[]): Route | null {
     const tab = parts[1] as DevicesTab;
     if (parts.length === 2 && TABS.includes(tab)) return { view: "devices", tab };
     const [, instanceId = "", ieee = "", deviceTab] = parts;
-    const manage = parts.length === 4 && deviceTab === "manage";
-    if ((parts.length !== 3 && !manage) || !ID.test(instanceId) || !IEEE.test(ieee)) return null;
+    const subTab = parts.length === 4 ? DEVICE_TABS.find((t) => t === deviceTab) : undefined;
+    if ((parts.length !== 3 && !subTab) || !ID.test(instanceId) || !IEEE.test(ieee)) return null;
     const route: Route = { view: "device", instanceId, ieee: ieee.toLowerCase() };
-    if (manage) route.deviceTab = "manage";
+    if (subTab) route.deviceTab = subTab;
     return route;
 }
 
@@ -175,7 +176,7 @@ const ROUTE_PATHS: Record<ViewId, (route: Route, base: string) => string> = {
     tasks: (route, base) => (route.tasksTab === "history" ? `${base}/tasks/history` : `${base}/tasks`),
     devices: (route, base) => (route.tab && route.tab !== "list" ? `${base}/devices/${route.tab}` : `${base}/devices`),
     device: (route, base) => {
-        const tab = route.deviceTab === "manage" ? "/manage" : "";
+        const tab = route.deviceTab && DEVICE_TABS.includes(route.deviceTab) ? `/${route.deviceTab}` : "";
         return `${base}/devices/${route.instanceId ?? ""}/${route.ieee ?? ""}${tab}`;
     },
     profiles: (_route, base) => `${base}/diagnosis/profiles`,

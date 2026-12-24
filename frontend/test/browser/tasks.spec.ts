@@ -53,7 +53,7 @@ test("running, waiting with reasons, radio, recovered and recent tasks; chip on 
         .first()
         .click();
     await expect(headline(page)).toHaveText("Übersicht");
-    const chip = page.getByRole("link", { name: /Laufende Aufgabe: Vom Gerät abrufen 2\/3 \+2/ });
+    const chip = page.getByRole("link", { name: /Läuft: Vom Gerät abrufen 2\/3 \+2/ });
     await expect(chip).toBeVisible();
     await chip.click();
     await expect(headline(page)).toHaveText("Aufgaben");
@@ -76,7 +76,7 @@ test("a read started on the device page runs as a task and lands in the history"
         (window as unknown as { azdTest: TasksApi }).azdTest.server.tasks.holdReads = true;
     });
     await page.getByRole("button", { name: /Vom Gerät abrufen/ }).click();
-    const chip = page.getByRole("link", { name: /Laufende Aufgabe: Vom Gerät abrufen 0\/3/ });
+    const chip = page.getByRole("link", { name: /Läuft: Vom Gerät abrufen 0\/3/ });
     await expect(chip).toBeVisible();
     await chip.click();
     await expect(
@@ -89,7 +89,7 @@ test("a read started on the device page runs as a task and lands in the history"
         for (const t of tasks.active) tasks.finish(t.id, "succeeded");
     });
     await expect(chip).toHaveCount(0);
-    await expect(view(page).getByText("Gerade läuft keine Aufgabe.", { exact: false })).toBeVisible();
+    await expect(view(page).getByText("Gerade läuft nichts.", { exact: false })).toBeVisible();
     await view(page).getByRole("link", { name: "Ganzer Verlauf" }).click();
     await expect(page).toHaveURL(/\/azd\/tasks\/history/);
     await expect(view(page).getByText("3/3 beantwortet").first()).toBeVisible();

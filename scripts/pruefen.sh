@@ -61,7 +61,8 @@ bash "$repo_wurzel/scripts/im-tmp.sh" bash -c '
 # werden diese Schritte deutlich sichtbar übersprungen statt mit einem Fehler abzubrechen.
 if ! command -v docker >/dev/null 2>&1 || ! docker info >/dev/null 2>&1; then
     echo "== Sammler und Oberfläche: ÜBERSPRUNGEN – Docker ist nicht verfügbar." >&2
-    echo "   Sammler-Prüfung, Laden wie Zigbee2MQTT, Ende-zu-Ende-Test, Installation gegen Zigbee2MQTT und" >&2
+    echo "   Sammler-Prüfung, Laden wie Zigbee2MQTT, Ende-zu-Ende-Test, Installation gegen Zigbee2MQTT," >&2
+    echo "   externe Broker und Zigbee2MQTT in Docker (HA-Test) und" >&2
     echo "   Frontend-Prüfung (Lint, Typen, Unit- und Browser-Tests, Bundle-Abgleich) liefen NICHT." >&2
     # In CI oder vor einem Release: AZD_SAMMLER_PFLICHT=1 macht das Fehlen zum Fehler.
     [[ "${AZD_SAMMLER_PFLICHT:-0}" == "1" ]] && exit 1
@@ -72,5 +73,7 @@ echo "== Sammler: Ende-zu-Ende-Test"
 bash "$repo_wurzel/scripts/sammler-e2e.sh"
 # Sammler-Installation aus der Oberfläche gegen ein echtes Wegwerf-Zigbee2MQTT ohne Funk.
 bash "$repo_wurzel/scripts/sammler-installation-pruefen.sh"
+# Home Assistant mit echter MQTT-Integration gegen Zigbee2MQTT in Docker und einen zweiten Broker.
+bash "$repo_wurzel/scripts/extern-mqtt-pruefen.sh"
 # Oberfläche: Lint, Typen, Unit-Tests, Abgleich der eingecheckten Bundles, Browser-Tests (Node- und Playwright-Container).
 bash "$repo_wurzel/scripts/frontend-pruefen.sh"

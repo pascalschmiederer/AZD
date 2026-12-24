@@ -20,7 +20,8 @@
  * EmberZNet reports no last hop, radius or retries per request: those stay unsupported.
  */
 
-import type { CapabilityState, CollectorEvent } from "./events.ts";
+import type { CapabilitySet, CoordinatorDiagnostics, DiagnosticsAdapter, DiagnosticsContext } from "./diagnostics.ts";
+import type { CapabilityState } from "./events.ts";
 import { ieeeOf, intIn, ms, nwkOf } from "./events.ts";
 import { type Hook, installWatch, restore } from "./hooks.ts";
 import { type Incoming, MAX_RELAYS, zclHeader } from "./unpi.ts";
@@ -65,18 +66,11 @@ const SEND_MAX = 256;
 const NCP_SAME_INCIDENT_MS = 1_000;
 const SL_STATUS_MAX = 0xffff_ffff;
 
-export interface EmberSink {
-    emit(event: CollectorEvent): void;
-    fault(error: unknown): void;
-    wall(): number;
-    now(): number;
-    ieeeOf(nwk: number): string | null;
-    remember(ieee: string, nwk: number): void;
-    /** A received cluster frame, in the same shape as a Z-Stack AF_INCOMING_MSG. */
-    frame(p: Incoming, rssi: number | null, t: number, mono: number): void;
-    /** Send the pending batch now (Zigbee2MQTT may stop right after this event). */
-    urgent(): void;
-}
+/** What the tap needs of the collector (a part of the diagnostics context). */
+export type EmberSink = Pick<
+    DiagnosticsContext,
+    "emit" | "fault" | "wall" | "now" | "ieeeOf" | "remember" | "frame" | "urgent"
+>;
 
 interface Emitter {
     on(event: string, listener: (...args: unknown[]) => void): unknown;
@@ -453,3 +447,74 @@ export class EmberTap {
         this.#sink.emit({ type: "ash_errors", t: this.#sink.wall(), counts });
     }
 }
+
+// ------------------------------------------------------------------ diagnostics adapter
+
+/** The EmberZNet adapter as a coordinator diagnostics adapter (coordinators.ts). */
+class EmberDiagnostics implements CoordinatorDiagnostics {
+    readonly #tap: EmberTap;
+
+    constructor(tap: EmberTap) {
+        this.#tap = tap;
+    }
+
+    install(): void {
+        this.#tap.install();
+    }
+
+    deliversFrames(): boolean {
+        return this.#tap.has("frames");
+    }
+
+    drain(): void {
+        this.#tap.drain();
+    }
+
+    /** EZSP callbacks instead of a byte stream: replaces the Z-Stack values. */
+    capabilities(caps: CapabilitySet): void {
+        const tap = this.#tap;
+        const set = (name: string, [state, reason]: [CapabilityState, string]): void => caps.set(name, state, reason);
+        const frames = tap.has("frames");
+        if (frames) caps.set("frames", "available", "EmberZNet incoming message callback (LQI and RSSI)");
+        set("rssi", tap.capability("frames", "EmberZNet lastHopRssi of every frame"));
+        caps.set("hops", "unsupported", "EmberZNet reports no last hop or radius per frame");
+        set("route_records", tap.capability("route_records", "EmberZNet route record callback"));
+        caps.set(
+            "coordinator_reset",
+            "unsupported",
+            "EmberZNet sends no reset indication; serial link failures are ncp_errors",
+        );
+        set("join_parent", tap.capability("join_parent", "EmberZNet trust center join callback"));
+        set("sequence", tap.capability("frames", "ZCL transaction numbers of received frames"));
+        caps.set("transport_errors", "unsupported", "UNPI framing is Z-Stack only; EmberZNet reports ash_errors");
+        caps.processing(frames, tap.capability("frames", "")[1]);
+        set("send_status", tap.capability("send_status", "EmberZNet messageSent (SLStatus)"));
+        set("confirm_time", tap.capability("confirm_time", "from ezspSendUnicast to its messageSent"));
+        caps.set("retries", "unsupported", "EmberZNet retries inside the NCP and reports none per request");
+        set("ash_errors", tap.capability("ash_errors", "error counters of the host's ASH layer"));
+        set("ncp_errors", tap.capability("ncp_errors", "ASH fatal errors and EZSP reset requests"));
+        set("stack_status", tap.capability("stack_status", "EmberZNet stack status callback"));
+        set("network_status", tap.capability("network_status", "EmberZNet network status callback"));
+    }
+
+    stop(): void {
+        this.#tap.uninstall();
+    }
+
+    retire(): void {
+        this.#tap.uninstall();
+    }
+}
+
+/** Applies to zigbee-herdsman's EmberAdapter; each EZSP and ASH source is then detected on its own. */
+export const emberDiagnostics: DiagnosticsAdapter = {
+    name: "ember",
+    create(ctx) {
+        if (ctx.adapter === null || ctx.adapterName !== "EmberAdapter") return null;
+        return new EmberDiagnostics(new EmberTap(ctx.adapter, ctx));
+    },
+    absent(caps) {
+        for (const name of ["ash_errors", "ncp_errors", "stack_status", "network_status"])
+            caps.set(name, "unsupported", "only the EmberZNet adapter reports this");
+    },
+};

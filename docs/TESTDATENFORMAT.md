@@ -1,79 +1,92 @@
-# Testdatenformat und Replay
+# Test data format and replay
 
-**Was:** Versionierte Testdatensätze, mit denen AZD ohne Zigbee-Netz, Broker und Coordinator läuft: im Core-Test und an der Kommandozeile. **Warum:** Analysen und Oberfläche sollen reproduzierbar prüfbar sein; derselbe Datensatz liefert in jedem Lauf dieselben Werte.
+**English** | [Deutsch](TESTDATENFORMAT.de.md)
+
+**What:** Versioned test data sets with which AZD runs without a Zigbee network, broker and coordinator: in the core tests and on the command line. **Why:** Analyses and the interface should be testable in a reproducible way; the same data set yields the same values in every run.
 
 ## Format
 
-Ein Testdatensatz **ist** ein Export im Format `azd.export` v1 ([EXPORTFORMAT.md](EXPORTFORMAT.md), Schema [`export_v1.json`](../core/src/azd_core/schemas/export_v1.json)) mit dem Abschnitt `messages`, als JSON-Datei (`.json`) oder gzip (`.json.gz`). Jeder anonymisierte Export mit `messages` lässt sich daher direkt abspielen. Die Versionierung folgt `format_version` des Exports; dazu kommt der optionale Block `dataset`:
+A test data set **is** an export in the format `azd.export` v1 ([EXPORTFORMAT.md](EXPORTFORMAT.md), schema [`export_v1.json`](../core/src/azd_core/schemas/export_v1.json)) with the section `messages`, as a JSON file (`.json`) or gzip (`.json.gz`). Every anonymized export with `messages` can therefore be played back directly; an export of the stored data adds raw values and statistics (section "Export of the stored data"). Versioning follows `format_version` of the export; on top of that comes the optional block `dataset`:
 
-| Feld | Inhalt |
+| Field | Content |
 |---|---|
-| `testdata_version` | `1`; inkompatible Änderungen an diesen Regeln erhöhen die Version |
-| `id` | Kennung, zugleich Dateiname (`stabil_klein`) |
-| `title`, `description` | kurze englische Beschreibung des Netzes |
-| `cases` | abgedeckte Fälle, siehe Tabelle unten |
-| `generator` | `{script, seed}`: Erzeugerskript und Startwert der Simulation |
+| `testdata_version` | `1`; incompatible changes to these rules increase the version |
+| `id` | identifier, also the file name (`stabil_klein`) |
+| `title`, `description` | short English description of the network |
+| `cases` | covered cases, see the table below |
+| `generator` | `{script, seed}`: generator script and seed of the simulation |
 
-Abspielbar sind die Topics `…/bridge/info`, `…/bridge/state`, `…/bridge/devices`, `…/bridge/groups`, `…/<ID>`, `…/<ID>/availability` und `…/bridge/azd/events` (Sammler-Batches, [SAMMLER_VERTRAG.md](SAMMLER_VERTRAG.md)). Damit erhalten alle Ansichten Inventar, Zustand, Verfügbarkeit, Gruppen, Bindings und Sammler-Daten.
+The topics `…/bridge/info`, `…/bridge/state`, `…/bridge/devices`, `…/bridge/groups`, `…/<ID>`, `…/<ID>/availability` and `…/bridge/azd/events` (collector batches, [SAMMLER_VERTRAG.md](SAMMLER_VERTRAG.md)) can be played back. This gives all views inventory, state, availability, groups, bindings and collector data.
 
-**Rohe Payloads** (nur in Testdatensätzen, vom Export nie geschrieben): `{"base64": "…"}` liefert genau diese Bytes und wird nicht verändert (ungültiges JSON, kaputte Kodierung); `{"json": …}` liefert einen beliebigen JSON-Wert außerhalb der Positivliste (falsches Schema, falsche Version, unbekannte Ereignisse), dessen Zeiten wie üblich verschoben werden.
+### Export of the stored data
 
-**Zeit:** Datensätze sind relativ (`time.mode = "relative"`, Beginn `0`). Beim Laden addiert das Replay einen Basiswert, standardmäßig **2026-01-01 00:00 UTC** (`1767225600000`), wahlweise die aktuelle Zeit (`now`) oder eine feste Zeit; das gilt auch für Zeiten in den Payloads (`sent_at` und `t` der Sammler-Batches, `permit_join_end`, `last_seen`). Absolute Exporte und JSON-Lines-Aufzeichnungen bleiben unverändert. Während des Replays folgt die Uhr des Cores der Zeit der Nachrichten und läuft nie rückwärts; Altersgrenzen, Verfügbarkeit und Statistik hängen so nicht von der Rechnerzeit ab.
+An export from the interface or the API (`selection.origin = "live"`, likewise `database`) contains only a snapshot of the bridge mirror in `messages`, no collector batches. So that ratings and paths do not stay empty, the replay additionally loads the sections `observations` and `statistics` of these exports into storage ([`replay_stored.py`](../core/src/azd_core/adapters/replay_stored.py)):
 
-**Grenzen:** höchstens 128 MiB, auch nach dem Entpacken; Zeiten nach dem Verschieben zwischen 1970 und 2200; Dateien ohne Nachrichten, mit Daten hinter dem gzip-Ende, größere oder unlesbare Dateien führen zu `ReplayFileError` (Kommandozeile Exit-Code 3).
+- **Raw values** (`observations`) take the same path as normalized collector data (storage, diagnosis, routing state, collector values in the device detail), slotted in between the messages by time; the replay clock follows them. Artificial IDs in values (`last_hop`, `route_record`, `join_parent`) are turned back into the synthetic IEEE addresses from `devices[]` (otherwise `bridge/devices`); a value with an unknown ID is dropped. Provenance and method are not in the export: hop counts of limited quality count as estimated, as with the collector, and all loaded values carry the method `export_import`.
+- **Statistics** (`statistics`) are stored per interval and counted by every query in 5-minute or hourly resolution like a rollup of the database. Raw values take precedence: an interval that contains a raw value of the same series is dropped. Series without intervals (switching devices, summary only) count once shortly before the end of the period, because the export deliberately gives them no timestamp. Raw values count as purged up to the last loaded interval, so the automatic resolution picks the rollup there, as after the raw data retention has expired.
+- **Times** are shifted like those of the messages (same base value or `--start`).
+- **Not loaded:** events (`events`; rating changes arise anew in the replay), gaps of the statistics and data left out by the export (motion/presence, raw values of switching devices). Exports of a capture (`origin = "recording"`) stay unchanged: their raw values come from the included collector batches.
 
-## Datensätze
+Checked in [`test_replay_stored.py`](../tests/core/test_replay_stored.py): a played-back data set is written out as a live export and played back again; ratings, paths, router usage and statistics per device match (apart from the IDs, which are new for every export).
 
-Alle Datensätze in [`tests/testdaten/`](../tests/testdaten/) sind **erzeugt**, nicht aufgezeichnet: [`scripts/testdaten-erzeugen.py`](../scripts/testdaten-erzeugen.py) simuliert ein Netz ([`tests/azd_testing/datasets.py`](../tests/azd_testing/datasets.py)), spielt es als Aufzeichnung durch den Export (Standardauswahl: ohne Bewegungs-/Anwesenheitsdaten, Schaltzeitpunkte nur zusammengefasst) und ergänzt den Block `dataset`. Die Sammler-Batches nutzen die erste Erweiterung des Sammler-Formats v1 (Sendestatus, Bestätigungszeiten, Report-Nummern, Verarbeitungszeit, Coordinator-Reset, Transportfehler).
+**Raw payloads** (only in test data sets, never written by the export): `{"base64": "…"}` delivers exactly these bytes and is not changed (invalid JSON, broken encoding); `{"json": …}` delivers any JSON value outside the allow list (wrong schema, wrong version, unknown events), whose times are shifted as usual.
 
-| Datei | Fälle | Inhalt |
+**Time:** Data sets are relative (`time.mode = "relative"`, start `0`). When loading, the replay adds a base value, by default **2026-01-01 00:00 UTC** (`1767225600000`), optionally the current time (`now`) or a fixed time; this also applies to times in the payloads (`sent_at` and `t` of the collector batches, `permit_join_end`, `last_seen`). Absolute exports and JSON Lines recordings stay unchanged. During the replay the core clock follows the time of the messages and never runs backwards; age limits, availability and statistics thus do not depend on the computer's time.
+
+**Limits:** at most 128 MiB, also after unpacking; times after shifting between 1970 and 2200; files without messages, with data after the end of the gzip stream, larger or unreadable files lead to `ReplayFileError` (command line exit code 3).
+
+## Data sets
+
+All data sets in [`tests/testdaten/`](../tests/testdaten/) are **generated**, not recorded: [`scripts/testdaten-erzeugen.py`](../scripts/testdaten-erzeugen.py) simulates a network ([`tests/azd_testing/datasets.py`](../tests/azd_testing/datasets.py)), plays it through the export as a recording (default selection: without motion/presence data, switching times only summarized) and adds the block `dataset`. The collector batches use the first extension of the collector format v1 (send status, confirm times, report numbers, processing time, coordinator reset, transport errors).
+
+| File | Cases | Content |
 |---|---|---|
-| `stabil_klein.json` | stabil, klein | 21 Geräte und Coordinator, alle erreichbar, sauberer Sammler-Strom, 30 min |
-| `instabil_klein.json` | instabil, klein | flatternder Router, Zeitüberschreitungen, Rejoin mit neuer Adresse, verlorene Batches, vom Sammler verworfene Ereignisse, Lücken in Report-Nummern, 30 min |
-| `gross.json.gz` | groß, stabil | 500 Geräte in einer Instanz (Lastziel), rund 17 Frames/s über 10 min |
-| `schwache_router.json` | schwache Router | Router mit schlechter Verbindung zum Coordinator, dahinter sechs Endgeräte und ein Router; mittlerer und starker Router zum Vergleich |
-| `wiederholungen.json` | häufige Retries | Anfragen mit bis zu drei Wiederholungen (MAC no ack, no route), wiederholte und übersprungene Report-Nummern |
-| `schlafende_geraete.json` | schlafende Batteriegeräte | 14 Batteriegeräte mit Meldungen alle 20–55 min, abgelaufene Anfragen, zwei mit `battery_low`, eines offline, 60 min |
-| `routing_wechsel.json` | Routing-Wechsel | Router fällt aus, Kinder treten über einen anderen Router neu bei und kehren teils zurück; Routen und letzte Hops wechseln |
-| `router_nutzung.json` | Router-Nutzung, Pfade | geteilte Wege (70/30, 60/40), fünf Endgeräte hinter einem Router, ein Router ohne weitergeleiteten Verkehr, ein Gerät vier Hops entfernt, Routen, die 12- bzw. 11-mal in 10 min wechseln, ein Route Record mit `0x0000` und doppeltem Relais, ein nicht auflösbares Relais, 60 min |
-| `coordinator_ausfall.json` | Coordinator-Ausfall | unbestätigte Datenanfragen, Transportfehler, unerwarteter `coordinator_reset` (Watchdog), Zigbee2MQTT zwei Minuten offline, neuer Sammler-Lauf |
-| `fehlerhafte_telemetrie.json` | fehlerhafte Telemetrie | ungültiges JSON, falsches Schema und falsche Version, NaN, retained, doppelte und verspätete Batches, falsche Sammler-Uhr, ungültige, unbekannte, zu alte und nicht zuordenbare Ereignisse, verworfene Ereignisse, 20 min |
+| `stabil_klein.json` | stable, small | 21 devices and coordinator, all reachable, clean collector stream, 30 min |
+| `instabil_klein.json` | unstable, small | flapping router, timeouts, rejoin with a new address, lost batches, events discarded by the collector, gaps in report numbers, 30 min |
+| `gross.json.gz` | large, stable | 500 devices in one instance (load target), about 17 frames/s over 10 min |
+| `schwache_router.json` | weak routers | router with a poor link to the coordinator, behind it six end devices and a router; medium and strong router for comparison |
+| `wiederholungen.json` | frequent retries | requests with up to three retries (MAC no ack, no route), repeated and skipped report numbers |
+| `schlafende_geraete.json` | sleeping battery devices | 14 battery devices reporting every 20–55 min, expired requests, two with `battery_low`, one offline, 60 min |
+| `routing_wechsel.json` | routing changes | router fails, children rejoin via another router and partly return; routes and last hops change |
+| `router_nutzung.json` | router usage, paths | split paths (70/30, 60/40), five end devices behind one router, a router without forwarded traffic, a device four hops away, routes that change 12 and 11 times in 10 min, a route record with `0x0000` and a duplicated relay, an unresolvable relay, 60 min |
+| `coordinator_ausfall.json` | coordinator failure | unconfirmed data requests, transport errors, unexpected `coordinator_reset` (watchdog), Zigbee2MQTT offline for two minutes, new collector run |
+| `fehlerhafte_telemetrie.json` | faulty telemetry | invalid JSON, wrong schema and wrong version, NaN, retained, duplicated and late batches, wrong collector clock, invalid, unknown, too old and unassignable events, discarded events, 20 min |
 
-**Deterministisch:** Simulation und Pseudonymisierung haben feste Startwerte (`generator.seed`, Exportschlüssel `azd-testdaten-<id>`), gzip schreibt keinen Zeitstempel. Zweimal mit derselben AZD-Version erzeugt ergibt byteweise dieselben Dateien; `--pruefen` vergleicht ohne `generator.version`, damit ein Versionssprung allein keine Abweichung ist.
+**Deterministic:** simulation and pseudonymization have fixed seeds (`generator.seed`, export key `azd-testdaten-<id>`), gzip writes no timestamp. Generating twice with the same AZD version yields byte-identical files; `--pruefen` compares without `generator.version`, so that a version bump alone is no difference.
 
-**Erwartete Werte:** [`tests/testdaten/erwartet/<id>.json`](../tests/testdaten/erwartet/) ist die vergleichbare Zusammenfassung ([`replay_summary.py`](../core/src/azd_core/replay_summary.py)) nach vollständigem Replay ab dem Basiswert: Ingest- und Sammler-Zähler, Fähigkeiten, Bridge, je Gerät Inventar, Verfügbarkeit, Zustand, Adressen, letzte Kommunikation, Sammler-Werte und die Statistik der Geräteseite (`stats/query`, letzte 24 h: je Art Anzahl, fehlende, Minimum, Mittel, Maximum bzw. gezählte Werte wie Ergebnis, Sendestatus, letzter Hop), Gruppen, Bindings, Ereignisse (nach Zeit, Typ und Geräten sortiert, weil Ereignis-IDs zufällig sind), die Bewertungen der Diagnose-Engine und kompakt Router-Nutzung und Pfad je Gerät (`routing/routers`, `routing/device`). Sie wird über die API-Befehle gelesen und ist deshalb über den Core (`tests/core/test_testdaten.py`) in jedem Lauf dieselbe.
+**Expected values:** [`tests/testdaten/erwartet/<id>.json`](../tests/testdaten/erwartet/) is the comparable summary ([`replay_summary.py`](../core/src/azd_core/replay_summary.py)) after a complete replay from the base value: ingest and collector counters, capabilities, bridge, per device inventory, availability, state, addresses, last communication, collector values and the statistics of the device page (`stats/query`, last 24 h: per kind count, missing, minimum, mean, maximum or counted values such as outcome, send status, last hop), groups, bindings, events (sorted by time, type and devices, because event IDs are random), the ratings of the diagnosis engine and, in compact form, router usage and path per device (`routing/routers`, `routing/device`). It is read via the API commands and is therefore the same in every run through the core (`tests/core/test_testdaten.py`).
 
-**Datenschutz:** keine echten Namen, IEEE-Adressen oder Netzdaten; die Simulation verwendet erfundene Hersteller und Modelle (`AZD-Sim`, `SIM-…`), der Export ersetzt Namen und Adressen zusätzlich durch künstliche IDs und synthetische Adressen. Keine Sensormesswerte: Gerätezustände enthalten nur `linkquality`, `last_seen` und `battery_low`. Die Regeln für Bewegung/Anwesenheit und Schaltzeitpunkte aus [EXPORTFORMAT.md](EXPORTFORMAT.md) gelten. Die Tests prüfen das bei jedem Lauf.
+**Privacy:** no real names, IEEE addresses or network data; the simulation uses invented manufacturers and models (`AZD-Sim`, `SIM-…`), and the export additionally replaces names and addresses with artificial IDs and synthetic addresses. No sensor readings: device states contain only `linkquality`, `last_seen` and `battery_low`. The rules for motion/presence and switching times from [EXPORTFORMAT.md](EXPORTFORMAT.md) apply. The tests check this in every run.
 
 ```bash
-bash scripts/im-tmp.sh venv/bin/python ../scripts/testdaten-erzeugen.py            # alle neu schreiben
-bash scripts/im-tmp.sh venv/bin/python ../scripts/testdaten-erzeugen.py --nur gross # einzelne
-bash scripts/im-tmp.sh venv/bin/python ../scripts/testdaten-erzeugen.py --pruefen   # nur vergleichen, Exit 1 bei Abweichung
+bash scripts/im-tmp.sh venv/bin/python ../scripts/testdaten-erzeugen.py            # rewrite all
+bash scripts/im-tmp.sh venv/bin/python ../scripts/testdaten-erzeugen.py --nur gross # single ones
+bash scripts/im-tmp.sh venv/bin/python ../scripts/testdaten-erzeugen.py --pruefen   # compare only, exit 1 on differences
 ```
 
-Nach einer gewollten Änderung an Simulation, Export oder Analyse werden Datensätze und erwartete Werte neu erzeugt und die Abweichungen im Diff durchgesehen.
+After an intended change to simulation, export or analysis, the data sets and expected values are regenerated and the differences are reviewed in the diff.
 
-**Eigene Daten:** Ein Export der eigenen Instanz mit `messages` (aus einer Aufzeichnung: `python -m azd_core.export --recording …`) ist ebenfalls ein Testdatensatz. Er wird vor der Weitergabe oder dem Einchecken durchgesehen (Hinweis im Feld `notice`).
+**Your own data:** an export of your own instance with `messages` is a test data set as well: from a recording (`python -m azd_core.export --recording …`) with all collector batches, from the interface with a snapshot, raw values and statistics. Review it before passing it on or checking it in (note in the field `notice`).
 
 ## Replay
 
-Ein Replay sendet nie: Der Replay-Transport lehnt jedes `publish` mit `SafetyError` ab, es gibt keine Verbindung zu einem Broker. Aktionen an Geräten und Bridge antworten mit `unavailable`, ebenso Änderungen der Speichereinstellungen (`storage/settings/update`) und die Vollaufzeichnung (`recording/*` außer `recording/status`).
+A replay never sends: the replay transport refuses every `publish` with `SafetyError`, and there is no connection to a broker. Actions on devices and the bridge answer with `unavailable`, as do changes to the storage settings (`storage/settings/update`) and the capture (`recording/*` except `recording/status`).
 
-**Kommandozeile** ([`__main__.py`](../core/src/azd_core/__main__.py)):
+**Command line** ([`__main__.py`](../core/src/azd_core/__main__.py)):
 
 ```bash
 bash scripts/core-starten.sh --replay "$PWD/tests/testdaten/instabil_klein.json" --summary
 ```
 
-| Option | Bedeutung |
+| Option | Meaning |
 |---|---|
-| `--replay DATEI` | Testdatensatz (`.json`, `.json.gz`) oder JSON-Lines-Aufzeichnung; ohne Angabe das Beispiel `sample_batches.jsonl` |
-| `--speed` | `max` (Standard, so schnell wie möglich), `realtime` (aufgezeichnete Abstände) oder Faktor (`10` = zehnmal so schnell) |
-| `--start` | Beginn relativer Daten: `base` (Standard, 2026-01-01 00:00 UTC), `now`, ISO 8601 mit Zone oder UTC-ms |
-| `--step` | schrittweise: Enter = nächste Nachricht, `c` = bis zum Ende, `s` = Zwischenstand, `q` = beenden |
-| `--summary` | statt des Status die vergleichbare Zusammenfassung ausgeben |
-| `--config DATEI` | Konfiguration (JSON); ohne Angabe Basistopic aus der Datei |
+| `--replay FILE` | test data set (`.json`, `.json.gz`) or JSON Lines recording; without it the example `sample_batches.jsonl` |
+| `--speed` | `max` (default, as fast as possible), `realtime` (recorded intervals) or a factor (`10` = ten times as fast) |
+| `--start` | start of relative data: `base` (default, 2026-01-01 00:00 UTC), `now`, ISO 8601 with time zone or UTC ms |
+| `--step` | step by step: Enter = next message, `c` = to the end, `s` = intermediate state, `q` = quit |
+| `--summary` | print the comparable summary instead of the status |
+| `--config FILE` | configuration (JSON); without it the base topic is taken from the file |
 
-Exit-Codes: `0` Erfolg, `2` Argumente oder Konfiguration, `3` Datei unlesbar.
+Exit codes: `0` success, `2` arguments or configuration, `3` file unreadable.
 
-Home Assistant hat keinen Replay-Modus. Ein Browser-Test der Oberfläche mit einem abgespielten Datensatz lief über das Standalone-Image und entfällt mit ihm.
+Home Assistant has no replay mode. A browser test of the interface with a played-back data set ran via the standalone image and goes away with it.

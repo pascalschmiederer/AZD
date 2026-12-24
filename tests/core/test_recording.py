@@ -1,4 +1,4 @@
-"""Full recording (docs/API.md, "Vollaufzeichnung").
+"""Full recording (docs/API.md, "Capture").
 
 Raw observations of a recording survive retention, size limit and a restart; the
 limits stop it with an event; afterwards it is kept at most 7 days, until it is

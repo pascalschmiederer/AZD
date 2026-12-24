@@ -9,7 +9,7 @@ from __future__ import annotations
 from collections.abc import Awaitable, Callable, Coroutine, Mapping, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import Any, Protocol
+from typing import TYPE_CHECKING, Any, Protocol
 
 from .config import InstanceConfig, StorageSettings
 from .model import (
@@ -22,6 +22,9 @@ from .model import (
     StatsQuery,
     StatsResult,
 )
+
+if TYPE_CHECKING:
+    from .zerostack.history import ZsBucket, ZsQuery, ZsRows
 
 
 class SafetyError(RuntimeError):
@@ -207,6 +210,14 @@ class Storage(Protocol):
         """Store the current identity, name and address timeline of devices."""
         ...
 
+    def append_zerostack(self, rows: Sequence[ZsBucket]) -> None:
+        """Store closed buckets of the ZeroStack history (added to stored ones)."""
+        ...
+
+    async def query_zerostack(self, query: ZsQuery) -> ZsRows:
+        """Stored ZeroStack buckets of one instance (docs/DATENMODELL.md)."""
+        ...
+
     async def recent_events(self, instance_id: str | None, limit: int) -> list[DiagnosticEvent]:
         """Return the newest events first, optionally of one instance."""
         ...
@@ -221,6 +232,18 @@ class Storage(Protocol):
 
     def stats(self) -> dict[str, Any]:
         """Storage state for the self-diagnosis, including data dropped by limits."""
+        ...
+
+    async def count_instance(self, instance_id: str) -> dict[str, int]:
+        """Rows of an instance :meth:`delete_instance` would delete (may be estimated)."""
+        ...
+
+    async def delete_instance(self, instance_id: str) -> dict[str, int]:
+        """Delete every stored row of a removed instance; deleted rows per table."""
+        ...
+
+    async def instance_ids(self) -> set[str]:
+        """Instances with stored devices or events."""
         ...
 
 

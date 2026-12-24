@@ -217,6 +217,8 @@ test("start reports every device address (not the coordinator) and the capabilit
         retries: "available",
         rssi: "unsupported",
         zerostack: "unsupported",
+        read_requests: "available",
+        table_requests: "available",
         ash_errors: "unsupported",
         ncp_errors: "unsupported",
         stack_status: "unsupported",

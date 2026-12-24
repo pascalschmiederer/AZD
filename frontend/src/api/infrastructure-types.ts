@@ -1,5 +1,5 @@
 // Answers of the infrastructure and coordinator commands (docs/API.md,
-// "Infrastruktur und Coordinator"). The frontend shows them; it computes nothing.
+// "Infrastructure and coordinator"). The frontend shows them; it computes nothing.
 
 export type SegmentName = "radio" | "coordinator_queue" | "z2m" | "mqtt" | "azd" | "ha";
 export type SegmentState = "ok" | "disturbed" | "no_data" | "not_measured";
@@ -252,8 +252,16 @@ export interface ZsTelemetry {
     nodes?: number | null;
     topo_at?: number | null;
     topo_n?: number | null;
+    /** Reading paused after failures; with ``*_retry_at`` it is tried again then. */
     topo_off?: boolean | null;
     dup_off?: boolean | null;
+    /** Why the last reading failed: timeout, slow_answer, status_0xNN, malformed, cursor, pages. */
+    topo_error?: string | null;
+    dup_error?: string | null;
+    topo_fails?: number | null;
+    dup_fails?: number | null;
+    topo_retry_at?: number | null;
+    dup_retry_at?: number | null;
     dup_overflow?: number;
     /** Set by zerostack/check and zerostack/settings/update: whether the collector answered in time. */
     answered?: boolean;
@@ -294,4 +302,53 @@ export interface ZsDevices {
     topo_fresh?: boolean;
     devices: Record<string, ZsDevice>;
     period_ms: number;
+}
+
+/** Totals and shares of ZeroStack telemetry over a time span (zerostack/history). */
+export interface ZsFigures {
+    n: number;
+    sent: number;
+    fail: number;
+    noack: number;
+    aps: number;
+    retried: number;
+    /** Frames sent with 0, 1, 2 and 3 MAC retries. */
+    mac: [number, number, number, number];
+    retried_pct: number | null;
+    noack_pct: number | null;
+    rssi_mean: number | null;
+    rssi_min: number | null;
+    dup_aps: number;
+    dup_nwk: number;
+    topo_n: number;
+    topo_rssi_mean: number | null;
+    topo_rssi_min: number | null;
+    topo_lqi_mean: number | null;
+    topo_direct_pct: number | null;
+}
+
+export interface ZsHistoryBucket extends ZsFigures {
+    /** Start of the bucket (epoch ms). */
+    t: number;
+    last_hop?: string | null;
+    dup_overflow?: number;
+}
+
+export interface ZsHistory {
+    period: string;
+    start: number;
+    end: number;
+    resolution_ms: number;
+    ieee: string | null;
+    source: string;
+    /** False when older data was purged inside the span or values were dropped. */
+    complete: boolean;
+    purged_before: number | null;
+    buckets: ZsHistoryBucket[];
+    summary: ZsFigures;
+    /** ``dropped``: values the storage could not keep (a gap in the span). */
+    instance: { dup_overflow: number; topo_reads: number; topo_entries_max: number; dropped?: number };
+    /** Without ``ieee``: devices with the most retries (enough frames only). */
+    devices?: (ZsFigures & { ieee: string })[];
+    device_count?: number;
 }

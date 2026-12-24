@@ -536,6 +536,9 @@ def test_opening_the_map_sends_nothing_and_shows_every_device() -> None:
         assert {n["ieee"] for n in result["nodes"]} == {COORD, R1, R2, R3, E1, E2}
         assert result["scan"] is None
         assert result["channel"]["streamed"] is False
+        # The hint before a scan names the same bound the scan waits for: Z2M pattern,
+        # coordinator and three routers, Z-Stack 10 s: max(120, 5 x 26) s, doubled with routes.
+        assert result["scan_estimate"] == {"routers": 4, "max_s": 130, "max_routes_s": 260}
         reader, code = await h.call("network_map/get", READER)
         assert code is None
         assert reader["nodes"]
@@ -680,6 +683,8 @@ def test_scan_streamed_through_a_channel_builds_the_map_live() -> None:
         channel.lqi[COORD] = [Page(2, [_entry(R1, 200), _entry(R2, 90)])]
         channel.lqi[R1] = [Page(1, [_entry(R2, 120)])]
         h.core.network_map.register_channel(INSTANCE_ID, channel)
+        estimate = (await h.ok("network_map/get"))["scan_estimate"]
+        assert estimate == {"routers": 4, "max_s": 120, "max_routes_s": 240}
         started = await h.ok("network_map/scan")
         assert started["mode"] == "streamed"
         await h.until(lambda: h.task_state(started["task"]["id"]) == "succeeded")

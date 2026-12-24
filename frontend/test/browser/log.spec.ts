@@ -32,7 +32,7 @@ test("readers see no log entry and get no log lines (F-119)", async ({ page }) =
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Geräte");
     await expect(page.getByRole("link", { name: "Z2M-Log" })).toHaveCount(0);
     await page.goto("/azd/log?mode=ha&write=0");
-    await expect(page.getByText(/nur für Benutzer mit Schreibrecht/)).toBeVisible();
+    await expect(page.getByText(/sehen nur Benutzer mit Schreibrecht/)).toBeVisible();
     const calls = await page.evaluate(
         () => (window as unknown as { azdTest: { server: { calls: Record<string, number> } } }).azdTest.server.calls,
     );

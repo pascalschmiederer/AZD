@@ -5,7 +5,7 @@
 
 import { css, html, nothing, type TemplateResult } from "lit";
 import type { DeviceEntry, DiagnosticEventInfo, EventPage } from "../api/types.ts";
-import { deviceLink } from "../components/links.ts";
+import { appLink, deviceLink } from "../components/links.ts";
 import { Pager } from "../components/pager.ts";
 import { SafeElement } from "../components/safe-element.ts";
 import { select } from "../components/ui.ts";
@@ -15,6 +15,7 @@ import { shared } from "../styles.ts";
 import { loadingLine } from "./actions.ts";
 import { codeText } from "./coordinator.ts";
 import { deviceName } from "./device-format.ts";
+import { versionText } from "./firmware-format.ts";
 
 /** Event types of the core (EventType); the filter offers exactly these. */
 export const EVENT_TYPES = [
@@ -37,6 +38,7 @@ export const EVENT_TYPES = [
     "transport_failure",
     "stack_status",
     "recording_stopped",
+    "firmware_changed",
 ];
 /** Periods of the filter in hours (0: everything kept). */
 export const EVENT_PERIODS = [24, 168, 720, 0];
@@ -67,9 +69,12 @@ function capabilityChanged({ i18n, d }: SummaryInput): string | null {
     const name = String(d.capability ?? "");
     const state = String(d.state ?? "");
     if (!name || !i18n.has(`caps.state.${state}`)) return null;
+    // A state that lasted past the start of a run: "unknown" then means the source is
+    // there but cannot be read right now, unlike "not supported".
+    const key = i18n.has(`caps.event_state.${state}`) ? `caps.event_state.${state}` : `caps.state.${state}`;
     return i18n.t("event.summary.capability_changed", {
         capability: i18n.textOr(`capability.${name}`, name),
-        state: i18n.t(`caps.state.${state}`),
+        state: i18n.t(key),
     });
 }
 
@@ -191,7 +196,30 @@ const SUMMARY_RULES = new Map<string, SummaryRule>([
     ],
     ["stabilized", stabilized],
     ["test_failed", testFailed],
+    [
+        "firmware_changed",
+        ({ i18n, d }) =>
+            i18n.t("event.summary.firmware_changed", {
+                from: firmwareText(i18n, d, "from"),
+                to: firmwareText(i18n, d, "to"),
+            }),
+    ],
 ]);
+
+/** Translated text of an event from its details; unknown types keep the English summary of the core. */
+export function eventSummary(ctx: AppContext, e: DiagnosticEventInfo): string {
+    const rule = SUMMARY_RULES.get(e.type);
+    return rule?.({ ctx, i18n: ctx.i18n, d: e.details ?? {}, e }) ?? e.summary;
+}
+
+/** "1.0.5 (20261218)" from the ``from_*`` or ``to_*`` details of ``firmware_changed``. */
+function firmwareText(i18n: Translator, d: Record<string, unknown>, side: "from" | "to"): string {
+    const text = (key: string) => {
+        const value = d[`${side}_${key}`];
+        return typeof value === "string" ? value : null;
+    };
+    return versionText(i18n, { type: text("type"), revision: text("revision"), release: text("release") });
+}
 const PAGE_SIZE = 50;
 
 const filter = { type: "", period: 168, instance: "", device: "" };
@@ -386,8 +414,7 @@ export class AzdEvents extends SafeElement {
 
     /** The core writes English summaries; known event types get a translated text from their details. */
     summary(e: DiagnosticEventInfo): string {
-        const rule = SUMMARY_RULES.get(e.type);
-        return rule?.({ ctx: this.ctx, i18n: this.ctx.i18n, d: e.details ?? {}, e }) ?? e.summary;
+        return eventSummary(this.ctx, e);
     }
 
     private renderGroup(group: DiagnosticEventInfo[]): TemplateResult {
@@ -423,6 +450,11 @@ export class AzdEvents extends SafeElement {
             <div>
                 <div><strong>${type}</strong>${instances.length > 1 && instance ? html` <span class="muted small">· ${instance.name}</span>` : nothing}</div>
                 <div class=${suspected ? "suspected" : ""}>${this.summary(e)}</div>
+                ${
+                    e.type === "firmware_changed"
+                        ? html`<div class="small">${appLink(this.ctx, { view: "diagnosis", stop: "coordinator" }, i18n.t("event.firmware.compare"))}</div>`
+                        : nothing
+                }
                 <div class="muted small">${i18n.t(`event.certainty.${suspected ? "suspected" : "observed"}`)}</div>
                 ${
                     shown.length
