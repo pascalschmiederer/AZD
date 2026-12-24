@@ -16,7 +16,7 @@ import {
 } from "../icons.ts";
 import type { SettingsSection } from "../router.ts";
 import { shared } from "../styles.ts";
-import { ask, describeError, loadingLine } from "./actions.ts";
+import { ask, describeError, loadingLine, writeState } from "./actions.ts";
 
 /** Unit text key per storage setting; a setting without one is shown as raw value. */
 const STORAGE_UNITS: Record<string, string> = {
@@ -45,10 +45,12 @@ export class AzdSettings extends SafeElement {
         section: { type: String },
         storageDraft: { state: true },
         storageMessage: { state: true },
+        collectorMessage: { state: true },
     };
     section: SettingsSection | undefined;
     storageDraft: Record<string, string> | null = null;
     storageMessage: Message = null;
+    collectorMessage: Message = null;
 
     static override styles = [
         shared,
@@ -200,12 +202,55 @@ export class AzdSettings extends SafeElement {
         const { i18n, store } = this.ctx;
         const status = store.status.state;
         if (!status.data) return loadingLine(this.ctx, status.error);
-        return html`${status.data.instances.map(
+        return html`${this.renderCollectorAuto()}
+        ${status.data.instances.map(
             (instance) => html`<azd-card .heading=${instance.name}>
                 <p class="muted small">${i18n.t("settings.collector.help")}</p>
                 <azd-collector-install .ctx=${this.ctx} .rev=${this.rev} .instance=${instance}></azd-collector-install>
             </azd-card>`,
         )}`;
+    }
+
+    /** "Update automatically" for every instance (user decision 2026-12-24). */
+    private renderCollectorAuto(): TemplateResult {
+        const { i18n } = this.ctx;
+        const state = this.watch(this.ctx.store.query<{ settings: Record<string, number> }>("operations/settings"));
+        const settings = state.data?.settings;
+        const disabled = writeState(this.ctx) !== "write" || this.busy || !settings;
+        const message = this.collectorMessage;
+        return html`<azd-card .heading=${i18n.t("settings.collector.auto_title")}>
+            <label class="switch" data-collector-auto>
+                <input
+                    type="checkbox"
+                    .checked=${Boolean(settings?.collector_auto_update)}
+                    ?disabled=${disabled}
+                    @change=${(e: Event) => this.setCollectorAuto((e.target as HTMLInputElement).checked)}
+                />
+                ${i18n.t("settings.collector.auto")}
+            </label>
+            <p class="muted small">${i18n.t("settings.collector.auto_help")}</p>
+            ${
+                message
+                    ? html`<p class="action-status ${message.kind === "ok" ? "confirmed" : "error"}" role="status">
+                          ${message.text}
+                      </p>`
+                    : nothing
+            }
+        </azd-card>`;
+    }
+
+    private async setCollectorAuto(on: boolean): Promise<void> {
+        this.collectorMessage = null;
+        await this.whileBusy(async () => {
+            try {
+                await this.ctx.platform.client.call("operations/settings/update", {
+                    collector_auto_update: on ? 1 : 0,
+                });
+            } catch (err) {
+                this.collectorMessage = { kind: "error", text: describeError(this.ctx.i18n, err) };
+            }
+        });
+        void this.ctx.store.query("operations/settings").refresh();
     }
 
     // -- instances -----------------------------------------------------------------------

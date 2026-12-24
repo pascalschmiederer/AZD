@@ -121,6 +121,8 @@ class OperationsSettings:
     background_checks: int = 0
     #: Each device at most this often; hours, not minutes (real test 2026-12-23).
     background_interval_s: int = 3600
+    #: Install the shipped collector by itself when another version runs (0 off, 1 on).
+    collector_auto_update: int = 0
 
 
 #: Allowed ranges of :class:`OperationsSettings`, inclusive.
@@ -140,6 +142,7 @@ OPERATIONS_LIMITS: dict[str, tuple[int, int]] = {
     "offline_quiet_s": (60, 86_400),
     "background_checks": (0, 1),
     "background_interval_s": (60, 86_400),
+    "collector_auto_update": (0, 1),
 }
 
 

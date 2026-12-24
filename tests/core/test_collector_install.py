@@ -371,16 +371,88 @@ def test_update_available_and_modified(make_core: CoreFactory) -> None:
     _run(make_core, body)
 
 
-def test_same_code_under_another_version_number_is_current(make_core: CoreFactory) -> None:
-    """Real test 2026-12-23: collector 0.0.66 and 0.0.70 differ only in the version line."""
+def test_another_version_number_is_not_current(make_core: CoreFactory) -> None:
+    """User decision 2026-12-24: another version than the shipped one is not current, even
+    with the same code (collector 0.0.66 and 0.0.70 differed only in the version line)."""
 
     async def body(h: Harness) -> None:
-        for version in ("0.0.1", "99.0.0"):
+        for version, state in (("0.0.1", "update_available"), ("99.0.0", "newer_installed")):
             await h.z2m.send("bridge/extensions", _with_installed(h, version), retained=True)
-            assert h.status()["state"] == "current", version
+            assert h.status()["state"] == state, version
             assert h.status()["installed"]["version"] == version
             assert h.status()["installed"]["same_code"] is True
             assert h.status()["installed"]["matches_bundle"] is False
+
+    _run(make_core, body)
+
+
+async def _auto_on(h: Harness) -> None:
+    request = ApiRequest("1", "operations/settings/update", {"collector_auto_update": 1})
+    response = await h.core.api.handle(request, WRITER)
+    assert response.error is None, response.error
+
+
+async def _until(check: Callable[[], bool], timeout: float = 3.0) -> None:
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + timeout
+    while not check():
+        assert loop.time() < deadline, "timed out"
+        await asyncio.sleep(0.01)
+
+
+def test_automatic_update_installs_the_shipped_version(make_core: CoreFactory) -> None:
+    async def body(h: Harness) -> None:
+        await h.z2m.send("bridge/extensions", _with_installed(h, "0.0.1"), retained=True)
+        await asyncio.sleep(0.5)
+        assert h.saves() == []  # off by default
+        await _auto_on(h)
+        await _until(lambda: (h.status()["operation"] or {}).get("phase") == "confirmed")
+        assert h.status()["state"] == "current"
+        assert len(h.saves()) == 1
+        # Once current, nothing more is sent.
+        await asyncio.sleep(0.5)
+        assert len(h.saves()) == 1
+
+    _run(make_core, body)
+
+
+def test_automatic_update_replaces_a_newer_version_too(make_core: CoreFactory) -> None:
+    async def body(h: Harness) -> None:
+        await _auto_on(h)
+        await h.z2m.send("bridge/extensions", _with_installed(h, "99.0.0"), retained=True)
+        await _until(lambda: h.status()["state"] == "current")
+        assert len(h.saves()) == 1
+
+    _run(make_core, body)
+
+
+def test_automatic_update_leaves_missing_and_changed_collectors(make_core: CoreFactory) -> None:
+    """No collector installed, or the shipped version edited by hand: nothing is sent."""
+
+    async def body(h: Harness) -> None:
+        await _auto_on(h)
+        await asyncio.sleep(0.5)
+        assert h.status()["state"] == "not_installed"
+        same = _with_installed(h, _bundle().version, "\n// edited by hand")
+        await h.z2m.send("bridge/extensions", same, retained=True)
+        await asyncio.sleep(0.5)
+        assert h.status()["state"] == "modified"
+        assert h.saves() == []
+
+    _run(make_core, body)
+
+
+def test_automatic_update_tries_each_bundle_once(make_core: CoreFactory) -> None:
+    """A failed attempt stays visible and is not repeated in a loop."""
+
+    async def body(h: Harness) -> None:
+        h.z2m.collector_reports = None  # the collector stays silent after the save
+        await h.z2m.send("bridge/extensions", _with_installed(h, "0.0.1"), retained=True)
+        await _auto_on(h)
+        await _until(lambda: (h.status()["operation"] or {}).get("phase") == "timeout")
+        await h.z2m.send("bridge/extensions", _with_installed(h, "0.0.1"), retained=True)
+        await asyncio.sleep(0.5)
+        assert len(h.saves()) == 1
 
     _run(make_core, body)
 

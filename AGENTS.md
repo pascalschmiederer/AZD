@@ -12,7 +12,7 @@ These rules apply to everyone who changes this repository, people and AI coding 
 
 - Code, identifiers, comments, docstrings, commit messages and pull requests in English. Keep names that are prescribed by APIs, tools or existing code.
 - `README.md` is English, `README.de.md` German; both have the same content. The same applies to every file in `docs/`: `docs/X.md` is English, `docs/X.de.md` German. If you change one, change the other, or say in the pull request that a translation is still missing.
-- User interface texts live in `frontend/src/locales/en.json` and `de.json`; add every new text to both.
+- User interface texts live in `frontend/src/locales/en.json` and `de.json`; add every new text to both. A text that tells the user where to click (an arrow path such as "Settings → System", the gear, "Configure") needs a check in `tests/ha/test_ui_instructions.py` that this place exists.
 
 ## Documentation and version
 

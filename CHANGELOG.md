@@ -6,6 +6,22 @@ All notable changes to AZD for users. The format follows [Keep a Changelog](http
 
 ## [Unreleased]
 
+## [1.0.0-beta.6] - 2026-12-24
+
+### Added
+
+- **Update the collector automatically:** a new switch at the top of Settings → Collector. When it is on and Zigbee2MQTT runs another collector version than the one shipped with AZD, AZD installs the matching one by itself after a short wait. It applies to all instances and is off by default. It does nothing if no collector is installed or it was changed by hand.
+- The notice on the overview now has an "Update to …" button. A current collector can be installed again from the settings.
+
+### Changed
+
+- The collector counts as not current as soon as its version differs from the one shipped with AZD, even if only the version number changed. Before, the overview hardly ever said that an update was due.
+- The coordinator board card explains where to assign the coordinator device and that this is optional.
+
+### Fixed
+
+- The gear ("Configure") of an AZD entry under Devices & services opened the AZD panel instead of the options, so name, coordinator device, entities and notifications could not be changed. It opens the options again. The panel stays in the sidebar; if you hide it there, it is at the address `/azd`.
+
 ## [1.0.0-beta.5] - 2026-12-24
 
 ### Added

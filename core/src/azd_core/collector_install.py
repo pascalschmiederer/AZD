@@ -17,6 +17,12 @@ collector is only replaced with ``allow_downgrade``; success means Zigbee2MQTT
 answered ``ok``, ``bridge/extensions`` carries byte-identical code (SHA-256) and the
 collector reported itself with the expected version and its capabilities from a new
 run. Code of other extensions is only hashed and never stored, logged or returned.
+
+Another version than the shipped one counts as not current, even if only the version
+line differs (user decision 2026-12-24: the panel says when the collector does not
+match AZD). With the setting ``collector_auto_update`` AZD installs the shipped
+collector by itself once per bundle and instance when another version is installed;
+never when none is installed, never over a changed copy of the same version.
 """
 
 from __future__ import annotations
@@ -69,6 +75,11 @@ _MAJOR = re.compile(r"^\s*v?(\d+)\.")
 _MARKER = "azd_collector"
 
 PHASES_ACTIVE = ("sending", "verifying")
+#: States in which the automatic update installs the shipped collector.
+AUTO_STATES = ("update_available", "newer_installed", "unknown_version")
+#: Seconds after a change before the automatic update starts (Zigbee2MQTT sends
+#: ``bridge/info`` and ``bridge/extensions`` one after the other after its start).
+AUTO_UPDATE_DELAY_S = 30.0
 
 
 @dataclass(frozen=True, slots=True)
@@ -163,6 +174,9 @@ class _Instance:
     #: The running operation; it belongs to the core, not to the request that started
     #: it, so a closed browser tab cannot leave it half done.
     task: asyncio.Task[dict[str, Any]] | None = None
+    #: Automatic update: waiting to start, and the bundle (SHA-256) last tried.
+    auto_pending: bool = False
+    auto_tried: str | None = None
 
     def wake(self) -> None:
         if self.changed is not None:
@@ -221,6 +235,7 @@ class CollectorInstaller:
         flag = advanced.get("enable_external_js") if isinstance(advanced, Mapping) else None
         state.external_js = flag if isinstance(flag, bool) else None
         state.wake()
+        self.check_auto(instance_id)
 
     def _on_extensions(self, instance_id: str, payload: bytes) -> None:
         data = parse_json(payload, MAX_EXTENSIONS_PAYLOAD)
@@ -254,12 +269,67 @@ class CollectorInstaller:
         if changed and not (state.operation and state.operation["phase"] in PHASES_ACTIVE):
             # Changed in Zigbee2MQTT itself (by hand or another AZD): show it at once.
             self._push(instance_id, state)
+        self.check_auto(instance_id)
 
     def on_ingest(self, instance_id: str) -> None:
         """A collector batch was processed: waiting installations look again."""
         state = self._instances.get(instance_id)
         if state is not None:
             state.wake()
+            if state.auto_tried is None:
+                self.check_auto(instance_id)
+
+    # -- automatic update -------------------------------------------------------------
+
+    def check_auto_all(self) -> None:
+        """The setting changed: every instance looks whether it needs the update."""
+        for instance in self._core.config.instances:
+            self.check_auto(instance.id)
+
+    def _auto_wanted(self, instance_id: str, state: _Instance) -> bool:
+        bundle = self.bundle
+        if bundle is None or not self._core.config.operations.collector_auto_update:
+            return False
+        if self._core.config.instance(instance_id) is None or state.task is not None:
+            return False
+        if state.operation and state.operation["phase"] in PHASES_ACTIVE:
+            return False
+        if state.auto_tried == bundle.sha256:
+            return False  # once per bundle; a failure stays visible as the outcome
+        status = self.status(instance_id, self._core.normalizer(instance_id))
+        return status["state"] in AUTO_STATES and status["blocked"] is None
+
+    def check_auto(self, instance_id: str) -> None:
+        """Start the automatic update after a short wait if it is due."""
+        state = self._instances.get(instance_id)
+        if state is None or state.auto_pending or not self._auto_wanted(instance_id, state):
+            return
+        state.auto_pending = True
+        try:
+            self._core.services.tasks.start(
+                f"collector_auto_update:{instance_id}", self._auto_update(instance_id, state)
+            )
+        except RuntimeError:
+            state.auto_pending = False
+
+    async def _auto_update(self, instance_id: str, state: _Instance) -> None:
+        try:
+            await asyncio.sleep(AUTO_UPDATE_DELAY_S * self.time_scale)
+            bundle = self.bundle
+            if bundle is None or not self._auto_wanted(instance_id, state):
+                return
+            state.auto_tried = bundle.sha256
+            _LOGGER.info(
+                "instance %s: updating the collector to %s by itself", instance_id, bundle.version
+            )
+            try:
+                await self.install(
+                    {"instance_id": instance_id, "version": bundle.version, "allow_downgrade": True}
+                )
+            except (ApiInputError, ApiUnavailableError) as err:
+                _LOGGER.warning("instance %s: automatic collector update: %s", instance_id, err)
+        finally:
+            state.auto_pending = False
 
     # -- status -----------------------------------------------------------------------
 
@@ -307,9 +377,6 @@ class CollectorInstaller:
             version = running
         else:
             return "unknown"
-        if state.extensions_known and state.installed_digest == bundle.digest:
-            # Only the version line differs: nothing to update (real test 2026-12-23).
-            return "current"
         order = compare_versions(version, bundle.version)
         if order is None:
             return "unknown_version"

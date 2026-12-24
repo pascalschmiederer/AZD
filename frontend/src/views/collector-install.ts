@@ -19,6 +19,8 @@ const INSTALL_CALL_MS = 120_000;
 /** States in which the full form offers to install the shipped collector. */
 const INSTALLABLE = new Set(["not_installed", "unknown", "update_available", "modified", "unknown_version"]);
 const ACTIVE = new Set(["sending", "verifying"]);
+/** Another version than the shipped one runs: the overview offers the update. */
+export const OUTDATED = new Set(["update_available", "newer_installed", "unknown_version"]);
 
 /**
  * What the element shows; `startedAt` ties a local outcome to the operation of the server.
@@ -88,7 +90,8 @@ export class AzdCollectorInstall extends SafeElement {
 
     private renderCompact(info: CollectorInstall): TemplateResult {
         const { i18n } = this.ctx;
-        const offer = this.canAct(info) && (info.state === "not_installed" || info.state === "unknown");
+        const fresh = info.state === "not_installed" || info.state === "unknown";
+        const offer = this.canAct(info) && (fresh || OUTDATED.has(info.state));
         // The outcome of an installation started here stays visible in the band.
         const shown = this.local ? this.shown(info) : null;
         return html`${
@@ -96,7 +99,9 @@ export class AzdCollectorInstall extends SafeElement {
                 ? actionButton(
                       this.ctx,
                       "collector/install",
-                      i18n.t("collector_install.install"),
+                      fresh
+                          ? i18n.t("collector_install.install")
+                          : i18n.t("collector_install.update", { version: info.bundle?.version ?? "" }),
                       () => this.install(info),
                       { cls: "btn" },
                   )
@@ -162,9 +167,9 @@ export class AzdCollectorInstall extends SafeElement {
         const disabled = this.running(info);
         const version = info.bundle?.version ?? "";
         let install: TemplateResult | typeof nothing = nothing;
-        if (INSTALLABLE.has(info.state)) {
+        if (INSTALLABLE.has(info.state) || info.state === "current") {
             const label =
-                info.state === "update_available"
+                info.state === "update_available" || (info.state === "unknown" && info.running_version !== null)
                     ? i18n.t("collector_install.update", { version })
                     : info.state === "not_installed" || info.state === "unknown"
                       ? i18n.t("collector_install.install")

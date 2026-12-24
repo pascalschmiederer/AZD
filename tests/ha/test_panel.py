@@ -43,7 +43,8 @@ async def test_panel_is_registered_for_everyone(
     assert response["title"] == title
     assert response["icon"] == SIDEBAR_ICON == "mdi:graph-outline"
     assert response["require_admin"] is False
-    assert response["config_panel_domain"] == "azd"
+    # The gear of an entry must open the options, not the panel (user report 2026-12-24).
+    assert response["config_panel_domain"] is None
     assert response["show_in_sidebar"] is True
     custom = response["config"]["_panel_custom"]
     assert custom["name"] == "azd-panel"

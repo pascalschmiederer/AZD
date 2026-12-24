@@ -75,7 +75,7 @@
           "coordinator_device": "Coordinator-Gerät (optional)"
         },
         "data_description": {
-          "show_in_sidebar": "Es gibt ein Panel für alle Zigbee2MQTT-Instanzen; die Einstellung gilt für alle. AZD bleibt über „Konfigurieren“ erreichbar.",
+          "show_in_sidebar": "Es gibt ein Panel für alle Zigbee2MQTT-Instanzen; die Einstellung gilt für alle. Ausgeblendet bleibt AZD unter der Adresse /azd deines Home Assistant erreichbar.",
           "coordinator_device": "Das HA-Gerät des Coordinator-Boards, etwa aus seiner eigenen Integration. AZD schlägt dann dessen Diagnose-Entitäten für die Coordinator-Ansicht vor. Leer lassen, wenn du diese Karte nicht willst."
         }
       },

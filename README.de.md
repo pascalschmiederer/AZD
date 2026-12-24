@@ -127,7 +127,7 @@ Den Kanal wechselt AZD nie; es zeigt nur die Messungen und, sobald genug da sind
 ### Gut zu wissen
 
 - Tests senden in dein Netz. Hintergrundprüfungen sind standardmäßig aus. Einen Energy Scan dann starten, wenn gerade niemand Licht braucht.
-- Updates kommen über HACS. Bringt ein Update einen neueren Sammler mit, bietet die Übersicht die Aktualisierung an.
+- Updates kommen über HACS. Läuft danach ein anderer Sammler als der mitgelieferte, bietet die Übersicht die Aktualisierung an; auf Wunsch aktualisiert AZD ihn selbst (Einstellungen → Sammler).
 - Sichern, Aktualisieren, Entfernen und alle Einstellungen: [docs/INSTALLATION_HA.md](docs/INSTALLATION_HA.de.md).
 
 ## Datenschutz

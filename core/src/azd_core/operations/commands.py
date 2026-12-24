@@ -126,6 +126,8 @@ class _Commands:
             raise ApiInputError("give at least one setting")
         changes = dict(params)
         await self.core.update_config_section("operations", lambda cur: {**(cur or {}), **changes})
+        if changes.get("collector_auto_update"):
+            self.core.collector_install.check_auto_all()
         return await self.settings({})
 
 

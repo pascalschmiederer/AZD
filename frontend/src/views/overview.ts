@@ -45,6 +45,7 @@ import {
 } from "../status-model.ts";
 import { shared } from "../styles.ts";
 import { loadingLine } from "./actions.ts";
+import { OUTDATED } from "./collector-install.ts";
 import { evaluationOf } from "./diagnosis.ts";
 import { addCounts } from "./diagnosis-format.ts";
 import { PERIOD_EVENT, storedPeriod } from "./metric-cards.ts";
@@ -367,20 +368,33 @@ export class AzdOverview extends SafeElement {
                 ),
             );
         }
-        // A newer collector ships with AZD: say so where the user looks first (real test 2026-12-23).
+        // The collector does not match AZD: say so where the user looks first, with the
+        // update at hand (real test 2026-12-23, user decision 2026-12-24).
         for (const instance of instances) {
             const install = instance.collector_install;
-            if (install?.state !== "update_available") continue;
+            if (!install || !OUTDATED.has(install.state)) continue;
+            const title =
+                install.state === "update_available"
+                    ? "banner.collector_update.title"
+                    : "banner.collector_mismatch.title";
             items.push(
                 banner(
                     "info",
                     mdiInformationOutline,
-                    html`<strong>${instances.length > 1 ? `${instance.name}: ` : ""}${i18n.t("banner.collector_update.title")}</strong>
+                    html`<strong>${instances.length > 1 ? `${instance.name}: ` : ""}${i18n.t(title)}</strong>
                         – ${i18n.t("banner.collector_update.text", {
                             installed: install.installed?.version ?? install.running_version ?? "–",
                             bundle: install.bundle?.version ?? "–",
                         })}
                         · ${appLink(this.ctx, { view: "settings", section: "collector" }, i18n.t("banner.collector.settings"))}`,
+                    {
+                        end: html`<azd-collector-install
+                            compact
+                            .ctx=${this.ctx}
+                            .rev=${this.rev}
+                            .instance=${instance}
+                        ></azd-collector-install>`,
+                    },
                 ),
             );
         }

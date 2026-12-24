@@ -127,7 +127,7 @@ AZD never changes the channel; it only shows the measurements and, once there ar
 ### Good to know
 
 - Tests send to your network. Background checks are off by default. Run an energy scan when nobody needs the lights.
-- Updates come through HACS. When a newer collector ships with an update, the overview offers to update it.
+- Updates come through HACS. When the collector then differs from the one shipped with AZD, the overview offers the update; if you like, AZD updates it by itself (Settings → Collector).
 - Backup, update, removal and all settings: [docs/INSTALLATION_HA.md](docs/INSTALLATION_HA.md).
 
 ## Privacy

@@ -91,7 +91,8 @@ def async_update(hass: HomeAssistant, entries: list[ConfigEntry]) -> None:
         # Visible to every user; only administrators may change anything, and the
         # core checks that on every command (websocket_api.principal_for).
         require_admin=False,
-        config_panel_domain=DOMAIN,
+        # No config_panel_domain: with it the gear of an entry opens this panel and
+        # Home Assistant offers no other way to the options (user report 2026-12-24).
         show_in_sidebar=show_in_sidebar(entries),
         update=True,
     )

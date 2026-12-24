@@ -75,7 +75,7 @@
           "coordinator_device": "Coordinator device (optional)"
         },
         "data_description": {
-          "show_in_sidebar": "There's one panel for all Zigbee2MQTT instances, so this applies to all of them. AZD stays reachable via Configure.",
+          "show_in_sidebar": "There's one panel for all Zigbee2MQTT instances, so this applies to all of them. When hidden, AZD stays reachable at the address /azd of your Home Assistant.",
           "coordinator_device": "The HA device of the coordinator board, e.g. from its own integration. AZD then suggests its diagnostic entities for the coordinator view. Leave it empty if you don't want that card."
         }
       },

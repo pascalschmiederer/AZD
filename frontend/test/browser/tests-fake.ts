@@ -95,6 +95,8 @@ function summary(rows: ReturnType<typeof row>[]) {
 
 export class FakeActiveTests {
     background = { enabled: false, interval_s: 3600 };
+    /** Setting collector_auto_update (collector settings). */
+    collectorAuto = false;
     /** Tests stay running until ``end`` is called. */
     hold = true;
     retryAt: number | null = null;
@@ -242,6 +244,7 @@ export class FakeActiveTests {
                 settings: {
                     background_checks: this.background.enabled ? 1 : 0,
                     background_interval_s: this.background.interval_s,
+                    collector_auto_update: this.collectorAuto ? 1 : 0,
                 },
                 limits: { background_interval_s: { min: 60, max: 86_400 } },
             };
@@ -250,6 +253,8 @@ export class FakeActiveTests {
             if (typeof params.background_checks === "number") this.background.enabled = params.background_checks === 1;
             if (typeof params.background_interval_s === "number")
                 this.background.interval_s = params.background_interval_s;
+            if (typeof params.collector_auto_update === "number")
+                this.collectorAuto = params.collector_auto_update === 1;
             return {};
         }
         if (command === "test/wake/cancel") {

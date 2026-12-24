@@ -6,6 +6,22 @@ Alle wichtigen Änderungen an AZD für Nutzer. Das Format folgt [Keep a Changelo
 
 ## [Unveröffentlicht]
 
+## [1.0.0-beta.6] - 2026-12-24
+
+### Neu
+
+- **Sammler automatisch aktualisieren:** neuer Schalter oben unter Einstellungen → Sammler. Ist er an und läuft in Zigbee2MQTT eine andere Sammler-Version als die mitgelieferte, installiert AZD nach kurzer Wartezeit selbst die passende. Gilt für alle Instanzen und ist standardmäßig aus. Ist kein Sammler installiert oder wurde er von Hand geändert, passiert nichts.
+- Der Hinweis in der Übersicht hat jetzt eine Schaltfläche „Auf … aktualisieren“. Ein aktueller Sammler lässt sich in den Einstellungen neu installieren.
+
+### Geändert
+
+- Der Sammler gilt als nicht aktuell, sobald seine Version von der mitgelieferten abweicht, auch wenn sich nur die Versionsnummer geändert hat. Vorher meldete die Übersicht ein fälliges Update fast nie.
+- Die Karte „Coordinator-Board“ erklärt, wo du das Coordinator-Gerät zuordnest und dass das optional ist.
+
+### Behoben
+
+- Das Zahnrad („Konfigurieren“) eines AZD-Eintrags unter Geräte & Dienste öffnete das AZD-Panel statt der Optionen; Name, Coordinator-Gerät, Entitäten und Benachrichtigungen ließen sich so nicht ändern. Es öffnet wieder die Optionen. Das Panel bleibt in der Seitenleiste; blendest du es dort aus, erreichst du es unter der Adresse `/azd`.
+
 ## [1.0.0-beta.5] - 2026-12-24
 
 ### Neu

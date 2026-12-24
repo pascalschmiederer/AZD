@@ -115,13 +115,62 @@ test("update available: the dialog names both versions", async ({ page }) => {
     ]);
 });
 
-test("the overview names an available update and links to the settings (real test 2026-12-23)", async ({ page }) => {
+test("the overview names an available update, offers it and links to the settings", async ({ page }) => {
     await page.goto("/azd/?mode=ha&collector=update_available");
     const band = page.locator(".banner", { hasText: "Neuer Sammler verfügbar" });
     await expect(band.first()).toContainText("0.0.40 → 0.0.55");
-    await expect(band.first().getByRole("button")).toHaveCount(0);
+    // User decision 2026-12-24: the update is offered right in the band, asking first.
+    await band
+        .first()
+        .getByRole("button", { name: /^Auf 0\.0\.55 aktualisieren/ })
+        .click();
+    await expect(dialog(page).getByRole("heading", { name: "Sammler aktualisieren?" })).toBeVisible();
+    await dialog(page).getByRole("button", { name: "Abbrechen" }).click();
+    expect(await sent(page)).toEqual([]);
     await band.first().getByRole("link", { name: "Sammler in den Einstellungen" }).click();
     await expect(page).toHaveURL(/\/azd\/settings\/collector(\?|$)/);
+});
+
+test("the overview says when a newer collector than AZD's runs", async ({ page }) => {
+    await page.goto("/azd/?mode=ha&collector=newer_installed");
+    const band = page.locator(".banner", { hasText: "Sammler passt nicht zu AZD" });
+    await expect(band.first()).toContainText("0.1.0 → 0.0.55");
+    await expect(band.first().getByRole("button", { name: /^Auf 0\.0\.55 aktualisieren/ })).toBeVisible();
+});
+
+test("a current collector can be installed again", async ({ page }) => {
+    await open(page);
+    const home = card(page, "Zuhause");
+    await expect(home.getByText("aktuell", { exact: true })).toBeVisible();
+    await home.getByRole("button", { name: /^0\.0\.55 neu installieren/ }).click();
+    await expect(dialog(page)).toContainText("0.0.55");
+    await dialog(page).getByRole("button", { name: "Aktualisieren" }).click();
+    await expect(home.getByText(/Bestätigt:/)).toBeVisible();
+    expect(await sent(page)).toEqual([
+        { command: "collector/install", params: { instance_id: HOME, version: "0.0.55" } },
+    ]);
+});
+
+test("the switch 'update automatically' is sent and follows the stored state", async ({ page }) => {
+    await open(page);
+    const auto = page.getByRole("checkbox", { name: "Sammler automatisch aktualisieren" });
+    await expect(auto).not.toBeChecked();
+    await auto.check();
+    await expect
+        .poll(() =>
+            page.evaluate(
+                () =>
+                    (
+                        window as unknown as {
+                            azdTest: { server: { activeTests: { sent: Array<{ command: string; params: unknown }> } } };
+                        }
+                    ).azdTest.server.activeTests.sent,
+            ),
+        )
+        .toEqual([{ command: "operations/settings/update", params: { collector_auto_update: 1 } }]);
+    await expect(auto).toBeChecked();
+    await auto.uncheck();
+    await expect(auto).not.toBeChecked();
 });
 
 test("a newer collector is only replaced after an explicit confirmation", async ({ page }) => {
