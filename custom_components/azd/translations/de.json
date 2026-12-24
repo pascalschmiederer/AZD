@@ -172,12 +172,11 @@
     },
     "data_left": {
       "title": "Daten von Advanced Zigbee Diagnostics nach dem Entfernen übrig",
-      "description": "Der letzte Eintrag von Advanced Zigbee Diagnostics wurde entfernt. Seine Daten sind noch da ({size}, Ordner {path}):\n\n{content}\n\nStandard ist Behalten: Ignorierst du den Hinweis oder startest Home Assistant neu, wird nichts gelöscht. Fügst du AZD wieder hinzu, nutzt es die behaltenen Daten.",
       "fix_flow": {
         "step": {
           "init": {
             "title": "AZD-Daten behalten oder löschen?",
-            "description": "Verlaufsdatenbank, gespeicherte Energy Scans, Netzwerkkarte, Routing-Verlauf, Journale, Exporte und Einstellungen von Advanced Zigbee Diagnostics sind noch gespeichert.",
+            "description": "Verlaufsdatenbank, gespeicherte Energy Scans, Netzwerkkarte, Routing-Verlauf, Journale, Exporte und Einstellungen von Advanced Zigbee Diagnostics sind noch gespeichert.\n\nStandard ist Behalten: Ignorierst du den Hinweis oder startest Home Assistant neu, wird nichts gelöscht. Fügst du AZD wieder hinzu, nutzt es die behaltenen Daten.",
             "menu_options": {
               "keep": "Daten behalten",
               "delete": "Daten löschen …"
@@ -201,12 +200,11 @@
     },
     "instance_data_left": {
       "title": "Daten der entfernten Zigbee2MQTT-Instanz {name} übrig",
-      "description": "Der Eintrag {name} von Advanced Zigbee Diagnostics (Instanz {instance_id}) wurde entfernt; andere Einträge bleiben. Seine Daten sind noch da: Verlauf von {devices} Geräten mit {events} Ereignissen und rund {values} Messwerten, dazu {entries} Einträge in den Statusdateien (Routing, Netzwerkkarte, Journale, Energy Scans und mehr).\n\nStandard ist Behalten: Ignorierst du den Hinweis oder startest Home Assistant neu, wird nichts gelöscht. Fügst du die Instanz wieder hinzu, macht sie mit den behaltenen Daten weiter.",
       "fix_flow": {
         "step": {
           "init": {
             "title": "Daten von {name} behalten oder löschen?",
-            "description": "Verlauf und gespeicherter Zustand der entfernten Instanz {name} ({instance_id}) sind noch gespeichert. Die Daten der anderen Instanzen sind nicht betroffen.",
+            "description": "Verlauf und gespeicherter Zustand der entfernten Instanz {name} ({instance_id}) sind noch gespeichert. Die Daten der anderen Instanzen sind nicht betroffen.\n\nStandard ist Behalten: Ignorierst du den Hinweis oder startest Home Assistant neu, wird nichts gelöscht. Fügst du die Instanz wieder hinzu, macht sie mit den behaltenen Daten weiter.",
             "menu_options": {
               "keep": "Daten behalten",
               "delete": "Daten dieser Instanz löschen …"

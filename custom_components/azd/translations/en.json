@@ -172,12 +172,11 @@
     },
     "data_left": {
       "title": "Advanced Zigbee Diagnostics data left after removal",
-      "description": "The last Advanced Zigbee Diagnostics entry was removed. Its data is still there ({size}, folder {path}):\n\n{content}\n\nKeeping is the default: if you ignore this notice or restart Home Assistant, nothing is deleted. If you add AZD again, it uses the kept data.",
       "fix_flow": {
         "step": {
           "init": {
             "title": "Keep or delete the AZD data?",
-            "description": "History database, saved energy scans, network map, routing history, journals, exports and settings of Advanced Zigbee Diagnostics are still stored.",
+            "description": "History database, saved energy scans, network map, routing history, journals, exports and settings of Advanced Zigbee Diagnostics are still stored.\n\nKeeping is the default: if you ignore this notice or restart Home Assistant, nothing is deleted. If you add AZD again, it uses the kept data.",
             "menu_options": {
               "keep": "Keep the data",
               "delete": "Delete the data…"
@@ -201,12 +200,11 @@
     },
     "instance_data_left": {
       "title": "Data of the removed Zigbee2MQTT instance {name} left",
-      "description": "The Advanced Zigbee Diagnostics entry {name} (instance {instance_id}) was removed; other entries remain. Its data is still there: history of {devices} devices with {events} events and about {values} measurements, plus {entries} entries in the state files (routing, network map, journals, energy scans and more).\n\nKeeping is the default: if you ignore this notice or restart Home Assistant, nothing is deleted. If you add the instance again, it carries on with the kept data.",
       "fix_flow": {
         "step": {
           "init": {
             "title": "Keep or delete the data of {name}?",
-            "description": "The history and the saved state of the removed instance {name} ({instance_id}) are still stored. The data of the other instances is not affected.",
+            "description": "The history and the saved state of the removed instance {name} ({instance_id}) are still stored. The data of the other instances is not affected.\n\nKeeping is the default: if you ignore this notice or restart Home Assistant, nothing is deleted. If you add the instance again, it carries on with the kept data.",
             "menu_options": {
               "keep": "Keep the data",
               "delete": "Delete the data of this instance…"

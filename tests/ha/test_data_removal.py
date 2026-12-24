@@ -15,6 +15,7 @@ from typing import Any
 from unittest.mock import patch
 
 import pytest
+from homeassistant.components.repairs import repairs_flow_manager
 from homeassistant.config_entries import SOURCE_IGNORE
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import issue_registry as ir
@@ -203,9 +204,10 @@ async def _setup(hass: HomeAssistant, base: str, instance: str) -> Any:
     return entry
 
 
-async def _flow(hass: HomeAssistant, step: str) -> tuple[Any, dict[str, Any]]:
+async def _flow(hass: HomeAssistant, step: str) -> tuple[Any, Any]:
     assert await async_setup_component(hass, "repairs", {})
-    manager = hass.data["repairs"]["flow_manager"]
+    manager = repairs_flow_manager(hass)
+    assert manager is not None
     result = await manager.async_init(DOMAIN, context={"issue_id": ISSUE_DATA_LEFT})
     assert result["type"] == "menu"
     assert result["menu_options"] == ["keep", "delete"]

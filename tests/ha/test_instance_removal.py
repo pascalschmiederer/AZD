@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any
 from unittest.mock import patch
 
+from homeassistant.components.repairs import repairs_flow_manager
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.setup import async_setup_component
@@ -88,9 +89,10 @@ def _issue(hass: HomeAssistant, instance_id: str = GONE) -> ir.IssueEntry | None
     return ir.async_get(hass).async_get_issue(DOMAIN, issue_id(instance_id))
 
 
-async def _flow(hass: HomeAssistant, step: str) -> tuple[Any, dict[str, Any]]:
+async def _flow(hass: HomeAssistant, step: str) -> tuple[Any, Any]:
     assert await async_setup_component(hass, "repairs", {})
-    manager = hass.data["repairs"]["flow_manager"]
+    manager = repairs_flow_manager(hass)
+    assert manager is not None
     result = await manager.async_init(DOMAIN, context={"issue_id": issue_id(GONE)})
     assert result["type"] == "menu"
     assert result["menu_options"] == ["keep", "delete"]
@@ -201,7 +203,8 @@ async def test_deleting_all_data_withdraws_the_instance_issue(
     await hass.async_block_till_done()
     assert _issue(hass, STAYS) is None  # the last one gets the issue for all data
     assert await async_setup_component(hass, "repairs", {})
-    manager = hass.data["repairs"]["flow_manager"]
+    manager = repairs_flow_manager(hass)
+    assert manager is not None
     result = await manager.async_init(DOMAIN, context={"issue_id": ISSUE_DATA_LEFT})
     result = await manager.async_configure(result["flow_id"], {"next_step_id": "delete"})
     result = await manager.async_configure(result["flow_id"], {})
