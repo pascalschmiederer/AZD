@@ -1,0 +1,15 @@
+# Z-Stack (ZNP) byte stream examples for azd_collector, one transport chunk per line (hex).
+# Built from the MT specification and herdsman's AF_INCOMING_MSG / ZDO_SRC_RTG_IND definition;
+# not yet recorded on real hardware (that needs the collector in a live Zigbee2MQTT).
+# Each comment describes the chunk line(s) below it.
+# 1: route record of 0x1a2b via relay 0x3c4d
+fe0545c42b1a014d3cc5
+# 2: frame of 0x1a2b, lqi 96, handed over by 0x3c4d, radius 28 left
+fe174481000006002b1a010100600010203040070318010a4d3c1cbf
+# 3: frame of 0x3c4d direct (last hop = sender), lqi 180, radius 30; split over two chunks
+fe174481000006004d
+3c010100b40010203040070318010a4d3c1e29
+# 4: garbage, a frame with a broken checksum, then a broadcast of 0x3c4d (lqi 170, radius 29)
+00ff1234fe174481000006004d3c010100b40010203040070318010a4d3c1ed6fe174481000006004d3c010101aa0010203040070318010a4d3c1d35
+# 5: frame of 0x1a2b without trailer (firmware that appends nothing), lqi 90
+fe144481000006002b1a0101005a0010203040070318010aeb

@@ -1,0 +1,9 @@
+# Test harness for the Home Assistant integration (same choice as the previous project).
+# pytest-homeassistant is versioned like Home Assistant and pins it: 2026.11.0 is
+# Home Assistant 2026.11.0 on Python 3.14. The minimum supported version is in hacs.json.
+# The bluetooth extra pins the habluetooth version its autouse fixtures patch.
+pytest-homeassistant[bluetooth]==2026.11.0
+pytest-timeout
+# The panel is registered through Home Assistant's frontend component; its library is what a
+# real Home Assistant installs for it (the version its manifest names).
+home-assistant-frontend==20261028.4

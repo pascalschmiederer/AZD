@@ -1,0 +1,27 @@
+{
+  "name": "azd-collector",
+  "version": "1.0.0-beta.1",
+  "private": true,
+  "description": "Zigbee2MQTT extension of Advanced Zigbee Diagnostics: reports raw radio and request events (collector contract v1).",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "node --experimental-strip-types --no-warnings=ExperimentalWarning --test --test-reporter=spec test/*.test.ts",
+    "build": "esbuild src/index.ts --bundle --platform=node --format=cjs --target=node20 --keep-names --legal-comments=inline \"--footer:js=module.exports = module.exports.default;\" --outfile=$AZD_BUILD_OUT",
+    "lint": "biome check src test",
+    "format": "biome format --write src test"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.11",
+    "@types/node": "22.20.8",
+    "ajv": "8.20.0",
+    "esbuild": "0.28.2",
+    "mqtt": "5.18.1",
+    "typescript": "7.1.2",
+    "zigbee-herdsman": "11.4.2",
+    "zigbee-herdsman-11.3": "npm:zigbee-herdsman@11.3.0"
+  }
+}

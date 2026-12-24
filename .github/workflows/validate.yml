@@ -1,0 +1,146 @@
+name: Validate
+
+# hassfest, the HACS check, the frontend (lint, types, unit tests, bundles, browser tests in
+# Chromium) and the collector. Same commands as scripts/frontend-pruefen.sh and
+# scripts/sammler-pruefen.sh, but Node runs directly instead of in a container.
+# Python checks: tests.yml.
+on:
+  push:
+  pull_request:
+  schedule:
+    # Weekly, so new versions of hassfest and the HACS check are seen without a change here.
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  hassfest:
+    name: hassfest
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: home-assistant/actions/hassfest@master
+
+  hacs:
+    name: HACS
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hacs/action@main
+        with:
+          category: integration
+
+  frontend:
+    name: frontend (lint, types, unit tests, bundles)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - name: Format and lint
+        run: npx --no-install biome check src test build.mjs
+      - name: Type check
+        run: npx --no-install tsc -p tsconfig.json
+      - name: Unit tests
+        run: npm test --silent
+      - name: Build and compare with the committed bundles
+        run: |
+          node build.mjs --out ../tmp/frontend/build --harness
+          status=0
+          for name in azd-panel.js azd-card.js; do
+            if ! cmp -s "../tmp/frontend/build/$name" "../custom_components/azd/frontend/$name"; then
+              echo "::error file=custom_components/azd/frontend/$name::does not match the source; rebuild with: bash scripts/frontend-pruefen.sh --build"
+              status=1
+            fi
+          done
+          exit "$status"
+
+  browser:
+    name: frontend browser tests (Chromium)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - name: Install Chromium for Playwright
+        run: npx --no-install playwright install --with-deps chromium
+      - name: Build the test harness
+        run: node build.mjs --out ../tmp/frontend/build --harness
+      - name: Browser tests
+        run: npx --no-install playwright test -c test/browser/playwright.config.ts --project=chromium
+
+  collector:
+    name: collector (lint, types, tests, build, bundle)
+    runs-on: ubuntu-latest
+    env:
+      AZD_BUILD_OUT: ${{ github.workspace }}/tmp/z2m/azd_collector.cjs
+      # load.mjs creates its stand-in folder under the repository's tmp/.
+      TMPDIR: ${{ github.workspace }}/tmp
+    defaults:
+      run:
+        working-directory: z2m_extension
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: z2m_extension/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - name: Format and lint
+        run: npx --no-install biome check src test
+      - name: Type check
+        run: npx --no-install tsc -p tsconfig.json
+      - name: Tests
+        run: npm test --silent
+      - name: Build
+        run: npm run build --silent
+      - name: Compare with the shipped bundle
+        run: |
+          if ! cmp -s "$AZD_BUILD_OUT" ../core/src/azd_core/bundles/azd_collector.cjs; then
+            echo "::error file=core/src/azd_core/bundles/azd_collector.cjs::does not match the source; take it over with: bash scripts/sammler-pruefen.sh --build"
+            exit 1
+          fi
+      # Load the build the way Zigbee2MQTT does, on every Node major version Zigbee2MQTT 2.x
+      # supports (^22.2.0 || ^24). Run outside z2m_extension/ so no node_modules is found,
+      # and require an empty stderr: a module warning would be a finding in the Zigbee2MQTT log.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.2.0"
+      - name: Load like Zigbee2MQTT (Node 22.2)
+        working-directory: tmp
+        run: |
+          node ../z2m_extension/test/load.mjs "$AZD_BUILD_OUT" 2> load.err || { cat load.err; exit 1; }
+          if [ -s load.err ]; then cat load.err; exit 1; fi
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Load like Zigbee2MQTT (Node 24)
+        working-directory: tmp
+        run: |
+          node ../z2m_extension/test/load.mjs "$AZD_BUILD_OUT" 2> load.err || { cat load.err; exit 1; }
+          if [ -s load.err ]; then cat load.err; exit 1; fi
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Load like Zigbee2MQTT (Node 22)
+        working-directory: tmp
+        run: |
+          node ../z2m_extension/test/load.mjs "$AZD_BUILD_OUT" 2> load.err || { cat load.err; exit 1; }
+          if [ -s load.err ]; then cat load.err; exit 1; fi

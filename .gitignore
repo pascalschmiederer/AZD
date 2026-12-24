@@ -1,0 +1,11 @@
+# Local contents of tmp/, including hidden files and sub folders, stay out of Git.
+/tmp/*
+# Only exception: the empty placeholder keeps the folder in Git.
+!/tmp/.gitkeep
+# Python build artefacts outside tmp/ (e.g. from an editable install).
+*.egg-info/
+__pycache__/
+# Node dependencies of the collector and the frontend live below tmp/; the project only holds a
+# link (scripts/sammler-pruefen.sh, scripts/frontend-pruefen.sh).
+/z2m_extension/node_modules
+/frontend/node_modules

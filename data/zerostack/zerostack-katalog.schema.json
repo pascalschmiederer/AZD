@@ -1,0 +1,690 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "zerostack-katalog.schema.json",
+  "title": "ZeroStack diagnostics catalog for AZD",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "format_version",
+    "source",
+    "notes",
+    "status_namespaces",
+    "status_codes",
+    "firmware",
+    "fault_patterns",
+    "heuristics"
+  ],
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "format_version": {
+      "type": "string",
+      "pattern": "^\\d+\\.\\d+\\.\\d+$"
+    },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "repository",
+        "commit",
+        "commit_date",
+        "manifest",
+        "license",
+        "license_files",
+        "firmware_license_note"
+      ],
+      "properties": {
+        "repository": {
+          "type": "string",
+          "pattern": "^https://github\\.com/"
+        },
+        "commit": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{40}$"
+        },
+        "commit_date": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$"
+        },
+        "manifest": {
+          "type": "string"
+        },
+        "license": {
+          "const": "Apache-2.0"
+        },
+        "license_files": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1
+        },
+        "firmware_license_note": {
+          "$ref": "#/$defs/text"
+        }
+      }
+    },
+    "notes": {
+      "$ref": "#/$defs/text"
+    },
+    "status_namespaces": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "value_space",
+          "layer",
+          "name_prefix",
+          "title",
+          "explanation",
+          "sources"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/$defs/id"
+          },
+          "value_space": {
+            "enum": [
+              "zstack",
+              "zigbee_spec",
+              "ember"
+            ]
+          },
+          "layer": {
+            "type": "string"
+          },
+          "name_prefix": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "$ref": "#/$defs/text"
+          },
+          "explanation": {
+            "$ref": "#/$defs/text"
+          },
+          "sources": {
+            "$ref": "#/$defs/sources"
+          },
+          "counting_note": {
+            "$ref": "#/$defs/text"
+          },
+          "external_references": {
+            "$ref": "#/$defs/external_references"
+          }
+        }
+      }
+    },
+    "status_codes": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "namespace",
+          "value",
+          "hex",
+          "name",
+          "title",
+          "explanation",
+          "azd_refs",
+          "sources"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^status\\.[a-z_]+\\.0x[0-9A-F]{2}$"
+          },
+          "namespace": {
+            "$ref": "#/$defs/id"
+          },
+          "value": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 255
+          },
+          "hex": {
+            "type": "string",
+            "pattern": "^0x[0-9A-F]{2}$"
+          },
+          "name": {
+            "type": "string",
+            "pattern": "^[A-Z][A-Z0-9_]*$"
+          },
+          "title": {
+            "$ref": "#/$defs/text"
+          },
+          "explanation": {
+            "$ref": "#/$defs/text"
+          },
+          "azd_refs": {
+            "$ref": "#/$defs/azd_refs"
+          },
+          "sources": {
+            "$ref": "#/$defs/sources"
+          },
+          "counting_note": {
+            "$ref": "#/$defs/text"
+          },
+          "external_references": {
+            "$ref": "#/$defs/external_references"
+          },
+          "value_space_notes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "explanation",
+                "related_status_codes",
+                "sources"
+              ],
+              "properties": {
+                "explanation": {
+                  "$ref": "#/$defs/text"
+                },
+                "related_status_codes": {
+                  "$ref": "#/$defs/id_list"
+                },
+                "sources": {
+                  "$ref": "#/$defs/sources"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "firmware": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "families",
+        "releases",
+        "changes"
+      ],
+      "properties": {
+        "families": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "title",
+              "explanation",
+              "sources"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^fw\\.[a-z0-9_]+$"
+              },
+              "title": {
+                "$ref": "#/$defs/text"
+              },
+              "explanation": {
+                "$ref": "#/$defs/text"
+              },
+              "sources": {
+                "$ref": "#/$defs/sources"
+              }
+            }
+          }
+        },
+        "releases": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "family",
+              "version",
+              "release_date",
+              "title",
+              "explanation",
+              "sources"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^fw\\.[a-z0-9_]+\\.[a-z0-9_.]+$"
+              },
+              "family": {
+                "type": "string"
+              },
+              "version": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "pattern": "^\\d+\\.\\d+\\.\\d+$"
+              },
+              "release_date": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+              },
+              "title": {
+                "$ref": "#/$defs/text"
+              },
+              "explanation": {
+                "$ref": "#/$defs/text"
+              },
+              "sources": {
+                "$ref": "#/$defs/sources"
+              }
+            }
+          }
+        },
+        "changes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "applies_from",
+              "title",
+              "explanation",
+              "related_status_codes",
+              "related_heuristics",
+              "azd_refs",
+              "sources"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^fwchange\\."
+              },
+              "applies_from": {
+                "type": "string"
+              },
+              "title": {
+                "$ref": "#/$defs/text"
+              },
+              "explanation": {
+                "$ref": "#/$defs/text"
+              },
+              "related_status_codes": {
+                "$ref": "#/$defs/id_list"
+              },
+              "related_heuristics": {
+                "$ref": "#/$defs/id_list"
+              },
+              "azd_refs": {
+                "$ref": "#/$defs/azd_refs"
+              },
+              "sources": {
+                "$ref": "#/$defs/sources"
+              }
+            }
+          }
+        }
+      }
+    },
+    "fault_patterns": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "upstream_id",
+          "upstream_code",
+          "upstream_status_label",
+          "upstream_severity",
+          "title",
+          "explanation",
+          "related_status_codes",
+          "log_patterns",
+          "log_patterns_note",
+          "upstream_remediation_key",
+          "related_heuristics",
+          "applicability",
+          "azd_refs",
+          "sources"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^fault\\."
+          },
+          "upstream_id": {
+            "type": "string"
+          },
+          "upstream_code": {
+            "type": "string"
+          },
+          "upstream_status_label": {
+            "type": "string"
+          },
+          "upstream_severity": {
+            "enum": [
+              "critical",
+              "warning",
+              "info"
+            ]
+          },
+          "title": {
+            "$ref": "#/$defs/text"
+          },
+          "explanation": {
+            "$ref": "#/$defs/text"
+          },
+          "related_status_codes": {
+            "$ref": "#/$defs/id_list"
+          },
+          "log_patterns": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "log_patterns_note": {
+            "$ref": "#/$defs/text"
+          },
+          "upstream_remediation_key": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "related_heuristics": {
+            "$ref": "#/$defs/id_list"
+          },
+          "applicability": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "firmware_ref",
+                "relation",
+                "basis",
+                "sources"
+              ],
+              "properties": {
+                "firmware_ref": {
+                  "type": "string",
+                  "pattern": "^fw\\."
+                },
+                "relation": {
+                  "enum": [
+                    "affected_reported",
+                    "resolved_reported",
+                    "fix_announced",
+                    "stack_scope"
+                  ]
+                },
+                "basis": {
+                  "const": "upstream_claim"
+                },
+                "sources": {
+                  "$ref": "#/$defs/sources"
+                }
+              }
+            }
+          },
+          "azd_refs": {
+            "$ref": "#/$defs/azd_refs"
+          },
+          "sources": {
+            "$ref": "#/$defs/sources"
+          }
+        }
+      }
+    },
+    "heuristics": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "classification",
+          "upstream_id",
+          "registry",
+          "origin",
+          "integration_scope",
+          "upstream_severity",
+          "title",
+          "explanation",
+          "parameters",
+          "related_status_codes",
+          "azd_refs",
+          "sources"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^heuristic\\.[a-z_]+\\."
+          },
+          "classification": {
+            "const": "heuristic"
+          },
+          "upstream_id": {
+            "type": "string"
+          },
+          "registry": {
+            "enum": [
+              "field_finding",
+              "startup_issue",
+              "remediation",
+              "wire_fault",
+              "firmware_fingerprint"
+            ]
+          },
+          "origin": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "path",
+              "marker",
+              "context"
+            ],
+            "properties": {
+              "path": {
+                "type": "string"
+              },
+              "marker": {
+                "type": "string",
+                "minLength": 1
+              },
+              "context": {
+                "type": "string"
+              }
+            }
+          },
+          "integration_scope": {
+            "enum": [
+              "planned_passive",
+              "reference_only",
+              "excluded_by_decision"
+            ]
+          },
+          "exclusion_reason": {
+            "$ref": "#/$defs/text"
+          },
+          "upstream_severity": {
+            "enum": [
+              "critical",
+              "warning",
+              "info",
+              "conditional",
+              "unspecified"
+            ]
+          },
+          "title": {
+            "$ref": "#/$defs/text"
+          },
+          "explanation": {
+            "$ref": "#/$defs/text"
+          },
+          "parameters": {
+            "type": "object"
+          },
+          "related_status_codes": {
+            "$ref": "#/$defs/id_list"
+          },
+          "azd_refs": {
+            "$ref": "#/$defs/azd_refs"
+          },
+          "id_template": {
+            "type": "string"
+          },
+          "sources": {
+            "$ref": "#/$defs/sources"
+          }
+        },
+        "if": {
+          "properties": {
+            "integration_scope": {
+              "const": "excluded_by_decision"
+            }
+          }
+        },
+        "then": {
+          "required": [
+            "exclusion_reason"
+          ]
+        },
+        "else": {
+          "not": {
+            "required": [
+              "exclusion_reason"
+            ]
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]*$"
+    },
+    "id_list": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "uniqueItems": true
+    },
+    "azd_refs": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^Z-\\d{3}$"
+      },
+      "uniqueItems": true
+    },
+    "text": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "de",
+        "en"
+      ],
+      "properties": {
+        "de": {
+          "type": "string",
+          "minLength": 1
+        },
+        "en": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "sources": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "path",
+          "line",
+          "anchor"
+        ],
+        "properties": {
+          "path": {
+            "type": "string",
+            "minLength": 1
+          },
+          "line": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "anchor": {
+            "type": "string",
+            "minLength": 1
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      }
+    },
+    "external_references": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "repository",
+          "commit",
+          "path",
+          "line",
+          "anchor",
+          "license",
+          "note"
+        ],
+        "properties": {
+          "repository": {
+            "type": "string",
+            "pattern": "^https://github\\.com/"
+          },
+          "commit": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{40}$"
+          },
+          "path": {
+            "type": "string",
+            "minLength": 1
+          },
+          "line": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "anchor": {
+            "type": "string",
+            "minLength": 1
+          },
+          "license": {
+            "type": "string",
+            "minLength": 1
+          },
+          "note": {
+            "$ref": "#/$defs/text"
+          }
+        }
+      }
+    }
+  }
+}

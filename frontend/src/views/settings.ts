@@ -1,0 +1,349 @@
+// Settings over the existing API: instances (shown; HA manages them on its integrations
+// page), storage retention and size, export and system state.
+
+import { css, html, nothing, type TemplateResult } from "lit";
+import { followLink } from "../components/links.ts";
+import { SafeElement } from "../components/safe-element.ts";
+import {
+    mdiCogOutline,
+    mdiDatabaseExportOutline,
+    mdiDatabaseOutline,
+    mdiInformationOutline,
+    mdiPuzzleOutline,
+    mdiServerNetwork,
+    mdiStethoscope,
+    mdiZigbee,
+} from "../icons.ts";
+import type { SettingsSection } from "../router.ts";
+import { shared } from "../styles.ts";
+import { ask, describeError, loadingLine } from "./actions.ts";
+
+/** Unit text key per storage setting; a setting without one is shown as raw value. */
+const STORAGE_UNITS: Record<string, string> = {
+    raw_retention_hours: "unit.hours",
+    rollup_5m_retention_days: "unit.days",
+    rollup_1h_retention_days: "unit.days",
+    event_retention_days: "unit.days",
+    max_size_mb: "unit.mb",
+    flush_interval_s: "unit.seconds",
+    buffer_limit: "unit.values",
+};
+
+/** Key of `effective_retention` per retention setting (docs/DATENMODELL.md). */
+const EFFECTIVE_KEYS: Record<string, string> = {
+    raw_retention_hours: "raw_hours",
+    rollup_5m_retention_days: "rollup_5m_days",
+    rollup_1h_retention_days: "rollup_1h_days",
+    event_retention_days: "event_days",
+};
+
+type Message = { kind: "ok" | "error"; text: string } | null;
+
+export class AzdSettings extends SafeElement {
+    static override properties = {
+        ...SafeElement.properties,
+        section: { type: String },
+        storageDraft: { state: true },
+        storageMessage: { state: true },
+    };
+    section: SettingsSection | undefined;
+    storageDraft: Record<string, string> | null = null;
+    storageMessage: Message = null;
+
+    static override styles = [
+        shared,
+        css`
+            .layout {
+                display: grid;
+                grid-template-columns: 240px minmax(0, 1fr);
+                gap: 16px;
+                align-items: start;
+            }
+            @media (max-width: 870px) {
+                .layout {
+                    grid-template-columns: minmax(0, 1fr);
+                }
+            }
+            nav.sections {
+                display: flex;
+                flex-direction: column;
+                gap: 2px;
+            }
+            @media (max-width: 870px) {
+                nav.sections {
+                    flex-direction: row;
+                    flex-wrap: wrap;
+                    gap: 8px;
+                }
+            }
+            nav.sections a {
+                display: flex;
+                align-items: center;
+                gap: 12px;
+                min-height: 44px;
+                padding: 0 12px;
+                border-radius: 10px;
+                color: var(--primary-text-color, #212121);
+                text-decoration: none;
+            }
+            nav.sections a[aria-current="page"] {
+                background: var(--sidebar-selected-background-color, rgba(3, 169, 244, 0.12));
+                color: var(--primary-color, #03a9f4);
+                font-weight: 500;
+            }
+            .stack {
+                display: flex;
+                flex-direction: column;
+                gap: 16px;
+            }
+            .inst {
+                display: flex;
+                gap: 12px;
+                align-items: flex-start;
+                justify-content: space-between;
+                flex-wrap: wrap;
+                padding: 12px 0;
+                border-bottom: 1px solid var(--divider-color, #e0e0e0);
+            }
+            .inst:last-child {
+                border-bottom: none;
+            }
+            .inst .meta {
+                display: flex;
+                flex-direction: column;
+                gap: 4px;
+                min-width: 0;
+            }
+            .actions {
+                display: flex;
+                gap: 8px;
+                flex-wrap: wrap;
+                align-items: center;
+            }
+            form {
+                display: grid;
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+                gap: 12px 16px;
+            }
+            form .full {
+                grid-column: 1 / -1;
+            }
+            @media (max-width: 600px) {
+                form {
+                    grid-template-columns: minmax(0, 1fr);
+                }
+            }
+        `,
+    ];
+
+    protected renderSafe(): TemplateResult {
+        const { i18n, platform } = this.ctx;
+        const section = this.section ?? "instances";
+        const sections: Array<{ id: SettingsSection; label: string; icon: string }> = [
+            { id: "instances", label: i18n.t("settings.instances"), icon: mdiServerNetwork },
+            { id: "storage", label: i18n.t("settings.storage"), icon: mdiDatabaseOutline },
+            { id: "export", label: i18n.t("settings.export"), icon: mdiDatabaseExportOutline },
+            { id: "system", label: i18n.t("settings.system"), icon: mdiStethoscope },
+            { id: "profiles", label: i18n.t("settings.profiles"), icon: mdiCogOutline },
+            { id: "z2m", label: i18n.t("settings.z2m"), icon: mdiZigbee },
+            { id: "collector", label: i18n.t("settings.collector"), icon: mdiPuzzleOutline },
+            { id: "info", label: i18n.t("settings.info"), icon: mdiInformationOutline },
+        ];
+        return html`<div class="layout">
+            <nav class="sections" aria-label=${i18n.t("nav.settings")}>
+                ${sections.map(
+                    (s) => html`<a
+                        href=${`${platform.basePath}/settings/${s.id}`}
+                        aria-current=${section === s.id ? "page" : "false"}
+                        @click=${(e: MouseEvent) => followLink(this.ctx, e, { view: "settings", section: s.id })}
+                        ><azd-icon .path=${s.icon}></azd-icon>${s.label}</a
+                    >`,
+                )}
+            </nav>
+            <div class="stack">${this.renderSection(section)}</div>
+        </div>`;
+    }
+
+    private renderSection(section: SettingsSection): TemplateResult {
+        if (section === "storage") return this.renderStorage();
+        if (section === "export") return html`<azd-export .ctx=${this.ctx} .rev=${this.rev}></azd-export>`;
+        if (section === "system")
+            return html`<azd-system-status .ctx=${this.ctx} .rev=${this.rev}></azd-system-status>`;
+        // The same editor as under Diagnose → Profile (real test 2026-12-23).
+        if (section === "profiles")
+            return html`<azd-profile-editor .ctx=${this.ctx} .rev=${this.rev}></azd-profile-editor>`;
+        if (section === "collector") return this.renderCollector();
+        if (section === "z2m") return this.renderZ2m();
+        if (section === "info") return html`<azd-info .ctx=${this.ctx} .rev=${this.rev}></azd-info>`;
+        return this.renderInstances();
+    }
+
+    /** Log level and restart of Zigbee2MQTT: settings, not on the overview (real test 2026-12-23). */
+    private renderZ2m(): TemplateResult {
+        const { i18n, store } = this.ctx;
+        const status = store.status.state;
+        if (!status.data) return loadingLine(this.ctx, status.error);
+        return html`${status.data.instances.map(
+            (instance) => html`<azd-card .heading=${instance.name}>
+                <p class="muted small">${i18n.t("settings.z2m.help")}</p>
+                ${
+                    instance.bridge?.received
+                        ? html`<azd-bridge-actions .ctx=${this.ctx} .rev=${this.rev} .instance=${instance}></azd-bridge-actions>`
+                        : html`<p class="muted">${i18n.t("bridge.no_data")}</p>`
+                }
+            </azd-card>`,
+        )}`;
+    }
+
+    /** Install, update and remove the collector: actions live here, not in the overview. */
+    private renderCollector(): TemplateResult {
+        const { i18n, store } = this.ctx;
+        const status = store.status.state;
+        if (!status.data) return loadingLine(this.ctx, status.error);
+        return html`${status.data.instances.map(
+            (instance) => html`<azd-card .heading=${instance.name}>
+                <p class="muted small">${i18n.t("settings.collector.help")}</p>
+                <azd-collector-install .ctx=${this.ctx} .rev=${this.rev} .instance=${instance}></azd-collector-install>
+            </azd-card>`,
+        )}`;
+    }
+
+    // -- instances -----------------------------------------------------------------------
+
+    private renderInstances(): TemplateResult {
+        const { i18n, store } = this.ctx;
+        const source = store.instances.state;
+        const status = store.status.state.data;
+        return html`
+            <azd-card .heading=${i18n.t("settings.instances")} class=${source.stale ? "stale" : ""}>
+                <p class="muted">${i18n.t("instances.ha_hint")} <a href="/config/integrations/integration/azd">${i18n.t("instances.ha_link")}</a></p>
+                ${source.data === undefined ? loadingLine(this.ctx, source.error, { reason: "none" }) : nothing}
+                ${source.data?.length === 0 ? html`<p class="muted">${i18n.t("instances.empty")}</p>` : nothing}
+                ${(source.data ?? []).map((instance) => {
+                    const live = status?.instances.find((i) => i.id === instance.id);
+                    const connected = live?.connection?.connected;
+                    return html`<div class="inst">
+                        <div class="meta">
+                            <strong>${instance.name}</strong>
+                            <span class="muted small">${i18n.t("instances.base_topic")}: ${instance.base_topic}</span>
+                            <span class="badge"
+                                ><span class="dot ${connected === undefined ? "unknown" : connected ? "ok" : "bad"}"></span
+                                >${connected === undefined ? i18n.t("infra.mqtt.none") : connected ? i18n.t("infra.mqtt.connected") : i18n.t("infra.mqtt.down")}</span
+                            >
+                        </div>
+                    </div>`;
+                })}
+            </azd-card>
+        `;
+    }
+
+    // -- storage -------------------------------------------------------------------------
+
+    private renderStorage(): TemplateResult {
+        const { i18n, platform, store } = this.ctx;
+        const source = store.storage.state;
+        const data = source.data;
+        if (!data) {
+            return html`<azd-card .heading=${i18n.t("settings.storage")}>${loadingLine(this.ctx, source.error, { reason: "none" })}</azd-card>`;
+        }
+        const draft =
+            this.storageDraft ?? Object.fromEntries(Object.entries(data.settings).map(([k, v]) => [k, String(v)]));
+        const keys = Object.keys(data.limits);
+        const unit = (key: string) => (STORAGE_UNITS[key] ? i18n.t(STORAGE_UNITS[key]) : i18n.t("unit.raw"));
+        return html`<azd-card .heading=${i18n.t("settings.storage")} class=${source.stale ? "stale" : ""}>
+            <p class="muted">${i18n.t("storage.intro")}</p>
+            ${platform.canWrite ? nothing : html`<p class="muted">${i18n.t("state.read_only")}</p>`}
+            <form @submit=${(e: Event) => this.saveStorage(e)}>
+                ${keys.map((key) => {
+                    const limit = data.limits[key];
+                    const label = i18n.textOr(`storage.setting.${key}`, key);
+                    const effective = data.effective_retention?.[EFFECTIVE_KEYS[key] ?? ""];
+                    return html`<label class="field"
+                        >${label} (${unit(key)})<input
+                            type="number"
+                            name=${key}
+                            min=${limit?.min ?? ""}
+                            max=${limit?.max ?? ""}
+                            step="1"
+                            ?disabled=${!platform.canWrite}
+                            .value=${draft[key] ?? ""}
+                            @input=${(e: Event) => {
+                                this.storageDraft = { ...draft, [key]: (e.target as HTMLInputElement).value };
+                            }}
+                        /><span class="hint"
+                            >${i18n.t("storage.range", { min: i18n.number(limit?.min ?? 0), max: i18n.number(limit?.max ?? 0), unit: unit(key) })}</span
+                        >${
+                            typeof effective === "number"
+                                ? html`<span class="hint" role="note"
+                                      >${i18n.t("storage.effective", { value: i18n.number(effective), unit: unit(key) })}</span
+                                  >`
+                                : nothing
+                        }</label
+                    >`;
+                })}
+                ${
+                    platform.canWrite
+                        ? html`<div class="full actions">
+                              <button class="btn" type="submit" ?disabled=${this.busy || !this.storageDraft}>${i18n.t("action.save")}</button>
+                              ${
+                                  this.storageDraft
+                                      ? html`<button class="btn secondary" type="button" @click=${() => {
+                                            this.storageDraft = null;
+                                            this.storageMessage = null;
+                                        }}>${i18n.t("action.reset")}</button>`
+                                      : nothing
+                              }
+                          </div>`
+                        : nothing
+                }
+                ${this.storageMessage ? html`<p class="full ${this.storageMessage.kind === "error" ? "error-box" : ""}" role="status">${this.storageMessage.text}</p>` : nothing}
+            </form>
+        </azd-card>`;
+    }
+
+    private async saveStorage(event: Event): Promise<void> {
+        event.preventDefault();
+        const draft = this.storageDraft;
+        const current = this.ctx.store.storage.state.data;
+        if (!draft || !current || this.busy) return;
+        const changes: Record<string, number> = {};
+        for (const [key, value] of Object.entries(draft)) {
+            const number = Number(value);
+            if (value.trim() === "" || !Number.isInteger(number)) {
+                this.storageMessage = { kind: "error", text: this.ctx.i18n.t("storage.invalid") };
+                return;
+            }
+            if (current.settings[key] !== number) changes[key] = number;
+        }
+        if (Object.keys(changes).length === 0) {
+            this.storageDraft = null;
+            return;
+        }
+        const shorter = Object.entries(changes).some(
+            ([key, value]) => key.includes("retention") && value < (current.settings[key] ?? value),
+        );
+        if (shorter) {
+            const { i18n } = this.ctx;
+            const title = i18n.t("storage.shorter_title");
+            if (
+                !(await ask(this.ctx, {
+                    title,
+                    text: i18n.t("storage.shorter_text"),
+                    confirm: i18n.t("action.save"),
+                    danger: true,
+                }))
+            )
+                return;
+        }
+        await this.whileBusy(async () => {
+            try {
+                await this.ctx.platform.client.call("storage/settings/update", changes);
+                this.storageDraft = null;
+                this.storageMessage = { kind: "ok", text: this.ctx.i18n.t("storage.saved") };
+                await this.ctx.store.storage.refresh();
+            } catch (err) {
+                this.storageMessage = { kind: "error", text: describeError(this.ctx.i18n, err) };
+            }
+        });
+    }
+}

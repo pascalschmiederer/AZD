@@ -1,0 +1,766 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://azd.invalid/schemas/export_v1.json",
+  "title": "AZD pseudonymized diagnostic export, format azd.export v1",
+  "description": "Positive list of every field (docs/EXPORTFORMAT.md). additionalProperties is false everywhere except in Zigbee2MQTT message payloads, which have their own positive lists per topic.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format", "format_version", "model_schema_version", "generator", "notice", "time", "selection", "omitted", "truncated"],
+  "properties": {
+    "format": {"const": "azd.export"},
+    "format_version": {"const": 1},
+    "model_schema_version": {"type": "integer"},
+    "generator": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "version"],
+      "properties": {"name": {"const": "AZD"}, "version": {"type": "string"}}
+    },
+    "notice": {"type": "string"},
+    "time": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["mode", "unit", "start", "end"],
+      "properties": {
+        "mode": {"enum": ["relative", "absolute"]},
+        "unit": {"const": "ms"},
+        "start": {"type": "integer"},
+        "end": {"type": "integer"}
+      }
+    },
+    "selection": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["origin", "data", "devices", "presence_sensitive", "switching", "statistics_resolution"],
+      "properties": {
+        "origin": {"enum": ["live", "recording", "database"]},
+        "data": {"type": "array", "items": {"$ref": "#/$defs/dataKind"}},
+        "devices": {"enum": ["all", "selected"]},
+        "presence_sensitive": {"enum": ["removed", "included"]},
+        "switching": {"enum": ["summary_only", "included"]},
+        "statistics_resolution": {"enum": ["5m", "1h", null]}
+      }
+    },
+    "network": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {"const": "N-001"},
+        "zigbee2mqtt_version": {"$ref": "#/$defs/optToken"},
+        "coordinator": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "device": {"anyOf": [{"$ref": "#/$defs/deviceId"}, {"type": "null"}]},
+            "type": {"$ref": "#/$defs/optToken"},
+            "revision": {"$ref": "#/$defs/optToken"}
+          }
+        },
+        "channel": {"type": ["integer", "null"]},
+        "log_level": {"$ref": "#/$defs/optToken"},
+        "permit_join": {"type": ["boolean", "null"]},
+        "permit_join_end": {"type": ["integer", "null"]},
+        "restart_required": {"type": ["boolean", "null"]},
+        "availability_enabled": {"type": ["boolean", "null"]},
+        "last_seen_enabled": {"type": ["boolean", "null"]},
+        "state": {"enum": ["online", "offline", null]},
+        "state_at": {"type": ["integer", "null"]},
+        "counts": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "devices": {"type": ["integer", "null"]},
+            "routers": {"type": ["integer", "null"]},
+            "end_devices": {"type": ["integer", "null"]},
+            "offline": {"type": ["integer", "null"]},
+            "groups": {"type": ["integer", "null"]}
+          }
+        }
+      }
+    },
+    "devices": {"type": "array", "items": {"$ref": "#/$defs/device"}},
+    "groups": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "number", "members", "scenes"],
+        "properties": {
+          "id": {"$ref": "#/$defs/groupId"},
+          "number": {"type": "integer"},
+          "members": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {"device": {"$ref": "#/$defs/deviceId"}, "endpoint": {"type": ["integer", "null"]}}
+            }
+          },
+          "scenes": {"$ref": "#/$defs/sceneIds"}
+        }
+      }
+    },
+    "availability": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["device", "state", "at"],
+        "properties": {
+          "device": {"$ref": "#/$defs/deviceId"},
+          "state": {"enum": ["online", "offline"]},
+          "at": {"type": ["integer", "null"]}
+        }
+      }
+    },
+    "state": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["device", "at", "linkquality", "last_seen", "battery_low"],
+        "properties": {
+          "device": {"$ref": "#/$defs/deviceId"},
+          "at": {"type": ["integer", "null"]},
+          "linkquality": {"type": ["integer", "null"], "minimum": 0, "maximum": 255},
+          "last_seen": {"type": ["integer", "null"]},
+          "battery_low": {"type": ["boolean", "null"]}
+        }
+      }
+    },
+    "observations": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["device", "kind", "unit", "points"],
+        "properties": {
+          "device": {"$ref": "#/$defs/deviceId"},
+          "kind": {"$ref": "#/$defs/observationKind"},
+          "unit": {"$ref": "#/$defs/unit"},
+          "points": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["at", "value", "quality", "unavailable_reason"],
+              "properties": {
+                "at": {"type": "integer"},
+                "value": {"$ref": "#/$defs/observationValue"},
+                "quality": {"enum": ["good", "limited", "unreliable", null]},
+                "unavailable_reason": {"anyOf": [{"type": "null"}, {"const": "other"}, {"type": "string", "pattern": "^request ended with [a-z_]+$"}, {"type": "string", "pattern": "^no AF_DATA_CONFIRM \\([a-z_]+\\)$"}]}
+              }
+            }
+          }
+        }
+      }
+    },
+    "statistics": {
+      "anyOf": [
+        {"type": "null"},
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["resolution", "bucket_ms", "start", "end", "series", "gaps", "complete"],
+          "properties": {
+            "resolution": {"enum": ["5m", "1h"]},
+            "bucket_ms": {"type": "integer"},
+            "start": {"type": "integer"},
+            "end": {"type": "integer"},
+            "series": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["device", "kind", "unit", "summary", "buckets"],
+                "properties": {
+                  "device": {"$ref": "#/$defs/deviceId"},
+                  "kind": {"$ref": "#/$defs/observationKind"},
+                  "unit": {"$ref": "#/$defs/unit"},
+                  "summary": {"$ref": "#/$defs/aggregate"},
+                  "buckets": {
+                    "type": "array",
+                    "items": {
+                      "allOf": [{"$ref": "#/$defs/aggregate"}],
+                      "required": ["start"],
+                      "unevaluatedProperties": false,
+                      "properties": {"start": {"type": "integer"}}
+                    }
+                  }
+                }
+              }
+            },
+            "gaps": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["reason", "from", "to", "event"],
+                "properties": {
+                  "reason": {"enum": ["retention", "collector", "storage_buffer", "other"]},
+                  "from": {"type": ["integer", "null"]},
+                  "to": {"type": ["integer", "null"]},
+                  "event": {"anyOf": [{"$ref": "#/$defs/eventId"}, {"type": "null"}]}
+                }
+              }
+            },
+            "complete": {"type": "boolean"}
+          }
+        }
+      ]
+    },
+    "events": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "type", "at", "certainty", "summary", "devices", "details", "correlation_id"],
+        "properties": {
+          "id": {"$ref": "#/$defs/eventId"},
+          "type": {"enum": ["data_gap", "collector_restarted", "address_changed", "capability_changed", "recording_stopped", "coordinator_reset", "transport_failure", "stack_status", "rating_changed", "pairing_failed", "planned_interruption", "recovery_action", "infrastructure_problem", "mass_outage", "capture_disturbed", "communication_interrupted", "z2m_restarted", "stabilized", "test_failed"]},
+          "at": {"type": "integer"},
+          "certainty": {"enum": ["observed", "suspected"]},
+          "summary": {"type": "string"},
+          "devices": {"type": "array", "items": {"$ref": "#/$defs/deviceId"}},
+          "details": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "missing_batches": {"type": "integer"},
+              "after_seq": {"type": "integer"},
+              "dropped_observations": {"type": "integer"},
+              "dropped_events": {"type": "integer"},
+              "not_storable": {"type": "integer"},
+              "from": {"type": "integer"},
+              "to": {"type": "integer"},
+              "source": {"enum": ["storage_buffer", "collector", "collector_dropped", "collector_restart", "mqtt_disconnected", "transport_queue", "azd_stopped", "ash", "ezsp", null]},
+              "dropped_messages": {"type": "integer"},
+              "previous": {"anyOf": [{"$ref": "#/$defs/collectorId"}, {"type": "null"}]},
+              "current": {"anyOf": [{"$ref": "#/$defs/collectorId"}, {"type": "null"}]},
+              "from_nwk": {"$ref": "#/$defs/optNwk"},
+              "to_nwk": {"$ref": "#/$defs/optNwk"},
+              "capability": {"$ref": "#/$defs/optToken"},
+              "state": {"enum": ["available", "limited", "unsupported", "unknown", null]},
+              "reason": {"anyOf": [{"enum": ["duration", "size", null]}, {"type": "string", "pattern": "^[a-z_]{1,32}$"}, {"type": "integer", "minimum": 0, "maximum": 255}]},
+              "reason_name": {"enum": ["power_up", "external", "watchdog", "unknown", null]},
+              "expected": {"type": ["boolean", "null"]},
+              "transport_rev": {"$ref": "#/$defs/optByte"},
+              "product_id": {"$ref": "#/$defs/optByte"},
+              "major_rel": {"$ref": "#/$defs/optByte"},
+              "minor_rel": {"$ref": "#/$defs/optByte"},
+              "hw_rev": {"$ref": "#/$defs/optByte"},
+              "status": {"type": ["integer", "null"], "minimum": 0, "maximum": 65535},
+              "status_name": {"enum": ["network_up", "network_down", "not_joined", "channel_changed", "network_opened", "network_closed", "unknown", null]},
+              "from_level": {"enum": ["normal", "warning", "critical", null]},
+              "to_level": {"enum": ["normal", "warning", "critical", null]},
+              "category": {"enum": ["ok", "watch", "warning", "critical", "insufficient", "removed", null]},
+              "flags": {"type": "string", "pattern": "^$|^[a-z0-9_]{1,64}(,[a-z0-9_]{1,64}){0,63}$"},
+              "facts": {"type": "string", "pattern": "^$|^[a-z0-9_]{1,64}(,[a-z0-9_]{1,64}){0,63}$"},
+              "suspicions": {"type": "string", "pattern": "^$|^[a-z0-9_]{1,64}(,[a-z0-9_]{1,64}){0,63}$"},
+              "period_start": {"type": "integer"},
+              "period_end": {"type": "integer"},
+              "hysteresis_evaluations": {"type": ["integer", "null"], "minimum": 0},
+              "joined_at": {"type": "integer"},
+              "left_after_s": {"type": ["number", "null"]},
+              "pairing_leave_min_s": {"type": ["integer", "null"], "minimum": 0},
+              "pairing_leave_max_s": {"type": ["integer", "null"], "minimum": 0},
+              "operation": {"enum": ["energy_scan", null]},
+              "action": {"enum": ["z2m_start", null]},
+              "trigger": {"enum": ["after_scan", "after_interrupted_scan", null]},
+              "restored": {"type": "boolean"},
+              "recovered": {"type": "boolean"},
+              "duration_ms": {"type": ["integer", "null"], "minimum": 0},
+              "kind": {"enum": ["capture_disturbed", "z2m_offline", "coordinator_unresponsive", "mass_outage", "host_transport", null]},
+              "phase": {"enum": ["start", "end", null]},
+              "cause": {"enum": ["broker_disconnected", "no_collector_batch", "bridge_state_offline", "bridge_state_online", null]},
+              "last_batch_at": {"type": "integer"},
+              "first_offline": {"type": "integer"},
+              "sends": {"type": "integer"},
+              "failed": {"type": "integer"},
+              "srsp_timeouts": {"type": "integer"},
+              "offline_together": {"type": "integer"},
+              "needed": {"type": "integer"},
+              "invalid_parameter": {"type": "integer"},
+              "aps_duplicates": {"type": "integer"},
+              "failed_pct": {"type": "number"},
+              "frame_rate_pct": {"type": "number"},
+              "frames_per_min": {"type": "number"},
+              "baseline_frames_per_min": {"type": "number"},
+              "share_pct": {"type": "number"},
+              "sends_failing": {"type": "boolean"},
+              "srsp_timeouts_piling": {"type": "boolean"},
+              "frame_rate_low": {"type": "boolean"},
+              "e2e_failed": {"type": "boolean"},
+              "e2e_answered": {"type": "boolean"},
+              "disturbed_from": {"type": "integer"},
+              "last_disturbance_at": {"type": "integer"},
+              "stabilization_min": {"type": ["integer", "null"], "minimum": 0},
+              "test": {"enum": ["health_check", "coordinator_check", "e2e_test", null]}
+            }
+          },
+          "correlation_id": {"anyOf": [{"$ref": "#/$defs/eventId"}, {"type": "null"}]}
+        }
+      }
+    },
+    "messages": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["base_topic", "items"],
+      "properties": {
+        "base_topic": {"const": "zigbee2mqtt"},
+        "items": {"type": "array", "items": {"$ref": "#/$defs/message"}}
+      }
+    },
+    "omitted": {"type": "object", "additionalProperties": {"type": "integer", "minimum": 1}},
+    "truncated": {"type": "array", "items": {"$ref": "#/$defs/dataKind"}},
+    "dataset": {
+      "description": "Only in generated test data sets (docs/TESTDATENFORMAT.md); an export never writes it.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["testdata_version", "id", "title", "description", "cases", "generator"],
+      "properties": {
+        "testdata_version": {"const": 1},
+        "id": {"type": "string", "pattern": "^[a-z0-9_]{1,64}$"},
+        "title": {"type": "string", "maxLength": 200},
+        "description": {"type": "string", "maxLength": 2000},
+        "cases": {"type": "array", "items": {"type": "string", "pattern": "^[a-z0-9_]{1,64}$"}},
+        "generator": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["script", "seed"],
+          "properties": {"script": {"type": "string", "maxLength": 200}, "seed": {"type": "integer"}}
+        }
+      }
+    }
+  },
+  "$defs": {
+    "dataKind": {"enum": ["network", "devices", "groups", "availability", "state", "observations", "statistics", "events", "messages"]},
+    "deviceId": {"type": "string", "pattern": "^[CREU]-[0-9]{3,}$"},
+    "groupId": {"type": "string", "pattern": "^G-[0-9]{3,}$"},
+    "eventId": {"type": "string", "pattern": "^EV-[0-9]{3,}$"},
+    "collectorId": {"type": "string", "pattern": "^S-[0-9]{3,}$"},
+    "syntheticIeee": {"type": "string", "pattern": "^0xa2d0[0-9a-f]{12}$"},
+    "nwk": {"type": "integer", "minimum": 0, "maximum": 65535},
+    "optNwk": {"anyOf": [{"$ref": "#/$defs/nwk"}, {"type": "null"}]},
+    "optToken": {"anyOf": [{"type": "string", "pattern": "^[A-Za-z0-9_.:+-]{1,64}$"}, {"type": "null"}]},
+    "optText": {"type": ["string", "null"], "maxLength": 200},
+    "unit": {"enum": ["dBm", "lqi", "ms", "s", "count", "%", "hops", "raw", null]},
+    "observationKind": {"enum": ["link_quality", "signal_strength", "round_trip_time", "queue_time", "retries", "request_outcome", "hop_count", "last_hop", "route_record", "send_status", "confirm_time", "no_route_confirm_time", "join_parent", "report_sequence", "reports_missed", "z2m_processing_time"]},
+    "optByte": {"type": ["integer", "null"], "minimum": 0, "maximum": 255},
+    "observationValue": {
+      "anyOf": [
+        {"type": ["number", "null"]},
+        {"enum": ["self", "direct", "coordinator", "ok", "timeout", "no_route", "no_ack", "expired", "busy", "other", "coordinator_timeout", "repeat", "gap"]},
+        {"type": "string", "pattern": "^[a-z]{1,16}:0x[0-9a-f]{2,8}$"},
+        {"type": "string", "pattern": "^(?:[CREU]-[0-9]{3,}|nwk:0x[0-9a-f]{4})(?:,(?:[CREU]-[0-9]{3,}|nwk:0x[0-9a-f]{4}))*$"}
+      ]
+    },
+    "sceneIds": {
+      "type": "array",
+      "items": {"type": "object", "additionalProperties": false, "required": ["id"], "properties": {"id": {"type": "integer"}}}
+    },
+    "aggregate": {
+      "type": "object",
+      "required": ["count", "missing", "degraded", "numeric_count", "sum", "min", "max", "mean", "values"],
+      "properties": {
+        "count": {"type": "integer"},
+        "missing": {"type": "integer"},
+        "degraded": {"type": "integer"},
+        "numeric_count": {"type": "integer"},
+        "sum": {"type": ["number", "null"]},
+        "min": {"type": ["number", "null"]},
+        "max": {"type": ["number", "null"]},
+        "mean": {"type": ["number", "null"]},
+        "values": {
+          "type": "object",
+          "propertyNames": {"$ref": "#/$defs/observationValue"},
+          "additionalProperties": {"type": "integer"}
+        },
+        "histogram": {
+          "description": "Only for durations (unit ms): duration class index (azd_core.metrics.histogram) as text -> count.",
+          "type": "object",
+          "propertyNames": {"pattern": "^[0-9]+$"},
+          "additionalProperties": {"type": "integer", "minimum": 0}
+        }
+      }
+    },
+    "device": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "ieee", "in_inventory", "presence_sensitive", "switching", "time_series", "nwk", "addresses", "type", "endpoints"],
+      "properties": {
+        "id": {"$ref": "#/$defs/deviceId"},
+        "ieee": {"$ref": "#/$defs/syntheticIeee"},
+        "in_inventory": {"type": "boolean"},
+        "presence_sensitive": {"type": "boolean"},
+        "switching": {"type": "boolean"},
+        "time_series": {"enum": ["included", "summary_only", "removed"]},
+        "nwk": {"$ref": "#/$defs/optNwk"},
+        "addresses": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["nwk", "from", "to"],
+            "properties": {"nwk": {"$ref": "#/$defs/nwk"}, "from": {"type": "integer"}, "to": {"type": ["integer", "null"]}}
+          }
+        },
+        "type": {"enum": ["Coordinator", "Router", "EndDevice", null]},
+        "power_source": {"$ref": "#/$defs/optText"},
+        "battery_powered": {"type": ["boolean", "null"]},
+        "manufacturer": {"$ref": "#/$defs/optText"},
+        "model_id": {"$ref": "#/$defs/optText"},
+        "model": {"$ref": "#/$defs/optText"},
+        "vendor": {"$ref": "#/$defs/optText"},
+        "description": {"$ref": "#/$defs/optText"},
+        "supported": {"type": ["boolean", "null"]},
+        "disabled": {"type": ["boolean", "null"]},
+        "interview_state": {"$ref": "#/$defs/optToken"},
+        "software_build_id": {"$ref": "#/$defs/optText"},
+        "date_code": {"$ref": "#/$defs/optText"},
+        "endpoints": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["endpoint", "input", "output", "bindings", "reportings", "scenes"],
+            "properties": {
+              "endpoint": {"type": "integer"},
+              "input": {"type": "array", "items": {"type": "string", "pattern": "^[A-Za-z0-9_.:+-]{1,64}$"}},
+              "output": {"type": "array", "items": {"type": "string", "pattern": "^[A-Za-z0-9_.:+-]{1,64}$"}},
+              "bindings": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["cluster", "target"],
+                  "properties": {
+                    "cluster": {"$ref": "#/$defs/optToken"},
+                    "target": {
+                      "oneOf": [
+                        {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "required": ["type", "device", "endpoint"],
+                          "properties": {"type": {"const": "device"}, "device": {"$ref": "#/$defs/deviceId"}, "endpoint": {"type": ["integer", "null"]}}
+                        },
+                        {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "required": ["type", "group"],
+                          "properties": {"type": {"const": "group"}, "group": {"$ref": "#/$defs/groupId"}}
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "reportings": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["cluster", "attribute", "min_interval_s", "max_interval_s", "reportable_change"],
+                  "properties": {
+                    "cluster": {"$ref": "#/$defs/optToken"},
+                    "attribute": {"$ref": "#/$defs/optToken"},
+                    "min_interval_s": {"type": ["integer", "null"]},
+                    "max_interval_s": {"type": ["integer", "null"]},
+                    "reportable_change": {"type": ["number", "null"]}
+                  }
+                }
+              },
+              "scenes": {"$ref": "#/$defs/sceneIds"}
+            }
+          }
+        }
+      }
+    },
+    "message": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["at", "topic", "retained", "payload"],
+      "properties": {
+        "at": {"type": "integer"},
+        "retained": {"type": "boolean"},
+        "topic": {"type": "string", "pattern": "^zigbee2mqtt/(?:bridge/(?:info|state|devices|groups|azd/events)|[CREU]-[0-9]{3,}(?:/availability)?)$"},
+        "payload": {}
+      },
+      "anyOf": [
+        {"description": "Deliberately broken payload of a test data set (docs/TESTDATENFORMAT.md).", "properties": {"payload": {"$ref": "#/$defs/rawPayload"}}},
+        {
+          "allOf": [
+            {
+              "if": {"properties": {"topic": {"pattern": "/availability$"}}},
+              "then": {"properties": {"payload": {"type": "object", "additionalProperties": false, "required": ["state"], "properties": {"state": {"enum": ["online", "offline"]}}}}}
+            },
+            {
+              "if": {"properties": {"topic": {"pattern": "^zigbee2mqtt/[CREU]-[0-9]{3,}$"}}},
+              "then": {
+                "properties": {
+                  "payload": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "linkquality": {"type": "integer", "minimum": 0, "maximum": 255},
+                      "last_seen": {"type": "integer"},
+                      "battery_low": {"type": "boolean"}
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "if": {"properties": {"topic": {"const": "zigbee2mqtt/bridge/state"}}},
+              "then": {"properties": {"payload": {"type": "object", "additionalProperties": false, "required": ["state"], "properties": {"state": {"enum": ["online", "offline"]}}}}}
+            },
+            {
+              "if": {"properties": {"topic": {"const": "zigbee2mqtt/bridge/info"}}},
+              "then": {"properties": {"payload": {"$ref": "#/$defs/z2mInfo"}}}
+            },
+            {
+              "if": {"properties": {"topic": {"const": "zigbee2mqtt/bridge/devices"}}},
+              "then": {"properties": {"payload": {"type": "array", "items": {"$ref": "#/$defs/z2mDevice"}}}}
+            },
+            {
+              "if": {"properties": {"topic": {"const": "zigbee2mqtt/bridge/groups"}}},
+              "then": {"properties": {"payload": {"type": "array", "items": {"$ref": "#/$defs/z2mGroup"}}}}
+            },
+            {
+              "if": {"properties": {"topic": {"const": "zigbee2mqtt/bridge/azd/events"}}},
+              "then": {"properties": {"payload": {"$ref": "#/$defs/collectorBatch"}}}
+            }
+          ]
+        }
+      ]
+    },
+    "z2mInfo": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "version": {"$ref": "#/$defs/optToken"},
+        "coordinator": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "type": {"$ref": "#/$defs/optToken"},
+            "ieee_address": {"anyOf": [{"$ref": "#/$defs/syntheticIeee"}, {"type": "null"}]},
+            "meta": {"type": "object", "additionalProperties": false, "properties": {"revision": {"$ref": "#/$defs/optToken"}}}
+          }
+        },
+        "network": {"type": "object", "additionalProperties": false, "properties": {"channel": {"type": ["integer", "null"]}}},
+        "log_level": {"$ref": "#/$defs/optToken"},
+        "permit_join": {"type": ["boolean", "null"]},
+        "permit_join_end": {"type": ["integer", "null"]},
+        "restart_required": {"type": ["boolean", "null"]},
+        "config": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "availability": {"type": "object", "additionalProperties": false, "properties": {"enabled": {"type": ["boolean", "null"]}}},
+            "advanced": {"type": "object", "additionalProperties": false, "properties": {"last_seen": {"enum": ["epoch", "disable", null]}}}
+          }
+        }
+      }
+    },
+    "z2mDevice": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "ieee_address": {"$ref": "#/$defs/syntheticIeee"},
+        "friendly_name": {"$ref": "#/$defs/deviceId"},
+        "network_address": {"$ref": "#/$defs/optNwk"},
+        "type": {"$ref": "#/$defs/optToken"},
+        "power_source": {"$ref": "#/$defs/optText"},
+        "manufacturer": {"$ref": "#/$defs/optText"},
+        "model_id": {"$ref": "#/$defs/optText"},
+        "supported": {"type": ["boolean", "null"]},
+        "disabled": {"type": ["boolean", "null"]},
+        "interview_state": {"$ref": "#/$defs/optToken"},
+        "software_build_id": {"$ref": "#/$defs/optText"},
+        "date_code": {"$ref": "#/$defs/optText"},
+        "definition": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {"model": {"$ref": "#/$defs/optText"}, "vendor": {"$ref": "#/$defs/optText"}, "description": {"$ref": "#/$defs/optText"}}
+        },
+        "endpoints": {
+          "type": "object",
+          "propertyNames": {"pattern": "^[0-9]+$"},
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "clusters": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "input": {"type": "array", "items": {"type": "string", "pattern": "^[A-Za-z0-9_.:+-]{1,64}$"}},
+                  "output": {"type": "array", "items": {"type": "string", "pattern": "^[A-Za-z0-9_.:+-]{1,64}$"}}
+                }
+              },
+              "bindings": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "cluster": {"$ref": "#/$defs/optToken"},
+                    "target": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "type": {"enum": ["endpoint", "group"]},
+                        "id": {"type": "integer"},
+                        "ieee_address": {"$ref": "#/$defs/syntheticIeee"},
+                        "endpoint": {"type": ["integer", "null"]}
+                      }
+                    }
+                  }
+                }
+              },
+              "configured_reportings": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "cluster": {"$ref": "#/$defs/optToken"},
+                    "attribute": {"$ref": "#/$defs/optToken"},
+                    "minimum_report_interval": {"type": ["integer", "null"]},
+                    "maximum_report_interval": {"type": ["integer", "null"]},
+                    "reportable_change": {"type": ["number", "null"]}
+                  }
+                }
+              },
+              "scenes": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {"id": {"type": "integer"}, "name": {"type": "string", "pattern": "^Scene [0-9]+$"}}
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "z2mGroup": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {"type": "integer"},
+        "friendly_name": {"$ref": "#/$defs/groupId"},
+        "members": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {"ieee_address": {"$ref": "#/$defs/syntheticIeee"}, "endpoint": {"type": ["integer", "null"]}}
+          }
+        },
+        "scenes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {"id": {"type": "integer"}, "name": {"type": "string", "pattern": "^Scene [0-9]+$"}}
+          }
+        }
+      }
+    },
+    "collectorBatch": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema", "version", "collector", "seq", "sent_at", "dropped", "events"],
+      "properties": {
+        "schema": {"const": "azd.collector.batch"},
+        "version": {"const": 1},
+        "collector": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["id", "version"],
+          "properties": {"id": {"$ref": "#/$defs/collectorId"}, "version": {"type": "string", "pattern": "^[A-Za-z0-9_.:+-]{1,64}$"}}
+        },
+        "seq": {"type": "integer"},
+        "sent_at": {"type": "integer"},
+        "dropped": {"type": "integer"},
+        "events": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["type", "t"],
+            "properties": {
+              "type": {"enum": ["frame_rx", "request_done", "route_record", "address_seen", "capabilities", "coordinator_reset", "device_join", "state_published", "transport_errors"]},
+              "t": {"type": "integer"},
+              "nwk": {"$ref": "#/$defs/nwk"},
+              "ieee": {"$ref": "#/$defs/syntheticIeee"},
+              "lqi": {"type": "integer"},
+              "rssi": {"type": "integer"},
+              "last_hop": {"$ref": "#/$defs/nwk"},
+              "radius": {"type": "integer"},
+              "broadcast": {"type": "boolean"},
+              "src_ep": {"type": "integer", "minimum": 0, "maximum": 255},
+              "zcl_tsn": {"type": "integer", "minimum": 0, "maximum": 255},
+              "confirms": {
+                "type": "array",
+                "maxItems": 16,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["ms"],
+                  "properties": {
+                    "ms": {"type": "number", "minimum": 0},
+                    "status": {"type": "integer", "minimum": 0, "maximum": 255},
+                    "failure": {"enum": ["no_confirm", "srsp_timeout", "srsp_rejected", "error"]},
+                    "srsp_status": {"type": "integer", "minimum": 0, "maximum": 255}
+                  }
+                }
+              },
+              "parent": {"$ref": "#/$defs/nwk"},
+              "proc_ms": {"type": "number"},
+              "fcs": {"type": "integer", "minimum": 0},
+              "length": {"type": "integer", "minimum": 0},
+              "reason": {"type": "integer", "minimum": 0, "maximum": 255},
+              "expected": {"type": "boolean"},
+              "transport_rev": {"type": "integer", "minimum": 0, "maximum": 255},
+              "product_id": {"type": "integer", "minimum": 0, "maximum": 255},
+              "major_rel": {"type": "integer", "minimum": 0, "maximum": 255},
+              "minor_rel": {"type": "integer", "minimum": 0, "maximum": 255},
+              "hw_rev": {"type": "integer", "minimum": 0, "maximum": 255},
+              "outcome": {"enum": ["ok", "timeout", "no_route", "no_ack", "expired", "busy", "other"]},
+              "rtt_ms": {"type": "number"},
+              "queue_ms": {"type": "number"},
+              "retries": {"type": "integer"},
+              "relays": {"type": "array", "items": {"$ref": "#/$defs/nwk"}},
+              "caps": {
+                "type": "object",
+                "propertyNames": {"pattern": "^[A-Za-z0-9_.:+-]{1,64}$"},
+                "additionalProperties": {"enum": ["available", "limited", "unsupported", "unknown"]}
+              }
+            }
+          }
+        }
+      }
+    },
+    "rawPayload": {
+      "description": "Only in test data sets: exact bytes (base64) or a JSON value outside the positive lists (json, times are moved like in other payloads).",
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["base64"],
+          "properties": {"base64": {"type": "string", "pattern": "^[A-Za-z0-9+/]*={0,2}$"}}
+        },
+        {"type": "object", "additionalProperties": false, "required": ["json"], "properties": {"json": {}}}
+      ]
+    }
+  },
+  "if": {"not": {"required": ["dataset"]}},
+  "then": {
+    "description": "Raw payloads (base64/json) are allowed only in test data sets.",
+    "properties": {"messages": {"properties": {"items": {"items": {"properties": {"payload": {"not": {"$ref": "#/$defs/rawPayload"}}}}}}}}
+  }
+}

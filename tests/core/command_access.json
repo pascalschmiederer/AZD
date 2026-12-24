@@ -1,0 +1,447 @@
+{
+ "binding/list": [
+  "query",
+  "read",
+  "none"
+ ],
+ "bridge/health": [
+  "query",
+  "write",
+  "none"
+ ],
+ "bridge/health_check": [
+  "action",
+  "write",
+  "passive"
+ ],
+ "bridge/log_level": [
+  "action",
+  "write",
+  "none"
+ ],
+ "bridge/restart": [
+  "action",
+  "write",
+  "disruptive"
+ ],
+ "bridge/summary": [
+  "query",
+  "read",
+  "none"
+ ],
+ "collector/install": [
+  "action",
+  "write",
+  "none"
+ ],
+ "collector/remove": [
+  "action",
+  "write",
+  "none"
+ ],
+ "coordinator/check": [
+  "action",
+  "write",
+  "active"
+ ],
+ "coordinator/check/result": [
+  "query",
+  "read",
+  "none"
+ ],
+ "coordinator/info": [
+  "query",
+  "read",
+  "none"
+ ],
+ "device/bindings": [
+  "query",
+  "read",
+  "none"
+ ],
+ "device/get": [
+  "query",
+  "read",
+  "none"
+ ],
+ "device/list": [
+  "query",
+  "read",
+  "none"
+ ],
+ "device/read": [
+  "action",
+  "write",
+  "active"
+ ],
+ "device/read/cancel": [
+  "action",
+  "write",
+  "none"
+ ],
+ "device/read/result": [
+  "query",
+  "read",
+  "none"
+ ],
+ "device/state": [
+  "query",
+  "read",
+  "none"
+ ],
+ "diagnostics/config": [
+  "query",
+  "read",
+  "none"
+ ],
+ "diagnostics/device/reset": [
+  "action",
+  "write",
+  "none"
+ ],
+ "diagnostics/device/save": [
+  "action",
+  "write",
+  "none"
+ ],
+ "diagnostics/effective": [
+  "query",
+  "read",
+  "none"
+ ],
+ "diagnostics/engine": [
+  "query",
+  "read",
+  "none"
+ ],
+ "diagnostics/engine/update": [
+  "action",
+  "write",
+  "none"
+ ],
+ "diagnostics/evaluate": [
+  "query",
+  "read",
+  "none"
+ ],
+ "diagnostics/former/import": [
+  "action",
+  "write",
+  "none"
+ ],
+ "diagnostics/global/update": [
+  "action",
+  "write",
+  "none"
+ ],
+ "diagnostics/instance/update": [
+  "action",
+  "write",
+  "none"
+ ],
+ "diagnostics/profile/delete": [
+  "action",
+  "write",
+  "none"
+ ],
+ "diagnostics/profile/reset": [
+  "action",
+  "write",
+  "none"
+ ],
+ "diagnostics/profile/save": [
+  "action",
+  "write",
+  "none"
+ ],
+ "diagnostics/rate_test": [
+  "query",
+  "read",
+  "none"
+ ],
+ "diagnostics/suggestion/apply": [
+  "action",
+  "write",
+  "none"
+ ],
+ "diagnostics/suggestions": [
+  "query",
+  "read",
+  "none"
+ ],
+ "energy_scan/compare": [
+  "query",
+  "read",
+  "none"
+ ],
+ "energy_scan/delete": [
+  "action",
+  "write",
+  "none"
+ ],
+ "energy_scan/list": [
+  "query",
+  "read",
+  "none"
+ ],
+ "energy_scan/rename": [
+  "action",
+  "write",
+  "none"
+ ],
+ "energy_scan/settings": [
+  "query",
+  "read",
+  "none"
+ ],
+ "energy_scan/settings/update": [
+  "action",
+  "write",
+  "none"
+ ],
+ "energy_scan/start": [
+  "action",
+  "write",
+  "disruptive"
+ ],
+ "energy_scan/status": [
+  "query",
+  "read",
+  "none"
+ ],
+ "event/list": [
+  "query",
+  "read",
+  "none"
+ ],
+ "event/recent": [
+  "query",
+  "read",
+  "none"
+ ],
+ "export/create": [
+  "query",
+  "write",
+  "none"
+ ],
+ "group/list": [
+  "query",
+  "read",
+  "none"
+ ],
+ "infrastructure/path": [
+  "query",
+  "read",
+  "none"
+ ],
+ "infrastructure/settings": [
+  "query",
+  "read",
+  "none"
+ ],
+ "infrastructure/settings/update": [
+  "action",
+  "write",
+  "none"
+ ],
+ "instance/list": [
+  "query",
+  "read",
+  "none"
+ ],
+ "log/list": [
+  "query",
+  "write",
+  "none"
+ ],
+ "network_map/get": [
+  "query",
+  "read",
+  "none"
+ ],
+ "network_map/layout/move": [
+  "action",
+  "write",
+  "none"
+ ],
+ "network_map/layout/settle": [
+  "action",
+  "write",
+  "none"
+ ],
+ "network_map/layout/reset": [
+  "action",
+  "write",
+  "none"
+ ],
+ "network_map/scan": [
+  "action",
+  "write",
+  "active"
+ ],
+ "network_map/unsupported/reset": [
+  "action",
+  "write",
+  "none"
+ ],
+ "operations/settings": [
+  "query",
+  "read",
+  "none"
+ ],
+ "operations/settings/update": [
+  "action",
+  "write",
+  "none"
+ ],
+ "recording/discard": [
+  "action",
+  "write",
+  "none"
+ ],
+ "recording/export": [
+  "action",
+  "write",
+  "none"
+ ],
+ "recording/start": [
+  "action",
+  "write",
+  "none"
+ ],
+ "recording/status": [
+  "query",
+  "read",
+  "none"
+ ],
+ "recording/stop": [
+  "action",
+  "write",
+  "none"
+ ],
+ "routing/device": [
+  "query",
+  "read",
+  "none"
+ ],
+ "routing/routers": [
+  "query",
+  "read",
+  "none"
+ ],
+ "scene/list": [
+  "query",
+  "read",
+  "none"
+ ],
+ "stats/query": [
+  "query",
+  "read",
+  "none"
+ ],
+ "stats/series": [
+  "query",
+  "read",
+  "none"
+ ],
+ "stats/summary": [
+  "query",
+  "read",
+  "none"
+ ],
+ "storage/settings": [
+  "query",
+  "read",
+  "none"
+ ],
+ "storage/settings/update": [
+  "action",
+  "write",
+  "none"
+ ],
+ "system/info": [
+  "query",
+  "read",
+  "none"
+ ],
+ "system/status": [
+  "query",
+  "read",
+  "none"
+ ],
+ "task/cancel": [
+  "action",
+  "write",
+  "none"
+ ],
+ "task/get": [
+  "query",
+  "read",
+  "none"
+ ],
+ "task/history": [
+  "query",
+  "read",
+  "none"
+ ],
+ "task/list": [
+  "query",
+  "read",
+  "none"
+ ],
+ "test/device/start": [
+  "action",
+  "write",
+  "active"
+ ],
+ "test/e2e/start": [
+  "action",
+  "write",
+  "active"
+ ],
+ "test/failures": [
+  "query",
+  "read",
+  "none"
+ ],
+ "test/network/start": [
+  "action",
+  "write",
+  "active"
+ ],
+ "test/status": [
+  "query",
+  "read",
+  "none"
+ ],
+ "test/wake/cancel": [
+  "action",
+  "write",
+  "none"
+ ],
+ "test/wake/start": [
+  "action",
+  "write",
+  "active"
+ ],
+ "zerostack/check": [
+  "action",
+  "write",
+  "passive"
+ ],
+ "zerostack/devices": [
+  "query",
+  "read",
+  "none"
+ ],
+ "zerostack/settings/update": [
+  "action",
+  "write",
+  "passive"
+ ],
+ "zerostack/status": [
+  "query",
+  "read",
+  "none"
+ ]
+}

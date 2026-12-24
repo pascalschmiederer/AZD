@@ -1,0 +1,81 @@
+{
+  "version": 1,
+  "minor_version": 1,
+  "key": "azd.settings",
+  "data": {
+    "storage": {
+      "raw_retention_hours": 72,
+      "rollup_5m_retention_days": 14,
+      "rollup_1h_retention_days": 90,
+      "event_retention_days": 120,
+      "max_size_mb": 1024,
+      "flush_interval_s": 30,
+      "buffer_limit": 50000
+    },
+    "metrics": {
+      "min_samples": 7,
+      "reports_min_counted": 50,
+      "reports_min_ok_pct": 90,
+      "stable_min_history_min": 60
+    },
+    "diagnostics": {
+      "version": 1,
+      "global": {},
+      "instances": {
+        "00000000-0000-4000-8000-0000000000a1": {
+          "settings": {
+            "max_hops": 6
+          },
+          "profiles": {
+            "keller": {
+              "settings": {
+                "min_lqi": 40
+              },
+              "name": "Keller"
+            }
+          },
+          "devices": {
+            "0xa2d0000000000003": {
+              "profile": "keller",
+              "settings": {
+                "excluded_warnings": [
+                  "far"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "operations": {
+      "max_active_tasks": 20,
+      "max_wake_waiting": 5,
+      "device_read_min_interval_s": 0,
+      "history_limit": 750,
+      "map_scan_min_interval_s": 600,
+      "max_active_reads": 10,
+      "device_test_queries": 3,
+      "test_answer_timeout_s": 10,
+      "network_test_min_interval_s": 300,
+      "wake_test_max_s": 600,
+      "wake_test_samples": 3,
+      "wake_test_max_no_answer": 3,
+      "offline_quiet_s": 600,
+      "background_checks": 0,
+      "background_interval_s": 300
+    },
+    "energy_scan": {
+      "max_scans": 50,
+      "recommend_min_scans": 3,
+      "recommend_min_windows": 2,
+      "day_windows": 4,
+      "stop_timeout_s": 30,
+      "radio_timeout_s": 120,
+      "restart_timeout_s": 120,
+      "duration_exp": 4,
+      "sweeps": 3,
+      "allow_api_disruptive": false,
+      "instances": {}
+    }
+  }
+}

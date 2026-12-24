@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "minor_version": 1,
+  "key": "azd.settings",
+  "data": {
+    "storage": {
+      "raw_retention_hours": 72,
+      "rollup_5m_retention_days": 14,
+      "rollup_1h_retention_days": 90,
+      "event_retention_days": 120,
+      "max_size_mb": 1024,
+      "flush_interval_s": 30,
+      "buffer_limit": 50000
+    }
+  }
+}

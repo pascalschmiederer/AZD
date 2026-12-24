@@ -1,0 +1,5013 @@
+{
+ "mode": "replay",
+ "instance": {
+  "devices": 0,
+  "ingest": {
+   "batches_accepted": 0,
+   "batches_duplicate": 0,
+   "batches_retained_ignored": 0,
+   "batches_rejected": 0,
+   "batches_lost": 0,
+   "batches_late": 0,
+   "batches_bad_time": 0,
+   "collector_dropped_events": 0,
+   "events_accepted": 0,
+   "events_invalid": 0,
+   "events_unknown_type": 0,
+   "events_bad_time": 0,
+   "events_unresolved_device": 0,
+   "events_late_address": 0,
+   "observations_created": 0,
+   "internal_errors": 0,
+   "last_batch_at": null,
+   "last_rejection": null,
+   "coordinator_resets": 0,
+   "requests_coordinator_timeout": 0,
+   "transport_fcs_errors": 0,
+   "transport_length_errors": 0,
+   "report_frames_out_of_order": 0,
+   "send_status_counts": {}
+  },
+  "collector": "none",
+  "capabilities": {}
+ },
+ "bridge": {
+  "state": "online",
+  "version": "2.14.4",
+  "coordinator": {
+   "type": "ZStack3x0",
+   "ieee": "0xa2d0000000000001",
+   "revision": "20261218"
+  },
+  "network": {
+   "channel": 11,
+   "pan_id": null,
+   "extended_pan_id": null
+  },
+  "permit_join": false,
+  "devices": 88,
+  "routers": 29,
+  "end_devices": 59,
+  "offline": 0,
+  "groups": 3,
+  "last_device_message": {
+   "at": 1767226173974,
+   "ieee": "0xa2d000000000002a",
+   "name": "E-012"
+  },
+  "dropped": 0
+ },
+ "devices": [
+  {
+   "name": "C-001",
+   "ieee": "0xa2d0000000000001",
+   "nwk": 0,
+   "type": "Coordinator",
+   "power_source": null,
+   "in_inventory": true,
+   "model": null,
+   "vendor": null,
+   "interview_state": "SUCCESSFUL",
+   "availability": "online",
+   "battery_low": null,
+   "linkquality": null,
+   "last_seen": null,
+   "address_changes": 0,
+   "seen": {
+    "at": null,
+    "source": null
+   },
+   "collector": {
+    "link_quality": null,
+    "signal_strength": null,
+    "round_trip_time": null
+   },
+   "groups": 0,
+   "addresses": 0,
+   "stats": {}
+  },
+  {
+   "name": "E-001",
+   "ieee": "0xa2d000000000001f",
+   "nwk": 70,
+   "type": "EndDevice",
+   "power_source": "Battery",
+   "in_inventory": true,
+   "model": "CS-201Z",
+   "vendor": "COOLO",
+   "interview_state": "SUCCESSFUL",
+   "availability": "online",
+   "battery_low": false,
+   "linkquality": 255,
+   "last_seen": 1767225662564,
+   "address_changes": 0,
+   "seen": {
+    "at": 1767225662564,
+    "source": "z2m"
+   },
+   "collector": {
+    "link_quality": null,
+    "signal_strength": null,
+    "round_trip_time": null
+   },
+   "groups": 0,
+   "addresses": 0,
+   "stats": {}
+  },
+  {
+   "name": "E-002",
+   "ieee": "0xa2d0000000000020",
+   "nwk": 69,
+   "type": "EndDevice",
+   "power_source": "Battery",
+   "in_inventory": true,
+   "model": "MCCGQ11LM",
+   "vendor": "Aqara",
+   "interview_state": "SUCCESSFUL",
+   "availability": "online",
+   "battery_low": null,
+   "linkquality": null,
+   "last_seen": null,
+   "address_changes": 0,
+   "seen": {
+    "at": null,
+    "source": null
+   },
+   "collector": {
+    "link_quality": null,
+    "signal_strength": null,
+    "round_trip_time": null
+   },
+   "groups": 0,
+   "addresses": 0,
+   "stats": {}
+  },
+  {
+   "name": "E-003",
+   "ieee": "0xa2d0000000000021",
+   "nwk": 48,
+   "type": "EndDevice",
+   "power_source": "Battery",
+   "in_inventory": true,
+   "model": "WSDCGQ11LM",
+   "vendor": "Aqara",
+   "interview_state": "SUCCESSFUL",
+   "availability": "online",
+   "battery_low": false,
+   "linkquality": 111,
+   "last_seen": 1767225817867,
+   "address_changes": 0,
+   "seen": {
+    "at": 1767225817867,
+    "source": "z2m"
+   },
+   "collector": {
+    "link_quality": null,
+    "signal_strength": null,
+    "round_trip_time": null
+   },
+   "groups": 0,
+   "addresses": 0,
+   "stats": {}
+  },
+  {
+   "name": "E-004",
+   "ieee": "0xa2d0000000000022",
+   "nwk": 9,
+   "type": "EndDevice",
+   "power_source": "Battery",
+   "in_inventory": true,
+   "model": "MCCGQ11LM",
+   "vendor": "Aqara",
+   "interview_state": "SUCCESSFUL",
+   "availability": "online",
+   "battery_low": null,
+   "linkquality": null,
+   "last_seen": null,
+   "address_changes": 0,
+   "seen": {
+    "at": null,
+    "source": null
+   },
+   "collector": {
+    "link_quality": null,
+    "signal_strength": null,
+    "round_trip_time": null
+   },
+   "groups": 0,
+   "addresses": 0,
+   "stats": {}
+  },
+  {
+   "name": "E-005",
+   "ieee": "0xa2d0000000000023",
+   "nwk": 27,
+   "type": "EndDevice",
+   "power_source": "Battery",
+   "in_inventory": true,
+   "model": "RTCGQ11LM",
+   "vendor": "Aqara",
+   "interview_state": "SUCCESSFUL",
+   "availability": "online",
+   "battery_low": null,
+   "linkquality": null,
+   "last_seen": null,
+   "address_changes": 0,
+   "seen": {
+    "at": null,
+    "source": null
+   },
+   "collector": {
+    "link_quality": null,
+    "signal_strength": null,
+    "round_trip_time": null
+   },
+   "groups": 0,
+   "addresses": 0,
+   "stats": {}
+  },
+  {
+   "name": "E-006",
+   "ieee": "0xa2d0000000000024",
+   "nwk": 13,
+   "type": "EndDevice",
+   "power_source": "Battery",
+   "in_inventory": true,
+   "model": "CS-201Z",
+   "vendor": "COOLO",
+   "interview_state": "SUCCESSFUL",
+   "availability": "online",
+   "battery_low": null,
+   "linkquality": null,
+   "last_seen": null,
+   "address_changes": 0,
+   "seen": {
+    "at": null,
+    "source": null
+   },
+   "collector": {
+    "link_quality": null,
+    "signal_strength": null,
+    "round_trip_time": null
+   },
+   "groups": 0,
+   "addresses": 0,
+   "stats": {}
+  },
+  {
+   "name": "E-007",
+   "ieee": "0xa2d0000000000025",
+   "nwk": 45,
+   "type": "EndDevice",
+   "power_source": "Battery",
+   "in_inventory": true,
+   "model": "WSDCGQ11LM",
+   "vendor": "Aqara",
+   "interview_state": "SUCCESSFUL",
+   "availability": "online",
+   "battery_low": null,
+   "linkquality": null,
+   "last_seen": null,
+   "address_changes": 0,
+   "seen": {
+    "at": null,
+    "source": null
+   },
+   "collector": {
+    "link_quality": null,
+    "signal_strength": null,
+    "round_trip_time": null
+   },
+   "groups": 0,
+   "addresses": 0,
+   "stats": {}
+  },
+  {
+   "name": "E-008",
+   "ieee": "0xa2d0000000000026",
+   "nwk": 87,
+   "type": "EndDevice",
+   "power_source": "Battery",
+   "in_inventory": true,
+   "model": "ZG-223Z",
+   "vendor": "HOBEIAN",
+   "interview_state": "SUCCESSFUL",
+   "availability": "online",
+   "battery_low": null,
+   "linkquality": null,
+   "last_seen": null,
+   "address_changes": 0,
+   "seen": {
+    "at": null,
+    "source": null
+   },
+   "collector": {
+    "link_quality": null,
+    "signal_strength": null,
+    "round_trip_time": null
+   },
+   "groups": 0,
+   "addresses": 0,
+   "stats": {}
+  },
+  {
+   "name": "E-009",
+   "ieee": "0xa2d0000000000027",
+   "nwk": 61,
+   "type": "EndDevice",
+   "power_source": "Battery",
+   "in_inventory": true,
+   "model": "ZG-227Z",
+   "vendor": "HOBEIAN",
+   "interview_state": "SUCCESSFUL",
+   "availability": "online",
+   "battery_low": null,
+   "linkquality": null,
+   "last_seen": null,
+   "address_changes": 0,
+   "seen": {
+    "at": null,
+    "source": null
+   },
+   "collector": {
+    "link_quality": null,
+    "signal_strength": null,
+    "round_trip_time": null
+   },
+   "groups": 0,
+   "addresses": 0,
+   "stats": {}
+  },
+  {
+   "name": "E-010",
+   "ieee": "0xa2d0000000000028",
+   "nwk": 84,
+   "type": "EndDevice",
+   "power_source": "Battery",
+   "in_inventory": true,
+   "model": "CS-201Z",
+   "vendor": "COOLO",
+   "interview_state": "SUCCESSFUL",
+   "availability": "online",
+   "battery_low": null,
+   "linkquality": null,
+   "last_seen": null,
+   "address_changes": 0,
+   "seen": {
+    "at": null,
+    "source": null
+   },
+   "collector": {
+    "link_quality": null,
+    "signal_strength": null,
+    "round_trip_time": null
+   },
+   "groups": 0,
+   "addresses": 0,
+   "stats": {}
+  },
+  {
+   "name": "E-011",
+   "ieee": "0xa2d0000000000029",
+   "nwk": 78,
+   "type": "EndDevice",
+   "power_source": "Battery",
+   "in_inventory": true,
+   "model": "TS0601_soil",
+   "vendor": "Tuya",
+   "interview_state": "SUCCESSFUL",
+   "availability": "online",
+   "battery_low": false,
+   "linkquality": 111,
+   "last_seen": 1767226012411,
+   "address_changes": 0,
+   "seen": {
+    "at": 1767226012411,
+    "source": "z2m"
+   },
+   "collector": {
+    "link_quality": null,
+    "signal_strength": null,
+    "round_trip_time": null
+   },
+   "groups": 0,
+   "addresses": 0,
+   "stats": {}
+  },
+  {
+   "name": "E-012",
+   "ieee": "0xa2d000000000002a",
+   "nwk": 22,
+   "type": "EndDevice",
+   "power_source": "Battery",
+   "in_inventory": true,
+   "model": "WSDCGQ11LM",
+   "vendor": "Aqara",
+   "interview_state": "SUCCESSFUL",
+   "availability": "online",
+   "battery_low": false,
+   "linkquality": 172,
+   "last_seen": 1767226173933,
+   "address_changes": 0,
+   "seen": {
+    "at": 1767226173933,
+    "source": "z2m"
+   },
+   "collector": {
+    "link_quality": null,
+    "signal_strength": null,
+    "round_trip_time": null
+   },
+   "groups": 0,
+   "addresses": 0,
+   "stats": {}
+  },
+  {
+   "name": "E-013",
+   "ieee": "0xa2d000000000002b",
+   "nwk": 21,
+   "type": "EndDevice",
+   "power_source": "Battery",
+   "in_inventory": true,
+   "model": "TRVZB",
+   "vendor": "SONOFF",
+   "interview_state": "SUCCESSFUL",
+   "availability": "online",
+   "battery_low": false,
+   "linkquality": 255,
+   "last_seen": 1767225803151,
+   "address_changes": 0,
+   "seen": {
+    "at": 1767225803151,
+    "source": "z2m"
+   },
+   "collector": {
+    "link_quality": null,
+    "signal_strength": null,
+    "round_trip_time": null
+   },
+   "groups": 0,
+   "addresses": 0,
+   "stats": {}
+  },
+  {
+   "name": "E-014",
+   "ieee": "0xa2d000000000002c",
+   "nwk": 44,
+   "type": "EndDevice",
+   "power_source": "Battery",
+   "in_inventory": true,
+   "model": "ZG-204ZL",
+   "vendor": "HOBEIAN",
+   "interview_state": "SUCCESSFUL",
+   "availability": "online",
+   "battery_low": null,
+   "linkquality": null,
+   "last_seen": null,
+   "address_changes": 0,
+   "seen": {
+    "at": null,
+    "source": null
+   },
+   "collector": {
+    "link_quality": null,
+    "signal_strength": null,
+    "round_trip_time": null
+   },
+   "groups": 0,
+   "addresses": 0,
+   "stats": {}
+  },
+  {
+   "name": "E-015",
+   "ieee": "0xa2d000000000002d",
+   "nwk": 55,
+   "type": "EndDevice",
+   "power_source": "Battery",
+   "in_inventory": true,
+   "model": "MCCGQ11LM",
+   "vendor": "Aqara",
+   "interview_state": "SUCCESSFUL",
+   "availability": "online",
+   "battery_low": null,
+   "linkquality": null,
+   "last_seen": null,
+   "address_changes": 0,
+   "seen": {
+    "at": null,
+    "source": null
+   },
+   "collector": {
+    "link_quality": null,
+    "signal_strength": null,
+    "round_trip_time": null
+   },
+   "groups": 0,
+   "addresses": 0,
+   "stats": {}
+  },
+  {
+   "name": "E-016",
+   "ieee": "0xa2d000000000002e",
+   "nwk": 10,
+   "type": "EndDevice",
+   "power_source": "Battery",
+   "in_inventory": true,
+   "model": "WSDCGQ11LM",
+   "vendor": "Aqara",
+   "interview_state": "SUCCESSFUL",
+   "availability": "online",
+   "battery_low": false,
+   "linkquality": 116,
+   "last_seen": 1767225704567,
+   "address_changes": 0,
+   "seen": {
+    "at": 1767225704567,
+    "source": "z2m"
+   },
+   "collector": {
+    "link_quality": null,
+    "signal_strength": null,
+    "round_trip_time": null
+   },
+   "groups": 0,
+   "addresses": 0,
+   "stats": {}
+  },
+  {
+   "name": "E-017",
+   "ieee": "0xa2d000000000002f",
+   "nwk": 59,
+   "type": "EndDevice",
+   "power_source": "Battery",
+   "in_inventory": true,
+   "model": "MCCGQ11LM",
+   "vendor": "Aqara",
+   "interview_state": "SUCCESSFUL",
+   "availability": "online",
+   "battery_low": null,
+   "linkquality": null,
+   "last_seen": null,
+   "address_changes": 0,
+   "seen": {
+    "at": null,
+    "source": null
+   },
+   "collector": {
+    "link_quality": null,
+    "signal_strength": null,
+    "round_trip_time": null
+   },
+   "groups": 0,
+   "addresses": 0,
+   "stats": {}
+  },
+  {
+   "name": "E-018",
+   "ieee": "0xa2d0000000000030",
+   "nwk": 76,
+   "type": "EndDevice",
+   "power_source": "Battery",
+   "in_inventory": true,
+   "model": "WSDCGQ11LM",
+   "vendor": "Aqara",
+   "interview_state": "SUCCESSFUL",
+   "availability": "online",
+   "battery_low": false,
+   "linkquality": 92,
+   "last_seen": 1767225757517,
+   "address_changes": 0,
+   "seen": {
+    "at": 1767225757517,
+    "source": "z2m"
+   },
+   "collector": {
+    "link_quality": null,
+    "signal_strength": null,
+    "round_trip_time": null
+   },
+   "groups": 0,
+   "addresses": 0,
+   "stats": {}
+  },
+  {
+   "name": "E-019",
+   "ieee": "0xa2d0000000000031",
+   "nwk": 88,
+   "type": "EndDevice",
+   "power_source": "Battery",
+   "in_inventory": true,
+   "model": "ZG-105NTH",
+   "vendor": "Excellux",
+   "interview_state": "SUCCESSFUL",
+   "availability": "online",
+   "battery_low": false,
+   "linkquality": 107,
+   "last_seen": 1767225924002,
+   "address_changes": 0,
+   "seen": {
+    "at": 1767225924002,
+    "source": "z2m"
+   },
+   "collector": {
+    "link_quality": null,
+    "signal_strength": null,
+    "round_trip_time": null
+   },
+   "groups": 0,
+   "addresses": 0,
+   "stats": {}
+  },
+  {
+   "name": "E-020",
+   "ieee": "0xa2d0000000000032",
+   "nwk": 86,
+   "type": "EndDevice",
+   "power_source": "Battery",
+   "in_inventory": true,
+   "model": "TRVZB",
+   "vendor": "SONOFF",
+   "interview_state": "SUCCESSFUL",
+   "availability": "online",
+   "battery_low": false,
+   "linkquality": 76,
+   "last_seen": 1767226068018,
+   "address_changes": 0,
+   "seen": {
+    "at": 1767226068018,
+    "source": "z2m"
+   },
+   "collector": {
+    "link_quality": null,
+    "signal_strength": null,
+    "round_trip_time": null
+   },
+   "groups": 0,
+   "addresses": 0,
+   "stats": {}
+  },
+  {
+   "name": "E-021",
+   "ieee": "0xa2d0000000000033",
+   "nwk": 2,
+   "type": "EndDevice",
+   "power_source": "Battery",
+   "in_inventory": true,
+   "model": "ZG-105NTH",
+   "vendor": "Excellux",
+   "interview_state": "SUCCESSFUL",
+   "availability": "online",
+   "battery_low": false,
+   "linkquality": 72,
+   "last_seen": 1767225733311,
+   "address_changes": 0,
+   "seen": {
+    "at": 1767225733311,
+    "source": "z2m"
+   },
+   "collector": {
+    "link_quality": null,
+    "signal_strength": null,
+    "round_trip_time": null
+   },
+   "groups": 0,
+   "addresses": 0,
+   "stats": {}
+  },
+  {
+   "name": "E-022",
+   "ieee": "0xa2d0000000000034",
+   "nwk": 54,
+   "type": "EndDevice",
+   "power_source": "Battery",
+   "in_inventory": true,
+   "model": "SJCGQ11LM",
+   "vendor": "Aqara",
+   "interview_state": "SUCCESSFUL",
+   "availability": "online",
+   "battery_low": null,
+   "linkquality": null,
+   "last_seen": null,
+   "address_changes": 0,
+   "seen": {
+    "at": null,
+    "source": null
+   },
+   "collector": {
+    "link_quality": null,
+    "signal_strength": null,
+    "round_trip_time": null
+   },
+   "groups": 0,
+   "addresses": 0,
+   "stats": {}
+  },
+  {
+   "name": "E-023",
+   "ieee": "0xa2d0000000000035",
+   "nwk": 57,
+   "type": "EndDevice",
+   "power_source": "Battery",
+   "in_inventory": true,
+   "model": "WSDCGQ11LM",
+   "vendor": "Aqara",
+   "interview_state": "SUCCESSFUL",
+   "availability": "online",
+   "battery_low": false,
+   "linkquality": 103,
+   "last_seen": 1767226069946,
+   "address_changes": 0,
+   "seen": {
+    "at": 1767226069946,
+    "source": "z2m"
+   },
+   "collector": {
+    "link_quality": null,
+    "signal_strength": null,
+    "round_trip_time": null
+   },
+   "groups": 0,
+   "addresses": 0,
+   "stats": {}
+  },
+  {
+   "name": "E-024",
+   "ieee": "0xa2d0000000000036",
+   "nwk": 67,
+   "type": "EndDevice",
+   "power_source": "Battery",
+   "in_inventory": true,
+   "model": "9290012607",
+   "vendor": "Philips",
+   "interview_state": "SUCCESSFUL",
+   "availability": "online",
+   "battery_low": null,
+   "linkquality": null,
+   "last_seen": null,
+   "address_changes": 0,
+   "seen": {
+    "at": null,
+    "source": null
+   },
+   "collector": {
+    "link_quality": null,
+    "signal_strength": null,
+    "round_trip_time": null
+   },
+   "groups": 0,
+   "addresses": 0,
+   "stats": {}
+  },
+  {
+   "name": "E-025",
+   "ieee": "0xa2d0000000000037",
+   "nwk": 26,
+   "type": "EndDevice",
+   "power_source": "Battery",
+   "in_inventory": true,
+   "model": "WSDCGQ11LM",
+   "vendor": "Aqara",
+   "interview_state": "SUCCESSFUL",
+   "availability": "online",
+   "battery_low": false,
+   "linkquality": 88,
+   "last_seen": 1767225780727,
+   "address_changes": 0,
+   "seen": {
+    "at": 1767225780727,
+    "source": "z2m"
+   },
+   "collector": {
+    "link_quality": null,
+    "signal_strength": null,
+    "round_trip_time": null
+   },
+   "groups": 0,
+   "addresses": 0,
+   "stats": {}
+  },
+  {
+   "name": "E-026",
+   "ieee": "0xa2d0000000000038",
+   "nwk": 17,
+   "type": "EndDevice",
+   "power_source": "Battery",
+   "in_inventory": true,
+   "model": "ZG-105NTH",
+   "vendor": "Excellux",
+   "interview_state": "SUCCESSFUL",
+   "availability": "online",
+   "battery_low": null,
+   "linkquality": null,
+   "last_seen": null,
+   "address_changes": 0,
+   "seen": {
+    "at": null,
+    "source": null
+   },
+   "collector": {
+    "link_quality": null,
+    "signal_strength": null,
+    "round_trip_time": null
+   },
+   "groups": 0,
+   "addresses": 0,
+   "stats": {}
+  },
+  {
+   "name": "E-027",
+   "ieee": "0xa2d0000000000039",
+   "nwk": 31,
+   "type": "EndDevice",
+   "power_source": "Battery",
+   "in_inventory": true,
+   "model": "ZG-105NTH",
+   "vendor": "Excellux",
+   "interview_state": "SUCCESSFUL",
+   "availability": "online",
+   "battery_low": false,
+   "linkquality": 107,
+   "last_seen": 1767225754726,
+   "address_changes": 0,
+   "seen": {
+    "at": 1767225754726,
+    "source": "z2m"
+   },
+   "collector": {
+    "link_quality": null,
+    "signal_strength": null,
+    "round_trip_time": null
+   },
+   "groups": 0,
+   "addresses": 0,
+   "stats": {}
+  },
+  {
+   "name": "E-028",
+   "ieee": "0xa2d000000000003a",
+   "nwk": 65,
+   "type": "EndDevice",
+   "power_source": "Battery",
+   "in_inventory": true,
+   "model": "WSDCGQ11LM",
+   "vendor": "Aqara",
+   "interview_state": "SUCCESSFUL",
+   "availability": "online",
+   "battery_low": false,
+   "linkquality": 96,
+   "last_seen": 1767225723733,
+   "address_changes": 0,
+   "seen": {
+    "at": 1767225723733,
+    "source": "z2m"
+   },
+   "collector": {
+    "link_quality": null,
+    "signal_strength": null,
+    "round_trip_time": null
+   },
+   "groups": 0,
+   "addresses": 0,
+   "stats": {}
+  },
+  {
+   "name": "E-029",
+   "ieee": "0xa2d000000000003b",
+   "nwk": 51,
+   "type": "EndDevice",
+   "power_source": "Battery",
+   "in_inventory": true,
+   "model": "SNZB-02P",
+   "vendor": "SONOFF",
+   "interview_state": "SUCCESSFUL",
+   "availability": "online",
+   "battery_low": false,
+   "linkquality": 107,
+   "last_seen": 1767225910607,
+   "address_changes": 0,
+   "seen": {
+    "at": 1767225910607,
+    "source": "z2m"
+   },
+   "collector": {
+    "link_quality": null,
+    "signal_strength": null,
+    "round_trip_time": null
+   },
+   "groups": 0,
+   "addresses": 0,
+   "stats": {}
+  },
+  {
+   "name": "E-030",
+   "ieee": "0xa2d000000000003c",
+   "nwk": 56,
+   "type": "EndDevice",
+   "power_source": "Battery",
+   "in_inventory": true,
+   "model": "WSDCGQ11LM",
+   "vendor": "Aqara",
+   "interview_state": "SUCCESSFUL",
+   "availability": "online",
+   "battery_low": false,
+   "linkquality": 111,
+   "last_seen": 1767226065713,
+   "address_changes": 0,
+   "seen": {
+    "at": 1767226065713,
+    "source": "z2m"
+   },
+   "collector": {
+    "link_quality": null,
+    "signal_strength": null,
+    "round_trip_time": null
+   },
+   "groups": 0,
+   "addresses": 0,
+   "stats": {}
+  },
+  {
+   "name": "E-031",
+   "ieee": "0xa2d000000000003d",
+   "nwk": 72,
+   "type": "EndDevice",
+   "power_source": "Battery",
+   "in_inventory": true,
+   "model": "WSDCGQ11LM",
+   "vendor": "Aqara",
+   "interview_state": "SUCCESSFUL",
+   "availability": "online",
+   "battery_low": false,
+   "linkquality": 56,
+   "last_seen": 1767225626622,
+   "address_changes": 0,
+   "seen": {
+    "at": 1767225626622,
+    "source": "z2m"
+   },
+   "collector": {
+    "link_quality": null,
+    "signal_strength": null,
+    "round_trip_time": null
+   },
+   "groups": 0,
+   "addresses": 0,
+   "stats": {}
+  },
+  {
+   "name": "E-032",
+   "ieee": "0xa2d000000000003e",
+   "nwk": 33,
+   "type": "EndDevice",
+   "power_source": "Battery",
+   "in_inventory": true,
+   "model": "ZG-105NTH",
+   "vendor": "Excellux",
+   "interview_state": "SUCCESSFUL",
+   "availability": "online",
+   "battery_low": false,
+   "linkquality": 255,
+   "last_seen": 1767226071592,
+   "address_changes": 0,
+   "seen": {
+    "at": 1767226071592,
+    "source": "z2m"
+   },
+   "collector": {
+    "link_quality": null,
+    "signal_strength": null,
+    "round_trip_time": null
+   },
+   "groups": 0,
+   "addresses": 0,
+   "stats": {}
+  },
+  {
+   "name": "E-033",
+   "ieee": "0xa2d000000000003f",
+   "nwk": 36,
+   "type": "EndDevice",
+   "power_source": "Battery",
+   "in_inventory": true,
+   "model": "MCCGQ11LM",
+   "vendor": "Aqara",
+   "interview_state": "SUCCESSFUL",
+   "availability": "online",
+   "battery_low": null,
+   "linkquality": null,
+   "last_seen": null,
+   "address_changes": 0,
+   "seen": {
+    "at": null,
+    "source": null
+   },
+   "collector": {
+    "link_quality": null,
+    "signal_strength": null,
+    "round_trip_time": null
+   },
+   "groups": 0,
+   "addresses": 0,
+   "stats": {}
+  },
+  {
+   "name": "E-034",
+   "ieee": "0xa2d0000000000040",
+   "nwk": 80,
+   "type": "EndDevice",
+   "power_source": "Battery",
+   "in_inventory": true,
+   "model": "MCCGQ11LM",
+   "vendor": "Aqara",
+   "interview_state": "SUCCESSFUL",
+   "availability": "online",
+   "battery_low": null,
+   "linkquality": null,
+   "last_seen": null,
+   "address_changes": 0,
+   "seen": {
+    "at": null,
+    "source": null
+   },
+   "collector": {
+    "link_quality": null,
+    "signal_strength": null,
+    "round_trip_time": null
+   },
+   "groups": 0,
+   "addresses": 0,
+   "stats": {}
+  },
+  {
+   "name": "E-035",
+   "ieee": "0xa2d0000000000041",
+   "nwk": 39,
+   "type": "EndDevice",
+   "power_source": "Battery",
+   "in_inventory": true,
+   "model": "WSDCGQ11LM",
+   "vendor": "Aqara",
+   "interview_state": "SUCCESSFUL",
+   "availability": "online",
+   "battery_low": false,
+   "linkquality": 255,
+   "last_seen": 1767226138047,
+   "address_changes": 0,
+   "seen": {
+    "at": 1767226138047,
+    "source": "z2m"
+   },
+   "collector": {
+    "link_quality": null,
+    "signal_strength": null,
+    "round_trip_time": null
+   },
+   "groups": 0,
+   "addresses": 0,
+   "stats": {}
+  },
+  {
+   "name": "E-036",
+   "ieee": "0xa2d0000000000042",
+   "nwk": 38,
+   "type": "EndDevice",
+   "power_source": "Battery",
+   "in_inventory": true,
+   "model": "TRVZB",
+   "vendor": "SONOFF",
+   "interview_state": "SUCCESSFUL",
+   "availability": "online",
+   "battery_low": false,
+   "linkquality": 111,
+   "last_seen": 1767225818884,
+   "address_changes": 0,
+   "seen": {
+    "at": 1767225818884,
+    "source": "z2m"
+   },
+   "collector": {
+    "link_quality": null,
+    "signal_strength": null,
+    "round_trip_time": null
+   },
+   "groups": 0,
+   "addresses": 0,
+   "stats": {}
+  },
+  {
+   "name": "E-037",
+   "ieee": "0xa2d0000000000043",
+   "nwk": 58,
+   "type": "EndDevice",
+   "power_source": "Battery",
+   "in_inventory": true,
+   "model": "RTCGQ11LM",
+   "vendor": "Aqara",
+   "interview_state": "SUCCESSFUL",
+   "availability": "online",
+   "battery_low": null,
+   "linkquality": null,
+   "last_seen": null,
+   "address_changes": 0,
+   "seen": {
+    "at": null,
+    "source": null
+   },
+   "collector": {
+    "link_quality": null,
+    "signal_strength": null,
+    "round_trip_time": null
+   },
+   "groups": 0,
+   "addresses": 0,
+   "stats": {}
+  },
+  {
+   "name": "E-038",
+   "ieee": "0xa2d0000000000044",
+   "nwk": 71,
+   "type": "EndDevice",
+   "power_source": "Battery",
+   "in_inventory": true,
+   "model": "CS-201Z",
+   "vendor": "COOLO",
+   "interview_state": "SUCCESSFUL",
+   "availability": "online",
+   "battery_low": null,
+   "linkquality": null,
+   "last_seen": null,
+   "address_changes": 0,
+   "seen": {
+    "at": null,
+    "source": null
+   },
+   "collector": {
+    "link_quality": null,
+    "signal_strength": null,
+    "round_trip_time": null
+   },
+   "groups": 0,
+   "addresses": 0,
+   "stats": {}
+  },
+  {
+   "name": "E-039",
+   "ieee": "0xa2d0000000000045",
+   "nwk": 60,
+   "type": "EndDevice",
+   "power_source": "Battery",
+   "in_inventory": true,
+   "model": "9290012607",
+   "vendor": "Philips",
+   "interview_state": "SUCCESSFUL",
+   "availability": "online",
+   "battery_low": null,
+   "linkquality": null,
+   "last_seen": null,
+   "address_changes": 0,
+   "seen": {
+    "at": null,
+    "source": null
+   },
+   "collector": {
+    "link_quality": null,
+    "signal_strength": null,
+    "round_trip_time": null
+   },
+   "groups": 0,
+   "addresses": 0,
+   "stats": {}
+  },
+  {
+   "name": "E-040",
+   "ieee": "0xa2d0000000000046",
+   "nwk": 75,
+   "type": "EndDevice",
+   "power_source": "Battery",
+   "in_inventory": true,
+   "model": "ZG-204ZL",
+   "vendor": "HOBEIAN",
+   "interview_state": "SUCCESSFUL",
+   "availability": "online",
+   "battery_low": null,
+   "linkquality": null,
+   "last_seen": null,
+   "address_changes": 0,
+   "seen": {
+    "at": null,
+    "source": null
+   },
+   "collector": {
+    "link_quality": null,
+    "signal_strength": null,
+    "round_trip_time": null
+   },
+   "groups": 0,
+   "addresses": 0,
+   "stats": {}
+  },
+  {
+   "name": "E-041",
+   "ieee": "0xa2d0000000000047",
+   "nwk": 25,
+   "type": "EndDevice",
+   "power_source": "Battery",
+   "in_inventory": true,
+   "model": "CS-201Z",
+   "vendor": "COOLO",
+   "interview_state": "SUCCESSFUL",
+   "availability": "online",
+   "battery_low": false,
+   "linkquality": 76,
+   "last_seen": 1767225693403,
+   "address_changes": 0,
+   "seen": {
+    "at": 1767225693403,
+    "source": "z2m"
+   },
+   "collector": {
+    "link_quality": null,
+    "signal_strength": null,
+    "round_trip_time": null
+   },
+   "groups": 0,
+   "addresses": 0,
+   "stats": {}
+  },
+  {
+   "name": "E-042",
+   "ieee": "0xa2d0000000000048",
+   "nwk": 46,
+   "type": "EndDevice",
+   "power_source": "Battery",
+   "in_inventory": true,
+   "model": "E1524/E1810",
+   "vendor": "IKEA",
+   "interview_state": "SUCCESSFUL",
+   "availability": "online",
+   "battery_low": null,
+   "linkquality": null,
+   "last_seen": null,
+   "address_changes": 0,
+   "seen": {
+    "at": null,
+    "source": null
+   },
+   "collector": {
+    "link_quality": null,
+    "signal_strength": null,
+    "round_trip_time": null
+   },
+   "groups": 0,
+   "addresses": 0,
+   "stats": {}
+  },
+  {
+   "name": "E-043",
+   "ieee": "0xa2d0000000000049",
+   "nwk": 66,
+   "type": "EndDevice",
+   "power_source": "Battery",
+   "in_inventory": true,
+   "model": "TRVZB",
+   "vendor": "SONOFF",
+   "interview_state": "SUCCESSFUL",
+   "availability": "online",
+   "battery_low": false,
+   "linkquality": 64,
+   "last_seen": 1767226173678,
+   "address_changes": 0,
+   "seen": {
+    "at": 1767226173678,
+    "source": "z2m"
+   },
+   "collector": {
+    "link_quality": null,
+    "signal_strength": null,
+    "round_trip_time": null
+   },
+   "groups": 0,
+   "addresses": 0,
+   "stats": {}
+  },
+  {
+   "name": "E-044",
+   "ieee": "0xa2d000000000004a",
+   "nwk": 41,
+   "type": "EndDevice",
+   "power_source": "Battery",
+   "in_inventory": true,
+   "model": "SNZB-02P",
+   "vendor": "SONOFF",
+   "interview_state": "SUCCESSFUL",
+   "availability": "online",
+   "battery_low": null,
+   "linkquality": null,
+   "last_seen": null,
+   "address_changes": 0,
+   "seen": {
+    "at": null,
+    "source": null
+   },
+   "collector": {
+    "link_quality": null,
+    "signal_strength": null,
+    "round_trip_time": null
+   },
+   "groups": 0,
+   "addresses": 0,
+   "stats": {}
+  },
+  {
+   "name": "E-045",
+   "ieee": "0xa2d000000000004b",
+   "nwk": 43,
+   "type": "EndDevice",
+   "power_source": "Battery",
+   "in_inventory": true,
+   "model": "MCCGQ11LM",
+   "vendor": "Aqara",
+   "interview_state": "SUCCESSFUL",
+   "availability": "online",
+   "battery_low": null,
+   "linkquality": null,
+   "last_seen": null,
+   "address_changes": 0,
+   "seen": {
+    "at": null,
+    "source": null
+   },
+   "collector": {
+    "link_quality": null,
+    "signal_strength": null,
+    "round_trip_time": null
+   },
+   "groups": 0,
+   "addresses": 0,
+   "stats": {}
+  },
+  {
+   "name": "E-046",
+   "ieee": "0xa2d000000000004c",
+   "nwk": 42,
+   "type": "EndDevice",
+   "power_source": "Battery",
+   "in_inventory": true,
+   "model": "ZG-105NTH",
+   "vendor": "Excellux",
+   "interview_state": "SUCCESSFUL",
+   "availability": "online",
+   "battery_low": false,
+   "linkquality": 36,
+   "last_seen": 1767226152035,
+   "address_changes": 0,
+   "seen": {
+    "at": 1767226152035,
+    "source": "z2m"
+   },
+   "collector": {
+    "link_quality": null,
+    "signal_strength": null,
+    "round_trip_time": null
+   },
+   "groups": 0,
+   "addresses": 0,
+   "stats": {}
+  },
+  {
+   "name": "E-047",
+   "ieee": "0xa2d000000000004d",
+   "nwk": 18,
+   "type": "EndDevice",
+   "power_source": "Battery",
+   "in_inventory": true,
+   "model": "RTCGQ11LM",
+   "vendor": "Aqara",
+   "interview_state": "SUCCESSFUL",
+   "availability": "online",
+   "battery_low": null,
+   "linkquality": null,
+   "last_seen": null,
+   "address_changes": 0,
+   "seen": {
+    "at": null,
+    "source": null
+   },
+   "collector": {
+    "link_quality": null,
+    "signal_strength": null,
+    "round_trip_time": null
+   },
+   "groups": 0,
+   "addresses": 0,
+   "stats": {}
+  },
+  {
+   "name": "E-048",
+   "ieee": "0xa2d000000000004e",
+   "nwk": 16,
+   "type": "EndDevice",
+   "power_source": "Battery",
+   "in_inventory": true,
+   "model": "SNZB-02D",
+   "vendor": "SONOFF",
+   "interview_state": "SUCCESSFUL",
+   "availability": "online",
+   "battery_low": null,
+   "linkquality": null,
+   "last_seen": null,
+   "address_changes": 0,
+   "seen": {
+    "at": null,
+    "source": null
+   },
+   "collector": {
+    "link_quality": null,
+    "signal_strength": null,
+    "round_trip_time": null
+   },
+   "groups": 0,
+   "addresses": 0,
+   "stats": {}
+  },
+  {
+   "name": "E-049",
+   "ieee": "0xa2d000000000004f",
+   "nwk": 77,
+   "type": "EndDevice",
+   "power_source": "Battery",
+   "in_inventory": true,
+   "model": "DJT11LM",
+   "vendor": "Aqara",
+   "interview_state": "SUCCESSFUL",
+   "availability": "online",
+   "battery_low": null,
+   "linkquality": null,
+   "last_seen": null,
+   "address_changes": 0,
+   "seen": {
+    "at": null,
+    "source": null
+   },
+   "collector": {
+    "link_quality": null,
+    "signal_strength": null,
+    "round_trip_time": null
+   },
+   "groups": 0,
+   "addresses": 0,
+   "stats": {}
+  },
+  {
+   "name": "E-050",
+   "ieee": "0xa2d0000000000050",
+   "nwk": 62,
+   "type": "EndDevice",
+   "power_source": "Battery",
+   "in_inventory": true,
+   "model": "MCCGQ11LM",
+   "vendor": "Aqara",
+   "interview_state": "SUCCESSFUL",
+   "availability": "online",
+   "battery_low": null,
+   "linkquality": null,
+   "last_seen": null,
+   "address_changes": 0,
+   "seen": {
+    "at": null,
+    "source": null
+   },
+   "collector": {
+    "link_quality": null,
+    "signal_strength": null,
+    "round_trip_time": null
+   },
+   "groups": 0,
+   "addresses": 0,
+   "stats": {}
+  },
+  {
+   "name": "E-051",
+   "ieee": "0xa2d0000000000051",
+   "nwk": 82,
+   "type": "EndDevice",
+   "power_source": "Battery",
+   "in_inventory": true,
+   "model": "MCCGQ11LM",
+   "vendor": "Aqara",
+   "interview_state": "SUCCESSFUL",
+   "availability": "online",
+   "battery_low": null,
+   "linkquality": null,
+   "last_seen": null,
+   "address_changes": 0,
+   "seen": {
+    "at": null,
+    "source": null
+   },
+   "collector": {
+    "link_quality": null,
+    "signal_strength": null,
+    "round_trip_time": null
+   },
+   "groups": 0,
+   "addresses": 0,
+   "stats": {}
+  },
+  {
+   "name": "E-052",
+   "ieee": "0xa2d0000000000052",
+   "nwk": 1,
+   "type": "EndDevice",
+   "power_source": "Battery",
+   "in_inventory": true,
+   "model": "ZG-103Z",
+   "vendor": "Tuya",
+   "interview_state": "SUCCESSFUL",
+   "availability": "online",
+   "battery_low": null,
+   "linkquality": null,
+   "last_seen": null,
+   "address_changes": 0,
+   "seen": {
+    "at": null,
+    "source": null
+   },
+   "collector": {
+    "link_quality": null,
+    "signal_strength": null,
+    "round_trip_time": null
+   },
+   "groups": 0,
+   "addresses": 0,
+   "stats": {}
+  },
+  {
+   "name": "E-053",
+   "ieee": "0xa2d0000000000053",
+   "nwk": 79,
+   "type": "EndDevice",
+   "power_source": "Battery",
+   "in_inventory": true,
+   "model": "MCCGQ11LM",
+   "vendor": "Aqara",
+   "interview_state": "SUCCESSFUL",
+   "availability": "online",
+   "battery_low": null,
+   "linkquality": null,
+   "last_seen": null,
+   "address_changes": 0,
+   "seen": {
+    "at": null,
+    "source": null
+   },
+   "collector": {
+    "link_quality": null,
+    "signal_strength": null,
+    "round_trip_time": null
+   },
+   "groups": 0,
+   "addresses": 0,
+   "stats": {}
+  },
+  {
+   "name": "E-054",
+   "ieee": "0xa2d0000000000054",
+   "nwk": 3,
+   "type": "EndDevice",
+   "power_source": "Battery",
+   "in_inventory": true,
+   "model": "WSDCGQ11LM",
+   "vendor": "Aqara",
+   "interview_state": "SUCCESSFUL",
+   "availability": "online",
+   "battery_low": false,
+   "linkquality": 255,
+   "last_seen": 1767225898161,
+   "address_changes": 0,
+   "seen": {
+    "at": 1767225898161,
+    "source": "z2m"
+   },
+   "collector": {
+    "link_quality": null,
+    "signal_strength": null,
+    "round_trip_time": null
+   },
+   "groups": 0,
+   "addresses": 0,
+   "stats": {}
+  },
+  {
+   "name": "E-055",
+   "ieee": "0xa2d0000000000055",
+   "nwk": 50,
+   "type": "EndDevice",
+   "power_source": "Battery",
+   "in_inventory": true,
+   "model": "ZG-204ZV",
+   "vendor": "HOBEIAN",
+   "interview_state": "SUCCESSFUL",
+   "availability": "online",
+   "battery_low": null,
+   "linkquality": null,
+   "last_seen": null,
+   "address_changes": 0,
+   "seen": {
+    "at": null,
+    "source": null
+   },
+   "collector": {
+    "link_quality": null,
+    "signal_strength": null,
+    "round_trip_time": null
+   },
+   "groups": 0,
+   "addresses": 0,
+   "stats": {}
+  },
+  {
+   "name": "E-056",
+   "ieee": "0xa2d0000000000056",
+   "nwk": 23,
+   "type": "EndDevice",
+   "power_source": "Battery",
+   "in_inventory": true,
+   "model": "MCCGQ11LM",
+   "vendor": "Aqara",
+   "interview_state": "SUCCESSFUL",
+   "availability": "online",
+   "battery_low": null,
+   "linkquality": null,
+   "last_seen": null,
+   "address_changes": 0,
+   "seen": {
+    "at": null,
+    "source": null
+   },
+   "collector": {
+    "link_quality": null,
+    "signal_strength": null,
+    "round_trip_time": null
+   },
+   "groups": 0,
+   "addresses": 0,
+   "stats": {}
+  },
+  {
+   "name": "E-057",
+   "ieee": "0xa2d0000000000057",
+   "nwk": 24,
+   "type": "EndDevice",
+   "power_source": "Battery",
+   "in_inventory": true,
+   "model": "MCCGQ11LM",
+   "vendor": "Aqara",
+   "interview_state": "SUCCESSFUL",
+   "availability": "online",
+   "battery_low": null,
+   "linkquality": null,
+   "last_seen": null,
+   "address_changes": 0,
+   "seen": {
+    "at": null,
+    "source": null
+   },
+   "collector": {
+    "link_quality": null,
+    "signal_strength": null,
+    "round_trip_time": null
+   },
+   "groups": 0,
+   "addresses": 0,
+   "stats": {}
+  },
+  {
+   "name": "E-058",
+   "ieee": "0xa2d0000000000058",
+   "nwk": 85,
+   "type": "EndDevice",
+   "power_source": "Battery",
+   "in_inventory": true,
+   "model": "ZG-105NTH",
+   "vendor": "Excellux",
+   "interview_state": "SUCCESSFUL",
+   "availability": "online",
+   "battery_low": false,
+   "linkquality": 60,
+   "last_seen": 1767226115963,
+   "address_changes": 0,
+   "seen": {
+    "at": 1767226115963,
+    "source": "z2m"
+   },
+   "collector": {
+    "link_quality": null,
+    "signal_strength": null,
+    "round_trip_time": null
+   },
+   "groups": 0,
+   "addresses": 0,
+   "stats": {}
+  },
+  {
+   "name": "E-059",
+   "ieee": "0xa2d0000000000059",
+   "nwk": 83,
+   "type": "EndDevice",
+   "power_source": "Battery",
+   "in_inventory": true,
+   "model": "324131092621",
+   "vendor": "Philips",
+   "interview_state": "SUCCESSFUL",
+   "availability": "online",
+   "battery_low": null,
+   "linkquality": null,
+   "last_seen": null,
+   "address_changes": 0,
+   "seen": {
+    "at": null,
+    "source": null
+   },
+   "collector": {
+    "link_quality": null,
+    "signal_strength": null,
+    "round_trip_time": null
+   },
+   "groups": 0,
+   "addresses": 0,
+   "stats": {}
+  },
+  {
+   "name": "R-001",
+   "ieee": "0xa2d0000000000002",
+   "nwk": 12,
+   "type": "Router",
+   "power_source": "Mains (single phase)",
+   "in_inventory": true,
+   "model": "8718696598283",
+   "vendor": "Philips",
+   "interview_state": "SUCCESSFUL",
+   "availability": null,
+   "battery_low": null,
+   "linkquality": null,
+   "last_seen": null,
+   "address_changes": 0,
+   "seen": {
+    "at": null,
+    "source": null
+   },
+   "collector": {
+    "link_quality": null,
+    "signal_strength": null,
+    "round_trip_time": null
+   },
+   "groups": 0,
+   "addresses": 0,
+   "stats": {}
+  },
+  {
+   "name": "R-002",
+   "ieee": "0xa2d0000000000003",
+   "nwk": 40,
+   "type": "Router",
+   "power_source": "Mains (single phase)",
+   "in_inventory": true,
+   "model": "JR-ZPM01",
+   "vendor": "Girier",
+   "interview_state": "SUCCESSFUL",
+   "availability": "online",
+   "battery_low": null,
+   "linkquality": null,
+   "last_seen": null,
+   "address_changes": 0,
+   "seen": {
+    "at": null,
+    "source": null
+   },
+   "collector": {
+    "link_quality": null,
+    "signal_strength": null,
+    "round_trip_time": null
+   },
+   "groups": 0,
+   "addresses": 0,
+   "stats": {}
+  },
+  {
+   "name": "R-003",
+   "ieee": "0xa2d0000000000004",
+   "nwk": 29,
+   "type": "Router",
+   "power_source": "Mains (single phase)",
+   "in_inventory": true,
+   "model": "JR-ZPM03",
+   "vendor": "Girier",
+   "interview_state": "SUCCESSFUL",
+   "availability": "online",
+   "battery_low": null,
+   "linkquality": null,
+   "last_seen": null,
+   "address_changes": 0,
+   "seen": {
+    "at": null,
+    "source": null
+   },
+   "collector": {
+    "link_quality": null,
+    "signal_strength": null,
+    "round_trip_time": null
+   },
+   "groups": 0,
+   "addresses": 0,
+   "stats": {}
+  },
+  {
+   "name": "R-004",
+   "ieee": "0xa2d0000000000005",
+   "nwk": 30,
+   "type": "Router",
+   "power_source": "Mains (single phase)",
+   "in_inventory": true,
+   "model": "WG001",
+   "vendor": "Aeotec",
+   "interview_state": "SUCCESSFUL",
+   "availability": "online",
+   "battery_low": null,
+   "linkquality": 255,
+   "last_seen": 1767226115349,
+   "address_changes": 0,
+   "seen": {
+    "at": 1767226115349,
+    "source": "z2m"
+   },
+   "collector": {
+    "link_quality": null,
+    "signal_strength": null,
+    "round_trip_time": null
+   },
+   "groups": 0,
+   "addresses": 0,
+   "stats": {}
+  },
+  {
+   "name": "R-005",
+   "ieee": "0xa2d0000000000006",
+   "nwk": 19,
+   "type": "Router",
+   "power_source": "Mains (single phase)",
+   "in_inventory": true,
+   "model": "ZY-M100-S_2",
+   "vendor": "Tuya",
+   "interview_state": "SUCCESSFUL",
+   "availability": "online",
+   "battery_low": null,
+   "linkquality": null,
+   "last_seen": null,
+   "address_changes": 0,
+   "seen": {
+    "at": null,
+    "source": null
+   },
+   "collector": {
+    "link_quality": null,
+    "signal_strength": null,
+    "round_trip_time": null
+   },
+   "groups": 0,
+   "addresses": 0,
+   "stats": {}
+  },
+  {
+   "name": "R-006",
+   "ieee": "0xa2d0000000000007",
+   "nwk": 8,
+   "type": "Router",
+   "power_source": "Mains (single phase)",
+   "in_inventory": true,
+   "model": "LED1650R5",
+   "vendor": "IKEA",
+   "interview_state": "SUCCESSFUL",
+   "availability": null,
+   "battery_low": null,
+   "linkquality": null,
+   "last_seen": null,
+   "address_changes": 0,
+   "seen": {
+    "at": null,
+    "source": null
+   },
+   "collector": {
+    "link_quality": null,
+    "signal_strength": null,
+    "round_trip_time": null
+   },
+   "groups": 0,
+   "addresses": 0,
+   "stats": {}
+  },
+  {
+   "name": "R-007",
+   "ieee": "0xa2d0000000000008",
+   "nwk": 34,
+   "type": "Router",
+   "power_source": "Mains (single phase)",
+   "in_inventory": true,
+   "model": "FL 122 C",
+   "vendor": "Innr",
+   "interview_state": "SUCCESSFUL",
+   "availability": "online",
+   "battery_low": null,
+   "linkquality": null,
+   "last_seen": null,
+   "address_changes": 0,
+   "seen": {
+    "at": null,
+    "source": null
+   },
+   "collector": {
+    "link_quality": null,
+    "signal_strength": null,
+    "round_trip_time": null
+   },
+   "groups": 0,
+   "addresses": 0,
+   "stats": {}
+  },
+  {
+   "name": "R-008",
+   "ieee": "0xa2d0000000000009",
+   "nwk": 64,
+   "type": "Router",
+   "power_source": "Mains (single phase)",
+   "in_inventory": true,
+   "model": "ti.router",
+   "vendor": "Custom devices (DiY)",
+   "interview_state": "SUCCESSFUL",
+   "availability": "online",
+   "battery_low": null,
+   "linkquality": 107,
+   "last_seen": 1767225990661,
+   "address_changes": 0,
+   "seen": {
+    "at": 1767225990661,
+    "source": "z2m"
+   },
+   "collector": {
+    "link_quality": null,
+    "signal_strength": null,
+    "round_trip_time": null
+   },
+   "groups": 0,
+   "addresses": 0,
+   "stats": {}
+  },
+  {
+   "name": "R-009",
+   "ieee": "0xa2d000000000000a",
+   "nwk": 53,
+   "type": "Router",
+   "power_source": "Mains (single phase)",
+   "in_inventory": true,
+   "model": "8718696598283",
+   "vendor": "Philips",
+   "interview_state": "SUCCESSFUL",
+   "availability": "online",
+   "battery_low": null,
+   "linkquality": null,
+   "last_seen": null,
+   "address_changes": 0,
+   "seen": {
+    "at": null,
+    "source": null
+   },
+   "collector": {
+    "link_quality": null,
+    "signal_strength": null,
+    "round_trip_time": null
+   },
+   "groups": 0,
+   "addresses": 0,
+   "stats": {}
+  },
+  {
+   "name": "R-010",
+   "ieee": "0xa2d000000000000b",
+   "nwk": 15,
+   "type": "Router",
+   "power_source": "Mains (single phase)",
+   "in_inventory": true,
+   "model": "RB 185 C",
+   "vendor": "Innr",
+   "interview_state": "SUCCESSFUL",
+   "availability": "online",
+   "battery_low": null,
+   "linkquality": null,
+   "last_seen": null,
+   "address_changes": 0,
+   "seen": {
+    "at": null,
+    "source": null
+   },
+   "collector": {
+    "link_quality": null,
+    "signal_strength": null,
+    "round_trip_time": null
+   },
+   "groups": 2,
+   "addresses": 0,
+   "stats": {}
+  },
+  {
+   "name": "R-011",
+   "ieee": "0xa2d000000000000c",
+   "nwk": 5,
+   "type": "Router",
+   "power_source": "Mains (single phase)",
+   "in_inventory": true,
+   "model": "JR-ZPM01",
+   "vendor": "Girier",
+   "interview_state": "SUCCESSFUL",
+   "availability": "online",
+   "battery_low": null,
+   "linkquality": null,
+   "last_seen": null,
+   "address_changes": 0,
+   "seen": {
+    "at": null,
+    "source": null
+   },
+   "collector": {
+    "link_quality": null,
+    "signal_strength": null,
+    "round_trip_time": null
+   },
+   "groups": 0,
+   "addresses": 0,
+   "stats": {}
+  },
+  {
+   "name": "R-012",
+   "ieee": "0xa2d000000000000d",
+   "nwk": 28,
+   "type": "Router",
+   "power_source": "Mains (single phase)",
+   "in_inventory": true,
+   "model": "915005106701",
+   "vendor": "Philips",
+   "interview_state": "SUCCESSFUL",
+   "availability": "online",
+   "battery_low": null,
+   "linkquality": null,
+   "last_seen": null,
+   "address_changes": 0,
+   "seen": {
+    "at": null,
+    "source": null
+   },
+   "collector": {
+    "link_quality": null,
+    "signal_strength": null,
+    "round_trip_time": null
+   },
+   "groups": 2,
+   "addresses": 0,
+   "stats": {}
+  },
+  {
+   "name": "R-013",
+   "ieee": "0xa2d000000000000e",
+   "nwk": 14,
+   "type": "Router",
+   "power_source": "Mains (single phase)",
+   "in_inventory": true,
+   "model": "TS0503B_hs",
+   "vendor": "Tuya",
+   "interview_state": "SUCCESSFUL",
+   "availability": "online",
+   "battery_low": null,
+   "linkquality": null,
+   "last_seen": null,
+   "address_changes": 0,
+   "seen": {
+    "at": null,
+    "source": null
+   },
+   "collector": {
+    "link_quality": null,
+    "signal_strength": null,
+    "round_trip_time": null
+   },
+   "groups": 0,
+   "addresses": 0,
+   "stats": {}
+  },
+  {
+   "name": "R-014",
+   "ieee": "0xa2d000000000000f",
+   "nwk": 63,
+   "type": "Router",
+   "power_source": "Mains (single phase)",
+   "in_inventory": true,
+   "model": "JR-ZPM01",
+   "vendor": "Girier",
+   "interview_state": "SUCCESSFUL",
+   "availability": "online",
+   "battery_low": null,
+   "linkquality": null,
+   "last_seen": null,
+   "address_changes": 0,
+   "seen": {
+    "at": null,
+    "source": null
+   },
+   "collector": {
+    "link_quality": null,
+    "signal_strength": null,
+    "round_trip_time": null
+   },
+   "groups": 0,
+   "addresses": 0,
+   "stats": {}
+  },
+  {
+   "name": "R-015",
+   "ieee": "0xa2d0000000000010",
+   "nwk": 74,
+   "type": "Router",
+   "power_source": "Mains (single phase)",
+   "in_inventory": true,
+   "model": "929002469202",
+   "vendor": "Philips",
+   "interview_state": "SUCCESSFUL",
+   "availability": "online",
+   "battery_low": null,
+   "linkquality": null,
+   "last_seen": null,
+   "address_changes": 0,
+   "seen": {
+    "at": null,
+    "source": null
+   },
+   "collector": {
+    "link_quality": null,
+    "signal_strength": null,
+    "round_trip_time": null
+   },
+   "groups": 0,
+   "addresses": 0,
+   "stats": {}
+  },
+  {
+   "name": "R-016",
+   "ieee": "0xa2d0000000000011",
+   "nwk": 6,
+   "type": "Router",
+   "power_source": "Mains (single phase)",
+   "in_inventory": true,
+   "model": "ZBMINIR2",
+   "vendor": "SONOFF",
+   "interview_state": "SUCCESSFUL",
+   "availability": "online",
+   "battery_low": null,
+   "linkquality": null,
+   "last_seen": null,
+   "address_changes": 0,
+   "seen": {
+    "at": null,
+    "source": null
+   },
+   "collector": {
+    "link_quality": null,
+    "signal_strength": null,
+    "round_trip_time": null
+   },
+   "groups": 0,
+   "addresses": 0,
+   "stats": {}
+  },
+  {
+   "name": "R-017",
+   "ieee": "0xa2d0000000000012",
+   "nwk": 68,
+   "type": "Router",
+   "power_source": "Mains (single phase)",
+   "in_inventory": true,
+   "model": "RB 243",
+   "vendor": "Innr",
+   "interview_state": "SUCCESSFUL",
+   "availability": null,
+   "battery_low": null,
+   "linkquality": null,
+   "last_seen": null,
+   "address_changes": 0,
+   "seen": {
+    "at": null,
+    "source": null
+   },
+   "collector": {
+    "link_quality": null,
+    "signal_strength": null,
+    "round_trip_time": null
+   },
+   "groups": 0,
+   "addresses": 0,
+   "stats": {}
+  },
+  {
+   "name": "R-018",
+   "ieee": "0xa2d0000000000013",
+   "nwk": 81,
+   "type": "Router",
+   "power_source": "Mains (single phase)",
+   "in_inventory": true,
+   "model": "RB 185 C",
+   "vendor": "Innr",
+   "interview_state": "SUCCESSFUL",
+   "availability": "online",
+   "battery_low": null,
+   "linkquality": null,
+   "last_seen": null,
+   "address_changes": 0,
+   "seen": {
+    "at": null,
+    "source": null
+   },
+   "collector": {
+    "link_quality": null,
+    "signal_strength": null,
+    "round_trip_time": null
+   },
+   "groups": 2,
+   "addresses": 0,
+   "stats": {}
+  },
+  {
+   "name": "R-019",
+   "ieee": "0xa2d0000000000014",
+   "nwk": 73,
+   "type": "Router",
+   "power_source": "Mains (single phase)",
+   "in_inventory": true,
+   "model": "9290012573A",
+   "vendor": "Philips",
+   "interview_state": "SUCCESSFUL",
+   "availability": "online",
+   "battery_low": null,
+   "linkquality": null,
+   "last_seen": null,
+   "address_changes": 0,
+   "seen": {
+    "at": null,
+    "source": null
+   },
+   "collector": {
+    "link_quality": null,
+    "signal_strength": null,
+    "round_trip_time": null
+   },
+   "groups": 0,
+   "addresses": 0,
+   "stats": {}
+  },
+  {
+   "name": "R-020",
+   "ieee": "0xa2d0000000000015",
+   "nwk": 35,
+   "type": "Router",
+   "power_source": "Mains (single phase)",
+   "in_inventory": true,
+   "model": "JR-ZPM03",
+   "vendor": "Girier",
+   "interview_state": "SUCCESSFUL",
+   "availability": "online",
+   "battery_low": null,
+   "linkquality": null,
+   "last_seen": null,
+   "address_changes": 0,
+   "seen": {
+    "at": null,
+    "source": null
+   },
+   "collector": {
+    "link_quality": null,
+    "signal_strength": null,
+    "round_trip_time": null
+   },
+   "groups": 0,
+   "addresses": 0,
+   "stats": {}
+  },
+  {
+   "name": "R-021",
+   "ieee": "0xa2d0000000000016",
+   "nwk": 37,
+   "type": "Router",
+   "power_source": "Mains (single phase)",
+   "in_inventory": true,
+   "model": "929002240401",
+   "vendor": "Philips",
+   "interview_state": "SUCCESSFUL",
+   "availability": "online",
+   "battery_low": null,
+   "linkquality": null,
+   "last_seen": null,
+   "address_changes": 0,
+   "seen": {
+    "at": null,
+    "source": null
+   },
+   "collector": {
+    "link_quality": null,
+    "signal_strength": null,
+    "round_trip_time": null
+   },
+   "groups": 0,
+   "addresses": 0,
+   "stats": {}
+  },
+  {
+   "name": "R-022",
+   "ieee": "0xa2d0000000000017",
+   "nwk": 11,
+   "type": "Router",
+   "power_source": "Mains (single phase)",
+   "in_inventory": true,
+   "model": "JR-ZPM03",
+   "vendor": "Girier",
+   "interview_state": "SUCCESSFUL",
+   "availability": "online",
+   "battery_low": null,
+   "linkquality": null,
+   "last_seen": null,
+   "address_changes": 0,
+   "seen": {
+    "at": null,
+    "source": null
+   },
+   "collector": {
+    "link_quality": null,
+    "signal_strength": null,
+    "round_trip_time": null
+   },
+   "groups": 0,
+   "addresses": 0,
+   "stats": {}
+  },
+  {
+   "name": "R-023",
+   "ieee": "0xa2d0000000000018",
+   "nwk": 47,
+   "type": "Router",
+   "power_source": "Mains (single phase)",
+   "in_inventory": true,
+   "model": "9290022944",
+   "vendor": "Philips",
+   "interview_state": "SUCCESSFUL",
+   "availability": null,
+   "battery_low": null,
+   "linkquality": null,
+   "last_seen": null,
+   "address_changes": 0,
+   "seen": {
+    "at": null,
+    "source": null
+   },
+   "collector": {
+    "link_quality": null,
+    "signal_strength": null,
+    "round_trip_time": null
+   },
+   "groups": 0,
+   "addresses": 0,
+   "stats": {}
+  },
+  {
+   "name": "R-024",
+   "ieee": "0xa2d0000000000019",
+   "nwk": 52,
+   "type": "Router",
+   "power_source": "Mains (single phase)",
+   "in_inventory": true,
+   "model": "WG001",
+   "vendor": "Aeotec",
+   "interview_state": "SUCCESSFUL",
+   "availability": "online",
+   "battery_low": null,
+   "linkquality": 255,
+   "last_seen": 1767226033592,
+   "address_changes": 0,
+   "seen": {
+    "at": 1767226033592,
+    "source": "z2m"
+   },
+   "collector": {
+    "link_quality": null,
+    "signal_strength": null,
+    "round_trip_time": null
+   },
+   "groups": 0,
+   "addresses": 0,
+   "stats": {}
+  },
+  {
+   "name": "R-025",
+   "ieee": "0xa2d000000000001a",
+   "nwk": 4,
+   "type": "Router",
+   "power_source": "Mains (single phase)",
+   "in_inventory": true,
+   "model": "JR-ZPM03",
+   "vendor": "Girier",
+   "interview_state": "SUCCESSFUL",
+   "availability": "online",
+   "battery_low": null,
+   "linkquality": null,
+   "last_seen": null,
+   "address_changes": 0,
+   "seen": {
+    "at": null,
+    "source": null
+   },
+   "collector": {
+    "link_quality": null,
+    "signal_strength": null,
+    "round_trip_time": null
+   },
+   "groups": 0,
+   "addresses": 0,
+   "stats": {}
+  },
+  {
+   "name": "R-026",
+   "ieee": "0xa2d000000000001b",
+   "nwk": 32,
+   "type": "Router",
+   "power_source": "Mains (single phase)",
+   "in_inventory": true,
+   "model": "915005106701",
+   "vendor": "Philips",
+   "interview_state": "SUCCESSFUL",
+   "availability": "online",
+   "battery_low": null,
+   "linkquality": null,
+   "last_seen": null,
+   "address_changes": 0,
+   "seen": {
+    "at": null,
+    "source": null
+   },
+   "collector": {
+    "link_quality": null,
+    "signal_strength": null,
+    "round_trip_time": null
+   },
+   "groups": 2,
+   "addresses": 0,
+   "stats": {}
+  },
+  {
+   "name": "R-027",
+   "ieee": "0xa2d000000000001c",
+   "nwk": 7,
+   "type": "Router",
+   "power_source": "Mains (single phase)",
+   "in_inventory": true,
+   "model": "JR-ZPM01",
+   "vendor": "Girier",
+   "interview_state": "SUCCESSFUL",
+   "availability": "online",
+   "battery_low": null,
+   "linkquality": null,
+   "last_seen": null,
+   "address_changes": 0,
+   "seen": {
+    "at": null,
+    "source": null
+   },
+   "collector": {
+    "link_quality": null,
+    "signal_strength": null,
+    "round_trip_time": null
+   },
+   "groups": 0,
+   "addresses": 0,
+   "stats": {}
+  },
+  {
+   "name": "R-028",
+   "ieee": "0xa2d000000000001d",
+   "nwk": 20,
+   "type": "Router",
+   "power_source": "Mains (single phase)",
+   "in_inventory": true,
+   "model": "JR-ZPM01",
+   "vendor": "Girier",
+   "interview_state": "SUCCESSFUL",
+   "availability": "online",
+   "battery_low": null,
+   "linkquality": null,
+   "last_seen": null,
+   "address_changes": 0,
+   "seen": {
+    "at": null,
+    "source": null
+   },
+   "collector": {
+    "link_quality": null,
+    "signal_strength": null,
+    "round_trip_time": null
+   },
+   "groups": 0,
+   "addresses": 0,
+   "stats": {}
+  },
+  {
+   "name": "R-029",
+   "ieee": "0xa2d000000000001e",
+   "nwk": 49,
+   "type": "Router",
+   "power_source": "Mains (single phase)",
+   "in_inventory": true,
+   "model": "8718699703424",
+   "vendor": "Philips",
+   "interview_state": "SUCCESSFUL",
+   "availability": "online",
+   "battery_low": null,
+   "linkquality": null,
+   "last_seen": null,
+   "address_changes": 0,
+   "seen": {
+    "at": null,
+    "source": null
+   },
+   "collector": {
+    "link_quality": null,
+    "signal_strength": null,
+    "round_trip_time": null
+   },
+   "groups": 0,
+   "addresses": 0,
+   "stats": {}
+  }
+ ],
+ "groups": [
+  {
+   "name": "G-001",
+   "members": 4,
+   "scenes": 1
+  },
+  {
+   "name": "G-002",
+   "members": 2,
+   "scenes": 1
+  },
+  {
+   "name": "G-003",
+   "members": 2,
+   "scenes": 1
+  }
+ ],
+ "bindings": {
+  "total": 66,
+  "orphaned": 0,
+  "to_groups": 0
+ },
+ "events": {
+  "total": 0,
+  "by_type": {},
+  "items": []
+ },
+ "diagnosis": {
+  "counts": {
+   "critical": 0,
+   "warning": 0,
+   "watch": 0,
+   "insufficient": 88,
+   "ok": 0
+  },
+  "devices": {
+   "E-001": [
+    "insufficient",
+    []
+   ],
+   "E-002": [
+    "insufficient",
+    []
+   ],
+   "E-003": [
+    "insufficient",
+    []
+   ],
+   "E-004": [
+    "insufficient",
+    []
+   ],
+   "E-005": [
+    "insufficient",
+    []
+   ],
+   "E-006": [
+    "insufficient",
+    []
+   ],
+   "E-007": [
+    "insufficient",
+    []
+   ],
+   "E-008": [
+    "insufficient",
+    []
+   ],
+   "E-009": [
+    "insufficient",
+    []
+   ],
+   "E-010": [
+    "insufficient",
+    []
+   ],
+   "E-011": [
+    "insufficient",
+    []
+   ],
+   "E-012": [
+    "insufficient",
+    []
+   ],
+   "E-013": [
+    "insufficient",
+    []
+   ],
+   "E-014": [
+    "insufficient",
+    []
+   ],
+   "E-015": [
+    "insufficient",
+    []
+   ],
+   "E-016": [
+    "insufficient",
+    []
+   ],
+   "E-017": [
+    "insufficient",
+    []
+   ],
+   "E-018": [
+    "insufficient",
+    []
+   ],
+   "E-019": [
+    "insufficient",
+    []
+   ],
+   "E-020": [
+    "insufficient",
+    []
+   ],
+   "E-021": [
+    "insufficient",
+    []
+   ],
+   "E-022": [
+    "insufficient",
+    []
+   ],
+   "E-023": [
+    "insufficient",
+    []
+   ],
+   "E-024": [
+    "insufficient",
+    []
+   ],
+   "E-025": [
+    "insufficient",
+    []
+   ],
+   "E-026": [
+    "insufficient",
+    []
+   ],
+   "E-027": [
+    "insufficient",
+    []
+   ],
+   "E-028": [
+    "insufficient",
+    []
+   ],
+   "E-029": [
+    "insufficient",
+    []
+   ],
+   "E-030": [
+    "insufficient",
+    []
+   ],
+   "E-031": [
+    "insufficient",
+    []
+   ],
+   "E-032": [
+    "insufficient",
+    []
+   ],
+   "E-033": [
+    "insufficient",
+    []
+   ],
+   "E-034": [
+    "insufficient",
+    []
+   ],
+   "E-035": [
+    "insufficient",
+    []
+   ],
+   "E-036": [
+    "insufficient",
+    []
+   ],
+   "E-037": [
+    "insufficient",
+    []
+   ],
+   "E-038": [
+    "insufficient",
+    []
+   ],
+   "E-039": [
+    "insufficient",
+    []
+   ],
+   "E-040": [
+    "insufficient",
+    []
+   ],
+   "E-041": [
+    "insufficient",
+    []
+   ],
+   "E-042": [
+    "insufficient",
+    []
+   ],
+   "E-043": [
+    "insufficient",
+    []
+   ],
+   "E-044": [
+    "insufficient",
+    []
+   ],
+   "E-045": [
+    "insufficient",
+    []
+   ],
+   "E-046": [
+    "insufficient",
+    []
+   ],
+   "E-047": [
+    "insufficient",
+    []
+   ],
+   "E-048": [
+    "insufficient",
+    []
+   ],
+   "E-049": [
+    "insufficient",
+    []
+   ],
+   "E-050": [
+    "insufficient",
+    []
+   ],
+   "E-051": [
+    "insufficient",
+    []
+   ],
+   "E-052": [
+    "insufficient",
+    []
+   ],
+   "E-053": [
+    "insufficient",
+    []
+   ],
+   "E-054": [
+    "insufficient",
+    []
+   ],
+   "E-055": [
+    "insufficient",
+    []
+   ],
+   "E-056": [
+    "insufficient",
+    []
+   ],
+   "E-057": [
+    "insufficient",
+    []
+   ],
+   "E-058": [
+    "insufficient",
+    []
+   ],
+   "E-059": [
+    "insufficient",
+    []
+   ],
+   "R-001": [
+    "insufficient",
+    []
+   ],
+   "R-002": [
+    "insufficient",
+    []
+   ],
+   "R-003": [
+    "insufficient",
+    []
+   ],
+   "R-004": [
+    "insufficient",
+    []
+   ],
+   "R-005": [
+    "insufficient",
+    []
+   ],
+   "R-006": [
+    "insufficient",
+    []
+   ],
+   "R-007": [
+    "insufficient",
+    []
+   ],
+   "R-008": [
+    "insufficient",
+    []
+   ],
+   "R-009": [
+    "insufficient",
+    []
+   ],
+   "R-010": [
+    "insufficient",
+    []
+   ],
+   "R-011": [
+    "insufficient",
+    []
+   ],
+   "R-012": [
+    "insufficient",
+    []
+   ],
+   "R-013": [
+    "insufficient",
+    []
+   ],
+   "R-014": [
+    "insufficient",
+    []
+   ],
+   "R-015": [
+    "insufficient",
+    []
+   ],
+   "R-016": [
+    "insufficient",
+    []
+   ],
+   "R-017": [
+    "insufficient",
+    []
+   ],
+   "R-018": [
+    "insufficient",
+    []
+   ],
+   "R-019": [
+    "insufficient",
+    []
+   ],
+   "R-020": [
+    "insufficient",
+    []
+   ],
+   "R-021": [
+    "insufficient",
+    []
+   ],
+   "R-022": [
+    "insufficient",
+    []
+   ],
+   "R-023": [
+    "insufficient",
+    []
+   ],
+   "R-024": [
+    "insufficient",
+    []
+   ],
+   "R-025": [
+    "insufficient",
+    []
+   ],
+   "R-026": [
+    "insufficient",
+    []
+   ],
+   "R-027": [
+    "insufficient",
+    []
+   ],
+   "R-028": [
+    "insufficient",
+    []
+   ],
+   "R-029": [
+    "insufficient",
+    []
+   ]
+  }
+ },
+ "routing": {
+  "state": "no_data",
+  "devices_with_path_data": 0,
+  "routers": {
+   "R-001": [
+    null,
+    null,
+    []
+   ],
+   "R-002": [
+    null,
+    null,
+    []
+   ],
+   "R-003": [
+    null,
+    null,
+    []
+   ],
+   "R-004": [
+    null,
+    null,
+    []
+   ],
+   "R-005": [
+    null,
+    null,
+    []
+   ],
+   "R-006": [
+    null,
+    null,
+    []
+   ],
+   "R-007": [
+    null,
+    null,
+    []
+   ],
+   "R-008": [
+    null,
+    null,
+    []
+   ],
+   "R-009": [
+    null,
+    null,
+    []
+   ],
+   "R-010": [
+    null,
+    null,
+    []
+   ],
+   "R-011": [
+    null,
+    null,
+    []
+   ],
+   "R-012": [
+    null,
+    null,
+    []
+   ],
+   "R-013": [
+    null,
+    null,
+    []
+   ],
+   "R-014": [
+    null,
+    null,
+    []
+   ],
+   "R-015": [
+    null,
+    null,
+    []
+   ],
+   "R-016": [
+    null,
+    null,
+    []
+   ],
+   "R-017": [
+    null,
+    null,
+    []
+   ],
+   "R-018": [
+    null,
+    null,
+    []
+   ],
+   "R-019": [
+    null,
+    null,
+    []
+   ],
+   "R-020": [
+    null,
+    null,
+    []
+   ],
+   "R-021": [
+    null,
+    null,
+    []
+   ],
+   "R-022": [
+    null,
+    null,
+    []
+   ],
+   "R-023": [
+    null,
+    null,
+    []
+   ],
+   "R-024": [
+    null,
+    null,
+    []
+   ],
+   "R-025": [
+    null,
+    null,
+    []
+   ],
+   "R-026": [
+    null,
+    null,
+    []
+   ],
+   "R-027": [
+    null,
+    null,
+    []
+   ],
+   "R-028": [
+    null,
+    null,
+    []
+   ],
+   "R-029": [
+    null,
+    null,
+    []
+   ]
+  },
+  "without_observed_traffic": [],
+  "bottlenecks": [],
+  "critical_dependencies": [
+   0,
+   0
+  ],
+  "unresolved": [],
+  "relay_cleaning": {},
+  "devices": {
+   "E-001": {
+    "parent": [
+     null,
+     null,
+     "unknown"
+    ],
+    "hops": [
+     null,
+     null,
+     null
+    ],
+    "path": [
+     [
+      "E-001",
+      "coordinator",
+      null,
+      "unknown",
+      null
+     ]
+    ],
+    "chains": [],
+    "changes": 0
+   },
+   "E-002": {
+    "parent": [
+     null,
+     null,
+     "unknown"
+    ],
+    "hops": [
+     null,
+     null,
+     null
+    ],
+    "path": [
+     [
+      "E-002",
+      "coordinator",
+      null,
+      "unknown",
+      null
+     ]
+    ],
+    "chains": [],
+    "changes": 0
+   },
+   "E-003": {
+    "parent": [
+     null,
+     null,
+     "unknown"
+    ],
+    "hops": [
+     null,
+     null,
+     null
+    ],
+    "path": [
+     [
+      "E-003",
+      "coordinator",
+      null,
+      "unknown",
+      null
+     ]
+    ],
+    "chains": [],
+    "changes": 0
+   },
+   "E-004": {
+    "parent": [
+     null,
+     null,
+     "unknown"
+    ],
+    "hops": [
+     null,
+     null,
+     null
+    ],
+    "path": [
+     [
+      "E-004",
+      "coordinator",
+      null,
+      "unknown",
+      null
+     ]
+    ],
+    "chains": [],
+    "changes": 0
+   },
+   "E-005": {
+    "parent": [
+     null,
+     null,
+     "unknown"
+    ],
+    "hops": [
+     null,
+     null,
+     null
+    ],
+    "path": [
+     [
+      "E-005",
+      "coordinator",
+      null,
+      "unknown",
+      null
+     ]
+    ],
+    "chains": [],
+    "changes": 0
+   },
+   "E-006": {
+    "parent": [
+     null,
+     null,
+     "unknown"
+    ],
+    "hops": [
+     null,
+     null,
+     null
+    ],
+    "path": [
+     [
+      "E-006",
+      "coordinator",
+      null,
+      "unknown",
+      null
+     ]
+    ],
+    "chains": [],
+    "changes": 0
+   },
+   "E-007": {
+    "parent": [
+     null,
+     null,
+     "unknown"
+    ],
+    "hops": [
+     null,
+     null,
+     null
+    ],
+    "path": [
+     [
+      "E-007",
+      "coordinator",
+      null,
+      "unknown",
+      null
+     ]
+    ],
+    "chains": [],
+    "changes": 0
+   },
+   "E-008": {
+    "parent": [
+     null,
+     null,
+     "unknown"
+    ],
+    "hops": [
+     null,
+     null,
+     null
+    ],
+    "path": [
+     [
+      "E-008",
+      "coordinator",
+      null,
+      "unknown",
+      null
+     ]
+    ],
+    "chains": [],
+    "changes": 0
+   },
+   "E-009": {
+    "parent": [
+     null,
+     null,
+     "unknown"
+    ],
+    "hops": [
+     null,
+     null,
+     null
+    ],
+    "path": [
+     [
+      "E-009",
+      "coordinator",
+      null,
+      "unknown",
+      null
+     ]
+    ],
+    "chains": [],
+    "changes": 0
+   },
+   "E-010": {
+    "parent": [
+     null,
+     null,
+     "unknown"
+    ],
+    "hops": [
+     null,
+     null,
+     null
+    ],
+    "path": [
+     [
+      "E-010",
+      "coordinator",
+      null,
+      "unknown",
+      null
+     ]
+    ],
+    "chains": [],
+    "changes": 0
+   },
+   "E-011": {
+    "parent": [
+     null,
+     null,
+     "unknown"
+    ],
+    "hops": [
+     null,
+     null,
+     null
+    ],
+    "path": [
+     [
+      "E-011",
+      "coordinator",
+      null,
+      "unknown",
+      null
+     ]
+    ],
+    "chains": [],
+    "changes": 0
+   },
+   "E-012": {
+    "parent": [
+     null,
+     null,
+     "unknown"
+    ],
+    "hops": [
+     null,
+     null,
+     null
+    ],
+    "path": [
+     [
+      "E-012",
+      "coordinator",
+      null,
+      "unknown",
+      null
+     ]
+    ],
+    "chains": [],
+    "changes": 0
+   },
+   "E-013": {
+    "parent": [
+     null,
+     null,
+     "unknown"
+    ],
+    "hops": [
+     null,
+     null,
+     null
+    ],
+    "path": [
+     [
+      "E-013",
+      "coordinator",
+      null,
+      "unknown",
+      null
+     ]
+    ],
+    "chains": [],
+    "changes": 0
+   },
+   "E-014": {
+    "parent": [
+     null,
+     null,
+     "unknown"
+    ],
+    "hops": [
+     null,
+     null,
+     null
+    ],
+    "path": [
+     [
+      "E-014",
+      "coordinator",
+      null,
+      "unknown",
+      null
+     ]
+    ],
+    "chains": [],
+    "changes": 0
+   },
+   "E-015": {
+    "parent": [
+     null,
+     null,
+     "unknown"
+    ],
+    "hops": [
+     null,
+     null,
+     null
+    ],
+    "path": [
+     [
+      "E-015",
+      "coordinator",
+      null,
+      "unknown",
+      null
+     ]
+    ],
+    "chains": [],
+    "changes": 0
+   },
+   "E-016": {
+    "parent": [
+     null,
+     null,
+     "unknown"
+    ],
+    "hops": [
+     null,
+     null,
+     null
+    ],
+    "path": [
+     [
+      "E-016",
+      "coordinator",
+      null,
+      "unknown",
+      null
+     ]
+    ],
+    "chains": [],
+    "changes": 0
+   },
+   "E-017": {
+    "parent": [
+     null,
+     null,
+     "unknown"
+    ],
+    "hops": [
+     null,
+     null,
+     null
+    ],
+    "path": [
+     [
+      "E-017",
+      "coordinator",
+      null,
+      "unknown",
+      null
+     ]
+    ],
+    "chains": [],
+    "changes": 0
+   },
+   "E-018": {
+    "parent": [
+     null,
+     null,
+     "unknown"
+    ],
+    "hops": [
+     null,
+     null,
+     null
+    ],
+    "path": [
+     [
+      "E-018",
+      "coordinator",
+      null,
+      "unknown",
+      null
+     ]
+    ],
+    "chains": [],
+    "changes": 0
+   },
+   "E-019": {
+    "parent": [
+     null,
+     null,
+     "unknown"
+    ],
+    "hops": [
+     null,
+     null,
+     null
+    ],
+    "path": [
+     [
+      "E-019",
+      "coordinator",
+      null,
+      "unknown",
+      null
+     ]
+    ],
+    "chains": [],
+    "changes": 0
+   },
+   "E-020": {
+    "parent": [
+     null,
+     null,
+     "unknown"
+    ],
+    "hops": [
+     null,
+     null,
+     null
+    ],
+    "path": [
+     [
+      "E-020",
+      "coordinator",
+      null,
+      "unknown",
+      null
+     ]
+    ],
+    "chains": [],
+    "changes": 0
+   },
+   "E-021": {
+    "parent": [
+     null,
+     null,
+     "unknown"
+    ],
+    "hops": [
+     null,
+     null,
+     null
+    ],
+    "path": [
+     [
+      "E-021",
+      "coordinator",
+      null,
+      "unknown",
+      null
+     ]
+    ],
+    "chains": [],
+    "changes": 0
+   },
+   "E-022": {
+    "parent": [
+     null,
+     null,
+     "unknown"
+    ],
+    "hops": [
+     null,
+     null,
+     null
+    ],
+    "path": [
+     [
+      "E-022",
+      "coordinator",
+      null,
+      "unknown",
+      null
+     ]
+    ],
+    "chains": [],
+    "changes": 0
+   },
+   "E-023": {
+    "parent": [
+     null,
+     null,
+     "unknown"
+    ],
+    "hops": [
+     null,
+     null,
+     null
+    ],
+    "path": [
+     [
+      "E-023",
+      "coordinator",
+      null,
+      "unknown",
+      null
+     ]
+    ],
+    "chains": [],
+    "changes": 0
+   },
+   "E-024": {
+    "parent": [
+     null,
+     null,
+     "unknown"
+    ],
+    "hops": [
+     null,
+     null,
+     null
+    ],
+    "path": [
+     [
+      "E-024",
+      "coordinator",
+      null,
+      "unknown",
+      null
+     ]
+    ],
+    "chains": [],
+    "changes": 0
+   },
+   "E-025": {
+    "parent": [
+     null,
+     null,
+     "unknown"
+    ],
+    "hops": [
+     null,
+     null,
+     null
+    ],
+    "path": [
+     [
+      "E-025",
+      "coordinator",
+      null,
+      "unknown",
+      null
+     ]
+    ],
+    "chains": [],
+    "changes": 0
+   },
+   "E-026": {
+    "parent": [
+     null,
+     null,
+     "unknown"
+    ],
+    "hops": [
+     null,
+     null,
+     null
+    ],
+    "path": [
+     [
+      "E-026",
+      "coordinator",
+      null,
+      "unknown",
+      null
+     ]
+    ],
+    "chains": [],
+    "changes": 0
+   },
+   "E-027": {
+    "parent": [
+     null,
+     null,
+     "unknown"
+    ],
+    "hops": [
+     null,
+     null,
+     null
+    ],
+    "path": [
+     [
+      "E-027",
+      "coordinator",
+      null,
+      "unknown",
+      null
+     ]
+    ],
+    "chains": [],
+    "changes": 0
+   },
+   "E-028": {
+    "parent": [
+     null,
+     null,
+     "unknown"
+    ],
+    "hops": [
+     null,
+     null,
+     null
+    ],
+    "path": [
+     [
+      "E-028",
+      "coordinator",
+      null,
+      "unknown",
+      null
+     ]
+    ],
+    "chains": [],
+    "changes": 0
+   },
+   "E-029": {
+    "parent": [
+     null,
+     null,
+     "unknown"
+    ],
+    "hops": [
+     null,
+     null,
+     null
+    ],
+    "path": [
+     [
+      "E-029",
+      "coordinator",
+      null,
+      "unknown",
+      null
+     ]
+    ],
+    "chains": [],
+    "changes": 0
+   },
+   "E-030": {
+    "parent": [
+     null,
+     null,
+     "unknown"
+    ],
+    "hops": [
+     null,
+     null,
+     null
+    ],
+    "path": [
+     [
+      "E-030",
+      "coordinator",
+      null,
+      "unknown",
+      null
+     ]
+    ],
+    "chains": [],
+    "changes": 0
+   },
+   "E-031": {
+    "parent": [
+     null,
+     null,
+     "unknown"
+    ],
+    "hops": [
+     null,
+     null,
+     null
+    ],
+    "path": [
+     [
+      "E-031",
+      "coordinator",
+      null,
+      "unknown",
+      null
+     ]
+    ],
+    "chains": [],
+    "changes": 0
+   },
+   "E-032": {
+    "parent": [
+     null,
+     null,
+     "unknown"
+    ],
+    "hops": [
+     null,
+     null,
+     null
+    ],
+    "path": [
+     [
+      "E-032",
+      "coordinator",
+      null,
+      "unknown",
+      null
+     ]
+    ],
+    "chains": [],
+    "changes": 0
+   },
+   "E-033": {
+    "parent": [
+     null,
+     null,
+     "unknown"
+    ],
+    "hops": [
+     null,
+     null,
+     null
+    ],
+    "path": [
+     [
+      "E-033",
+      "coordinator",
+      null,
+      "unknown",
+      null
+     ]
+    ],
+    "chains": [],
+    "changes": 0
+   },
+   "E-034": {
+    "parent": [
+     null,
+     null,
+     "unknown"
+    ],
+    "hops": [
+     null,
+     null,
+     null
+    ],
+    "path": [
+     [
+      "E-034",
+      "coordinator",
+      null,
+      "unknown",
+      null
+     ]
+    ],
+    "chains": [],
+    "changes": 0
+   },
+   "E-035": {
+    "parent": [
+     null,
+     null,
+     "unknown"
+    ],
+    "hops": [
+     null,
+     null,
+     null
+    ],
+    "path": [
+     [
+      "E-035",
+      "coordinator",
+      null,
+      "unknown",
+      null
+     ]
+    ],
+    "chains": [],
+    "changes": 0
+   },
+   "E-036": {
+    "parent": [
+     null,
+     null,
+     "unknown"
+    ],
+    "hops": [
+     null,
+     null,
+     null
+    ],
+    "path": [
+     [
+      "E-036",
+      "coordinator",
+      null,
+      "unknown",
+      null
+     ]
+    ],
+    "chains": [],
+    "changes": 0
+   },
+   "E-037": {
+    "parent": [
+     null,
+     null,
+     "unknown"
+    ],
+    "hops": [
+     null,
+     null,
+     null
+    ],
+    "path": [
+     [
+      "E-037",
+      "coordinator",
+      null,
+      "unknown",
+      null
+     ]
+    ],
+    "chains": [],
+    "changes": 0
+   },
+   "E-038": {
+    "parent": [
+     null,
+     null,
+     "unknown"
+    ],
+    "hops": [
+     null,
+     null,
+     null
+    ],
+    "path": [
+     [
+      "E-038",
+      "coordinator",
+      null,
+      "unknown",
+      null
+     ]
+    ],
+    "chains": [],
+    "changes": 0
+   },
+   "E-039": {
+    "parent": [
+     null,
+     null,
+     "unknown"
+    ],
+    "hops": [
+     null,
+     null,
+     null
+    ],
+    "path": [
+     [
+      "E-039",
+      "coordinator",
+      null,
+      "unknown",
+      null
+     ]
+    ],
+    "chains": [],
+    "changes": 0
+   },
+   "E-040": {
+    "parent": [
+     null,
+     null,
+     "unknown"
+    ],
+    "hops": [
+     null,
+     null,
+     null
+    ],
+    "path": [
+     [
+      "E-040",
+      "coordinator",
+      null,
+      "unknown",
+      null
+     ]
+    ],
+    "chains": [],
+    "changes": 0
+   },
+   "E-041": {
+    "parent": [
+     null,
+     null,
+     "unknown"
+    ],
+    "hops": [
+     null,
+     null,
+     null
+    ],
+    "path": [
+     [
+      "E-041",
+      "coordinator",
+      null,
+      "unknown",
+      null
+     ]
+    ],
+    "chains": [],
+    "changes": 0
+   },
+   "E-042": {
+    "parent": [
+     null,
+     null,
+     "unknown"
+    ],
+    "hops": [
+     null,
+     null,
+     null
+    ],
+    "path": [
+     [
+      "E-042",
+      "coordinator",
+      null,
+      "unknown",
+      null
+     ]
+    ],
+    "chains": [],
+    "changes": 0
+   },
+   "E-043": {
+    "parent": [
+     null,
+     null,
+     "unknown"
+    ],
+    "hops": [
+     null,
+     null,
+     null
+    ],
+    "path": [
+     [
+      "E-043",
+      "coordinator",
+      null,
+      "unknown",
+      null
+     ]
+    ],
+    "chains": [],
+    "changes": 0
+   },
+   "E-044": {
+    "parent": [
+     null,
+     null,
+     "unknown"
+    ],
+    "hops": [
+     null,
+     null,
+     null
+    ],
+    "path": [
+     [
+      "E-044",
+      "coordinator",
+      null,
+      "unknown",
+      null
+     ]
+    ],
+    "chains": [],
+    "changes": 0
+   },
+   "E-045": {
+    "parent": [
+     null,
+     null,
+     "unknown"
+    ],
+    "hops": [
+     null,
+     null,
+     null
+    ],
+    "path": [
+     [
+      "E-045",
+      "coordinator",
+      null,
+      "unknown",
+      null
+     ]
+    ],
+    "chains": [],
+    "changes": 0
+   },
+   "E-046": {
+    "parent": [
+     null,
+     null,
+     "unknown"
+    ],
+    "hops": [
+     null,
+     null,
+     null
+    ],
+    "path": [
+     [
+      "E-046",
+      "coordinator",
+      null,
+      "unknown",
+      null
+     ]
+    ],
+    "chains": [],
+    "changes": 0
+   },
+   "E-047": {
+    "parent": [
+     null,
+     null,
+     "unknown"
+    ],
+    "hops": [
+     null,
+     null,
+     null
+    ],
+    "path": [
+     [
+      "E-047",
+      "coordinator",
+      null,
+      "unknown",
+      null
+     ]
+    ],
+    "chains": [],
+    "changes": 0
+   },
+   "E-048": {
+    "parent": [
+     null,
+     null,
+     "unknown"
+    ],
+    "hops": [
+     null,
+     null,
+     null
+    ],
+    "path": [
+     [
+      "E-048",
+      "coordinator",
+      null,
+      "unknown",
+      null
+     ]
+    ],
+    "chains": [],
+    "changes": 0
+   },
+   "E-049": {
+    "parent": [
+     null,
+     null,
+     "unknown"
+    ],
+    "hops": [
+     null,
+     null,
+     null
+    ],
+    "path": [
+     [
+      "E-049",
+      "coordinator",
+      null,
+      "unknown",
+      null
+     ]
+    ],
+    "chains": [],
+    "changes": 0
+   },
+   "E-050": {
+    "parent": [
+     null,
+     null,
+     "unknown"
+    ],
+    "hops": [
+     null,
+     null,
+     null
+    ],
+    "path": [
+     [
+      "E-050",
+      "coordinator",
+      null,
+      "unknown",
+      null
+     ]
+    ],
+    "chains": [],
+    "changes": 0
+   },
+   "E-051": {
+    "parent": [
+     null,
+     null,
+     "unknown"
+    ],
+    "hops": [
+     null,
+     null,
+     null
+    ],
+    "path": [
+     [
+      "E-051",
+      "coordinator",
+      null,
+      "unknown",
+      null
+     ]
+    ],
+    "chains": [],
+    "changes": 0
+   },
+   "E-052": {
+    "parent": [
+     null,
+     null,
+     "unknown"
+    ],
+    "hops": [
+     null,
+     null,
+     null
+    ],
+    "path": [
+     [
+      "E-052",
+      "coordinator",
+      null,
+      "unknown",
+      null
+     ]
+    ],
+    "chains": [],
+    "changes": 0
+   },
+   "E-053": {
+    "parent": [
+     null,
+     null,
+     "unknown"
+    ],
+    "hops": [
+     null,
+     null,
+     null
+    ],
+    "path": [
+     [
+      "E-053",
+      "coordinator",
+      null,
+      "unknown",
+      null
+     ]
+    ],
+    "chains": [],
+    "changes": 0
+   },
+   "E-054": {
+    "parent": [
+     null,
+     null,
+     "unknown"
+    ],
+    "hops": [
+     null,
+     null,
+     null
+    ],
+    "path": [
+     [
+      "E-054",
+      "coordinator",
+      null,
+      "unknown",
+      null
+     ]
+    ],
+    "chains": [],
+    "changes": 0
+   },
+   "E-055": {
+    "parent": [
+     null,
+     null,
+     "unknown"
+    ],
+    "hops": [
+     null,
+     null,
+     null
+    ],
+    "path": [
+     [
+      "E-055",
+      "coordinator",
+      null,
+      "unknown",
+      null
+     ]
+    ],
+    "chains": [],
+    "changes": 0
+   },
+   "E-056": {
+    "parent": [
+     null,
+     null,
+     "unknown"
+    ],
+    "hops": [
+     null,
+     null,
+     null
+    ],
+    "path": [
+     [
+      "E-056",
+      "coordinator",
+      null,
+      "unknown",
+      null
+     ]
+    ],
+    "chains": [],
+    "changes": 0
+   },
+   "E-057": {
+    "parent": [
+     null,
+     null,
+     "unknown"
+    ],
+    "hops": [
+     null,
+     null,
+     null
+    ],
+    "path": [
+     [
+      "E-057",
+      "coordinator",
+      null,
+      "unknown",
+      null
+     ]
+    ],
+    "chains": [],
+    "changes": 0
+   },
+   "E-058": {
+    "parent": [
+     null,
+     null,
+     "unknown"
+    ],
+    "hops": [
+     null,
+     null,
+     null
+    ],
+    "path": [
+     [
+      "E-058",
+      "coordinator",
+      null,
+      "unknown",
+      null
+     ]
+    ],
+    "chains": [],
+    "changes": 0
+   },
+   "E-059": {
+    "parent": [
+     null,
+     null,
+     "unknown"
+    ],
+    "hops": [
+     null,
+     null,
+     null
+    ],
+    "path": [
+     [
+      "E-059",
+      "coordinator",
+      null,
+      "unknown",
+      null
+     ]
+    ],
+    "chains": [],
+    "changes": 0
+   },
+   "R-001": {
+    "parent": null,
+    "hops": [
+     null,
+     null,
+     null
+    ],
+    "path": [
+     [
+      "R-001",
+      "coordinator",
+      null,
+      "unknown",
+      null
+     ]
+    ],
+    "chains": [],
+    "changes": 0
+   },
+   "R-002": {
+    "parent": null,
+    "hops": [
+     null,
+     null,
+     null
+    ],
+    "path": [
+     [
+      "R-002",
+      "coordinator",
+      null,
+      "unknown",
+      null
+     ]
+    ],
+    "chains": [],
+    "changes": 0
+   },
+   "R-003": {
+    "parent": null,
+    "hops": [
+     null,
+     null,
+     null
+    ],
+    "path": [
+     [
+      "R-003",
+      "coordinator",
+      null,
+      "unknown",
+      null
+     ]
+    ],
+    "chains": [],
+    "changes": 0
+   },
+   "R-004": {
+    "parent": null,
+    "hops": [
+     null,
+     null,
+     null
+    ],
+    "path": [
+     [
+      "R-004",
+      "coordinator",
+      null,
+      "unknown",
+      null
+     ]
+    ],
+    "chains": [],
+    "changes": 0
+   },
+   "R-005": {
+    "parent": null,
+    "hops": [
+     null,
+     null,
+     null
+    ],
+    "path": [
+     [
+      "R-005",
+      "coordinator",
+      null,
+      "unknown",
+      null
+     ]
+    ],
+    "chains": [],
+    "changes": 0
+   },
+   "R-006": {
+    "parent": null,
+    "hops": [
+     null,
+     null,
+     null
+    ],
+    "path": [
+     [
+      "R-006",
+      "coordinator",
+      null,
+      "unknown",
+      null
+     ]
+    ],
+    "chains": [],
+    "changes": 0
+   },
+   "R-007": {
+    "parent": null,
+    "hops": [
+     null,
+     null,
+     null
+    ],
+    "path": [
+     [
+      "R-007",
+      "coordinator",
+      null,
+      "unknown",
+      null
+     ]
+    ],
+    "chains": [],
+    "changes": 0
+   },
+   "R-008": {
+    "parent": null,
+    "hops": [
+     null,
+     null,
+     null
+    ],
+    "path": [
+     [
+      "R-008",
+      "coordinator",
+      null,
+      "unknown",
+      null
+     ]
+    ],
+    "chains": [],
+    "changes": 0
+   },
+   "R-009": {
+    "parent": null,
+    "hops": [
+     null,
+     null,
+     null
+    ],
+    "path": [
+     [
+      "R-009",
+      "coordinator",
+      null,
+      "unknown",
+      null
+     ]
+    ],
+    "chains": [],
+    "changes": 0
+   },
+   "R-010": {
+    "parent": null,
+    "hops": [
+     null,
+     null,
+     null
+    ],
+    "path": [
+     [
+      "R-010",
+      "coordinator",
+      null,
+      "unknown",
+      null
+     ]
+    ],
+    "chains": [],
+    "changes": 0
+   },
+   "R-011": {
+    "parent": null,
+    "hops": [
+     null,
+     null,
+     null
+    ],
+    "path": [
+     [
+      "R-011",
+      "coordinator",
+      null,
+      "unknown",
+      null
+     ]
+    ],
+    "chains": [],
+    "changes": 0
+   },
+   "R-012": {
+    "parent": null,
+    "hops": [
+     null,
+     null,
+     null
+    ],
+    "path": [
+     [
+      "R-012",
+      "coordinator",
+      null,
+      "unknown",
+      null
+     ]
+    ],
+    "chains": [],
+    "changes": 0
+   },
+   "R-013": {
+    "parent": null,
+    "hops": [
+     null,
+     null,
+     null
+    ],
+    "path": [
+     [
+      "R-013",
+      "coordinator",
+      null,
+      "unknown",
+      null
+     ]
+    ],
+    "chains": [],
+    "changes": 0
+   },
+   "R-014": {
+    "parent": null,
+    "hops": [
+     null,
+     null,
+     null
+    ],
+    "path": [
+     [
+      "R-014",
+      "coordinator",
+      null,
+      "unknown",
+      null
+     ]
+    ],
+    "chains": [],
+    "changes": 0
+   },
+   "R-015": {
+    "parent": null,
+    "hops": [
+     null,
+     null,
+     null
+    ],
+    "path": [
+     [
+      "R-015",
+      "coordinator",
+      null,
+      "unknown",
+      null
+     ]
+    ],
+    "chains": [],
+    "changes": 0
+   },
+   "R-016": {
+    "parent": null,
+    "hops": [
+     null,
+     null,
+     null
+    ],
+    "path": [
+     [
+      "R-016",
+      "coordinator",
+      null,
+      "unknown",
+      null
+     ]
+    ],
+    "chains": [],
+    "changes": 0
+   },
+   "R-017": {
+    "parent": null,
+    "hops": [
+     null,
+     null,
+     null
+    ],
+    "path": [
+     [
+      "R-017",
+      "coordinator",
+      null,
+      "unknown",
+      null
+     ]
+    ],
+    "chains": [],
+    "changes": 0
+   },
+   "R-018": {
+    "parent": null,
+    "hops": [
+     null,
+     null,
+     null
+    ],
+    "path": [
+     [
+      "R-018",
+      "coordinator",
+      null,
+      "unknown",
+      null
+     ]
+    ],
+    "chains": [],
+    "changes": 0
+   },
+   "R-019": {
+    "parent": null,
+    "hops": [
+     null,
+     null,
+     null
+    ],
+    "path": [
+     [
+      "R-019",
+      "coordinator",
+      null,
+      "unknown",
+      null
+     ]
+    ],
+    "chains": [],
+    "changes": 0
+   },
+   "R-020": {
+    "parent": null,
+    "hops": [
+     null,
+     null,
+     null
+    ],
+    "path": [
+     [
+      "R-020",
+      "coordinator",
+      null,
+      "unknown",
+      null
+     ]
+    ],
+    "chains": [],
+    "changes": 0
+   },
+   "R-021": {
+    "parent": null,
+    "hops": [
+     null,
+     null,
+     null
+    ],
+    "path": [
+     [
+      "R-021",
+      "coordinator",
+      null,
+      "unknown",
+      null
+     ]
+    ],
+    "chains": [],
+    "changes": 0
+   },
+   "R-022": {
+    "parent": null,
+    "hops": [
+     null,
+     null,
+     null
+    ],
+    "path": [
+     [
+      "R-022",
+      "coordinator",
+      null,
+      "unknown",
+      null
+     ]
+    ],
+    "chains": [],
+    "changes": 0
+   },
+   "R-023": {
+    "parent": null,
+    "hops": [
+     null,
+     null,
+     null
+    ],
+    "path": [
+     [
+      "R-023",
+      "coordinator",
+      null,
+      "unknown",
+      null
+     ]
+    ],
+    "chains": [],
+    "changes": 0
+   },
+   "R-024": {
+    "parent": null,
+    "hops": [
+     null,
+     null,
+     null
+    ],
+    "path": [
+     [
+      "R-024",
+      "coordinator",
+      null,
+      "unknown",
+      null
+     ]
+    ],
+    "chains": [],
+    "changes": 0
+   },
+   "R-025": {
+    "parent": null,
+    "hops": [
+     null,
+     null,
+     null
+    ],
+    "path": [
+     [
+      "R-025",
+      "coordinator",
+      null,
+      "unknown",
+      null
+     ]
+    ],
+    "chains": [],
+    "changes": 0
+   },
+   "R-026": {
+    "parent": null,
+    "hops": [
+     null,
+     null,
+     null
+    ],
+    "path": [
+     [
+      "R-026",
+      "coordinator",
+      null,
+      "unknown",
+      null
+     ]
+    ],
+    "chains": [],
+    "changes": 0
+   },
+   "R-027": {
+    "parent": null,
+    "hops": [
+     null,
+     null,
+     null
+    ],
+    "path": [
+     [
+      "R-027",
+      "coordinator",
+      null,
+      "unknown",
+      null
+     ]
+    ],
+    "chains": [],
+    "changes": 0
+   },
+   "R-028": {
+    "parent": null,
+    "hops": [
+     null,
+     null,
+     null
+    ],
+    "path": [
+     [
+      "R-028",
+      "coordinator",
+      null,
+      "unknown",
+      null
+     ]
+    ],
+    "chains": [],
+    "changes": 0
+   },
+   "R-029": {
+    "parent": null,
+    "hops": [
+     null,
+     null,
+     null
+    ],
+    "path": [
+     [
+      "R-029",
+      "coordinator",
+      null,
+      "unknown",
+      null
+     ]
+    ],
+    "chains": [],
+    "changes": 0
+   }
+  }
+ }
+}

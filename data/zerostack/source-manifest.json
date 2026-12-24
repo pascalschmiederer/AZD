@@ -1,0 +1,113 @@
+{
+  "commit": "971a42381604240e07a7ca8123b6615f521d9df8",
+  "files": [
+    {
+      "path": "LICENSE",
+      "url": "https://raw.githubusercontent.com/smlight-tech/zerostack/971a42381604240e07a7ca8123b6615f521d9df8/LICENSE",
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+      "bytes": 11358
+    },
+    {
+      "path": "NOTICE",
+      "url": "https://raw.githubusercontent.com/smlight-tech/zerostack/971a42381604240e07a7ca8123b6615f521d9df8/NOTICE",
+      "sha256": "e95f81c70d9ea4b63a7431b5f45dcb87c90f1fb4d5b4a21f984d933c6cfd38b7",
+      "bytes": 499
+    },
+    {
+      "path": "FIRMWARE_LICENSE.md",
+      "url": "https://raw.githubusercontent.com/smlight-tech/zerostack/971a42381604240e07a7ca8123b6615f521d9df8/FIRMWARE_LICENSE.md",
+      "sha256": "f42e21b5e767f71aa3897dfaa0701cf307ae000600b21eea4311fd4915d98046",
+      "bytes": 15352
+    },
+    {
+      "path": "README.md",
+      "url": "https://raw.githubusercontent.com/smlight-tech/zerostack/971a42381604240e07a7ca8123b6615f521d9df8/README.md",
+      "sha256": "6fb399dfb4f26d73b3b970ae61ba8072f779cb811e8d46a966cbe435c19a424d",
+      "bytes": 3272
+    },
+    {
+      "path": "diagnostics/diagnosticsCatalog.json",
+      "url": "https://raw.githubusercontent.com/smlight-tech/zerostack/971a42381604240e07a7ca8123b6615f521d9df8/diagnostics/diagnosticsCatalog.json",
+      "sha256": "32efefb804ad437886ee8eba1fa26438a70253dd97b26426f2358e8b832be580",
+      "bytes": 56183
+    },
+    {
+      "path": "docs-site/public/diagnosticsCatalog.json",
+      "url": "https://raw.githubusercontent.com/smlight-tech/zerostack/971a42381604240e07a7ca8123b6615f521d9df8/docs-site/public/diagnosticsCatalog.json",
+      "sha256": "32efefb804ad437886ee8eba1fa26438a70253dd97b26426f2358e8b832be580",
+      "bytes": 56183
+    },
+    {
+      "path": ".github/scripts/z2m-log-analyzer.mjs",
+      "url": "https://raw.githubusercontent.com/smlight-tech/zerostack/971a42381604240e07a7ca8123b6615f521d9df8/.github/scripts/z2m-log-analyzer.mjs",
+      "sha256": "68f208f604147676cadc2fb6442e8d7532893f3585528966b5dad1df5a633c31",
+      "bytes": 300237
+    },
+    {
+      "path": ".github/scripts/z2m-log-analyzer-mcp.mjs",
+      "url": "https://raw.githubusercontent.com/smlight-tech/zerostack/971a42381604240e07a7ca8123b6615f521d9df8/.github/scripts/z2m-log-analyzer-mcp.mjs",
+      "sha256": "d345d5f7983ef75ad5f33683dab79f5093d11c0765a2fe192d8057c86dae93a3",
+      "bytes": 186382
+    },
+    {
+      "path": "docs-site/public/analyzer/index.html",
+      "url": "https://raw.githubusercontent.com/smlight-tech/zerostack/971a42381604240e07a7ca8123b6615f521d9df8/docs-site/public/analyzer/index.html",
+      "sha256": "ddd0e03c68b16138cf24f19d0e07fddee2dcb5cb6efde9ab4e0c779d3bc26bcf",
+      "bytes": 600176
+    },
+    {
+      "path": "docs-site/src/content/docs/getting-started/release-notes.mdx",
+      "url": "https://raw.githubusercontent.com/smlight-tech/zerostack/971a42381604240e07a7ca8123b6615f521d9df8/docs-site/src/content/docs/getting-started/release-notes.mdx",
+      "sha256": "96c69c7f8004e0d7e700d1a595f382f53b37f615c51cf56410adb65ce6d4b40b",
+      "bytes": 7625
+    },
+    {
+      "path": "docs-site/src/content/docs/getting-started/host-setup.mdx",
+      "url": "https://raw.githubusercontent.com/smlight-tech/zerostack/971a42381604240e07a7ca8123b6615f521d9df8/docs-site/src/content/docs/getting-started/host-setup.mdx",
+      "sha256": "d1c7e32b7d77fd28c0f3a1e72f77812252c5713e2eb5c864940b72af21bc2938",
+      "bytes": 3682
+    },
+    {
+      "path": "docs-site/src/content/docs/diagnostics/log-analyzer.mdx",
+      "url": "https://raw.githubusercontent.com/smlight-tech/zerostack/971a42381604240e07a7ca8123b6615f521d9df8/docs-site/src/content/docs/diagnostics/log-analyzer.mdx",
+      "sha256": "2ab625905bb527ddc6c3e371bb0a19944962aa9e6ffbe0876a464d7550f8c981",
+      "bytes": 7268
+    },
+    {
+      "path": "diagnostics/mac-channel-access-failure-0xe1-cca-csma-stuck.md",
+      "url": "https://raw.githubusercontent.com/smlight-tech/zerostack/971a42381604240e07a7ca8123b6615f521d9df8/diagnostics/mac-channel-access-failure-0xe1-cca-csma-stuck.md",
+      "sha256": "8168cdf13a95c735db2cd8f7b9c0030e67e844241a6e4e0e95e6f83b6492fd14",
+      "bytes": 9528
+    },
+    {
+      "path": "diagnostics/mac-no-ack-0xe9-sleepy-aqara-tuya-child-drops.md",
+      "url": "https://raw.githubusercontent.com/smlight-tech/zerostack/971a42381604240e07a7ca8123b6615f521d9df8/diagnostics/mac-no-ack-0xe9-sleepy-aqara-tuya-child-drops.md",
+      "sha256": "9ccc7aae5be3aa5b8b090172482bded41b6b08816de38810032ae70e07606216",
+      "bytes": 11041
+    },
+    {
+      "path": "diagnostics/z2m-srsp-af-datarequest-6000ms-timeout.md",
+      "url": "https://raw.githubusercontent.com/smlight-tech/zerostack/971a42381604240e07a7ca8123b6615f521d9df8/diagnostics/z2m-srsp-af-datarequest-6000ms-timeout.md",
+      "sha256": "4473f9f9df9bf80b70ecca2184ae33932dc503c3d1572b29e4467aafc701721c",
+      "bytes": 8232
+    },
+    {
+      "path": "diagnostics/z2m-zha-adapter-connect-sys-ping-timeout-warm-reset.md",
+      "url": "https://raw.githubusercontent.com/smlight-tech/zerostack/971a42381604240e07a7ca8123b6615f521d9df8/diagnostics/z2m-zha-adapter-connect-sys-ping-timeout-warm-reset.md",
+      "sha256": "0c327495c1b3c7b0b9da122944a0a3d898d5963d48f70b25d6dd17ac651faee5",
+      "bytes": 9880
+    },
+    {
+      "path": "diagnostics/znp-0x10-mem-error-0x11-buffer-full-0xc7-nwk-table-full.md",
+      "url": "https://raw.githubusercontent.com/smlight-tech/zerostack/971a42381604240e07a7ca8123b6615f521d9df8/diagnostics/znp-0x10-mem-error-0x11-buffer-full-0xc7-nwk-table-full.md",
+      "sha256": "4f12714192678f1bfb22fc45daa05ebc1239e17c67fbc80c77772535c59eac74",
+      "bytes": 12908
+    },
+    {
+      "path": "silicon-notes/ti-f2-cc1352p7-cc2652-rf-core-swi-and-pending-table-errata.md",
+      "url": "https://raw.githubusercontent.com/smlight-tech/zerostack/971a42381604240e07a7ca8123b6615f521d9df8/silicon-notes/ti-f2-cc1352p7-cc2652-rf-core-swi-and-pending-table-errata.md",
+      "sha256": "dc5cc00cd8c9863dca1433451f8e33de61567b1c94a09fe6300e5d200176dc41",
+      "bytes": 13622
+    }
+  ]
+}

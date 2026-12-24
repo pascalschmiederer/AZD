@@ -1,0 +1,76 @@
+test_device:
+  fields:
+    config_entry_id:
+      selector:
+        config_entry:
+          integration: azd
+    device_id:
+      selector:
+        device:
+          integration: mqtt
+    ieee:
+      example: "0x00124b0000000001"
+      selector:
+        text:
+    wait:
+      default: true
+      selector:
+        boolean:
+    timeout:
+      default: 120
+      selector:
+        number:
+          min: 5
+          max: 900
+          unit_of_measurement: s
+test_network:
+  fields:
+    config_entry_id:
+      required: true
+      selector:
+        config_entry:
+          integration: azd
+    wait:
+      default: true
+      selector:
+        boolean:
+    timeout:
+      default: 120
+      selector:
+        number:
+          min: 5
+          max: 900
+          unit_of_measurement: s
+evaluate:
+  fields:
+    config_entry_id:
+      required: true
+      selector:
+        config_entry:
+          integration: azd
+    device_id:
+      selector:
+        device:
+          integration: mqtt
+    ieee:
+      example: "0x00124b0000000001"
+      selector:
+        text:
+    period:
+      selector:
+        select:
+          options: ["1h", "24h", "7d", "14d"]
+          translation_key: period
+export:
+  fields:
+    config_entry_id:
+      required: true
+      selector:
+        config_entry:
+          integration: azd
+    period:
+      default: "24h"
+      selector:
+        select:
+          options: ["1h", "24h", "7d", "14d"]
+          translation_key: period

@@ -1,0 +1,15 @@
+{
+  "domain": "azd",
+  "name": "Advanced Zigbee Diagnostics",
+  "after_dependencies": ["hassio", "logbook"],
+  "codeowners": [],
+  "config_flow": true,
+  "dependencies": ["frontend", "http", "mqtt", "websocket_api"],
+  "documentation": "https://github.com/pascalschmiederer/AZD",
+  "integration_type": "hub",
+  "iot_class": "local_push",
+  "issue_tracker": "https://github.com/pascalschmiederer/AZD/issues",
+  "mqtt": ["+/bridge/info", "+/+/bridge/info", "+/+/+/bridge/info"],
+  "requirements": [],
+  "version": "1.0.0-beta.1"
+}

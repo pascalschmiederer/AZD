@@ -1,0 +1,9 @@
+html,
+body {
+    margin: 0;
+    height: 100%;
+}
+azd-panel {
+    display: block;
+    height: 100%;
+}

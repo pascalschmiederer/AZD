@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "minor_version": 1,
+  "key": "z2m.latency",
+  "data": {
+    "hourly": {
+      "1797922800": {"devices": {"0x00124b0000a10001": {"n": 12, "p50": 180.0, "p95": 420.0}}}
+    },
+    "daily": {},
+    "routes": {
+      "0x00124b0000a10001": {"relays": ["0x00124b0000a10009"], "hops": 2, "at": 1797926000.0}
+    },
+    "config": {"background": true, "interval": 300, "zs_telemetry": false, "topo_interval": 300},
+    "diagnostics": {
+      "defaults": {"min_rssi": -88, "route_changes": 30, "excluded_warnings": ["dup_repeats"]},
+      "profiles": {
+        "routers": {"name": "Dedicated routers", "settings": {}},
+        "plugs": {"name": "Zwischenstecker", "settings": {}},
+        "lights": {"name": "Lights", "settings": {}},
+        "presence": {"name": "Motion and presence sensors", "settings": {}},
+        "temperature": {"name": "Temperature sensors", "settings": {"min_samples": 3}},
+        "thermostats": {"name": "Thermostats", "settings": {"response_ms": 1500, "response_p95_ms": 25000}},
+        "keller": {"name": "Keller (weit weg)", "settings": {"max_hops": 6, "min_lqi": 40, "excluded_warnings": ["far"]}},
+        "router": {"name": "Router im Flur", "settings": {"retry_pct": 25}}
+      },
+      "devices": {
+        "0x00124b0000a10001": {"profile": "thermostats", "settings": {}},
+        "0x00124b0000a10002": {"profile": "keller", "settings": {"failed_pct": 15}},
+        "0x00124b0000a10003": {"profile": null, "settings": {"excluded_warnings": []}},
+        "0x00124b0000a10004": {"profile": "router", "settings": {"background": false}},
+        "0x00124b0000a10005": {"profile": null, "settings": {}}
+      }
+    },
+    "caps": null,
+    "received_at": 1797926400.0
+  }
+}

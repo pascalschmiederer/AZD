@@ -1,0 +1,281 @@
+// Texts of the diagnosis: verdict, category, cause sentence and the values that
+// carry it, exactly as the diagnosis engine of the core returns them. Nothing
+// is rated here; a missing value says "nicht gemessen" and never becomes 0.
+
+import type { Category, Counts, DeviceRating, ProfileInfo, Reason } from "../api/diagnosis-types.ts";
+import type { Translator } from "../i18n.ts";
+
+export type Verdict = "none" | "attention" | "watch" | "ok";
+
+/** Head of the diagnosis: without any rated device there are "noch keine Werte". */
+export function verdict(counts: Counts | null | undefined): Verdict {
+    if (!counts) return "none";
+    const rated = counts.critical + counts.warning + counts.watch + counts.ok;
+    if (rated === 0) return "none";
+    if (counts.critical + counts.warning > 0) return "attention";
+    if (counts.watch > 0) return "watch";
+    return "ok";
+}
+
+/** Sum of the counts of several instances; null while one of them has none yet. */
+export function addCounts(list: Array<Counts | null | undefined>): Counts | null {
+    if (list.length === 0 || list.some((c) => !c)) return null;
+    const total: Counts = { critical: 0, warning: 0, watch: 0, insufficient: 0, ok: 0 };
+    for (const counts of list as Counts[])
+        for (const key of Object.keys(total) as Category[]) total[key] += counts[key];
+    return total;
+}
+
+/** Tone of the category chip; the text always names the category as well (not colour only). */
+export function categoryTone(category: Category): string {
+    return { critical: "bad", warning: "warn", watch: "watch", insufficient: "unknown", ok: "ok" }[category];
+}
+
+/** Groups of the list, most urgent first. */
+export type Group = "attention" | "watch" | "insufficient" | "ok";
+export function groupOf(category: Category): Group {
+    if (category === "critical" || category === "warning") return "attention";
+    return category;
+}
+
+function num(i18n: Translator, value: unknown, unitKey?: string): string {
+    if (typeof value !== "number" || !Number.isFinite(value)) return i18n.t("diag.not_measured");
+    return unitKey ? i18n.withUnit(value, unitKey) : i18n.number(value);
+}
+
+/** "45 min", "3,5 Stunden", "2 Tage". */
+export function duration(i18n: Translator, ms: number): string {
+    const minutes = ms / 60_000;
+    if (minutes < 90) return i18n.withUnit(Math.max(1, Math.round(minutes)), "unit.minutes");
+    if (minutes < 48 * 60) return i18n.withUnit(Math.round(minutes / 6) / 10, "unit.hours");
+    return i18n.withUnit(Math.round(minutes / 144) / 10, "unit.days");
+}
+
+function ago(i18n: Translator, at: unknown, now: number): string {
+    return typeof at === "number" ? i18n.ago(at, now) : i18n.t("diag.unknown_time");
+}
+
+/** Formatters handed to the parameter rules of the reasons. */
+interface ParamFormat {
+    i18n: Translator;
+    now: number;
+    num: (x: unknown, unitKey?: string) => string;
+    ms: (x: unknown) => string;
+    pct: (x: unknown) => string;
+    /** A number of minutes as a duration, "nicht gemessen" when missing. */
+    minutes: (x: unknown) => string;
+}
+type Values = Record<string, unknown>;
+type ParamRule = (f: ParamFormat, v: Values, ref: Values) => Record<string, string>;
+
+function relayParams(f: ParamFormat, v: Values): Record<string, string> {
+    const flags = Array.isArray(v.relay_flags) ? v.relay_flags : [];
+    return {
+        relay: typeof v.relay_name === "string" && v.relay_name ? v.relay_name : String(v.relay ?? "?"),
+        flags: flags.map((flag) => reasonTitle(f.i18n, String(flag))).join(", "),
+        lqi: f.num(v.lqi_mean),
+    };
+}
+
+/** Parameters of the sentence per reason code (a Map, so that unknown codes stay empty). */
+const PARAMS = new Map<string, ParamRule>([
+    [
+        "slow",
+        (f, v, ref) => ({
+            p50: f.ms(v.p50),
+            p95: f.ms(v.p95),
+            n: f.num(v.n),
+            limit: f.ms(ref.response_ms),
+            limit95: f.ms(ref.response_p95_ms),
+        }),
+    ],
+    [
+        "watch",
+        (f, v, ref) => ({
+            p50: f.ms(v.p50),
+            p95: f.ms(v.p95),
+            n: f.num(v.n),
+            limit: f.ms(ref.watch_ms),
+            limit95: f.ms(ref.watch_p95_ms),
+        }),
+    ],
+    [
+        "failing",
+        (f, v, ref) => ({
+            failed: f.num(v.failed),
+            attempts: f.num(v.attempts),
+            pct: f.pct(v.failed_pct),
+            limit: f.pct(ref.failing_pct),
+            min: f.num(ref.min_attempts),
+        }),
+    ],
+    [
+        "unreliable",
+        (f, v, ref) => ({
+            failed: f.num(v.failed),
+            attempts: f.num(v.attempts),
+            pct: f.pct(v.failed_pct),
+            retry: f.pct(v.retry_pct),
+            limit: f.pct(ref.failed_pct),
+            limit_retry: f.pct(ref.retry_pct),
+        }),
+    ],
+    [
+        "losing_reports",
+        (f, v, ref) => ({ missed: f.num(v.missed), pct: f.pct(v.missed_pct), limit: f.pct(ref.lost_pct) }),
+    ],
+    ["held_back", (f, v, ref) => ({ p50: f.ms(v.p50), n: f.num(v.n), limit: f.ms(ref.held_back_ms) })],
+    [
+        "weak_signal",
+        (f, v, ref) => ({
+            lqi: f.num(v.lqi_mean),
+            rssi: f.num(v.rssi_mean, "unit.dbm"),
+            limit: f.num(ref.min_lqi),
+            limit_rssi: f.num(ref.min_rssi, "unit.dbm"),
+        }),
+    ],
+    [
+        "far",
+        (f, v, ref) => ({
+            typical: f.num(v.typical, "unit.hops"),
+            mean: f.num(v.mean, "unit.hops"),
+            n: f.num(v.n),
+            limit: f.num(ref.max_hops, "unit.hops"),
+        }),
+    ],
+    [
+        "route_unstable",
+        (f, v, ref) => ({
+            changes: f.num(v.changes),
+            per_hour: f.num(v.max_per_hour),
+            limit: f.num(ref.route_changes),
+        }),
+    ],
+    [
+        "route_flapping",
+        (f, v, ref) => ({
+            changes: f.num(v.changes),
+            window: f.minutes(ref.flapping_window_min),
+            limit: f.num(ref.flapping_changes),
+        }),
+    ],
+    ["path_varies", (f, v) => ({ share: f.pct(v.top_share_pct), frames: f.num(v.frames), hops: f.num(v.last_hops) })],
+    ["slow_route", relayParams],
+    ["behind_weak_relay", relayParams],
+    ["route_search", (f, v, ref) => ({ count: f.num(v.confirms), limit: f.ms(ref.route_search_ms) })],
+    ["dup_repeats", (f, v, ref) => ({ count: f.num(v.repeats), limit: f.num(ref.min_repeats) })],
+    ["offline", (f, v) => ({ since: ago(f.i18n, v.since ?? v.last_seen, f.now) })],
+    [
+        "missing_reports",
+        (f, v, ref) => ({ last: ago(f.i18n, v.last_seen, f.now), interval: f.minutes(ref.report_interval_min) }),
+    ],
+    [
+        "low_availability",
+        (f, v, ref) => ({
+            share: f.pct(v.share),
+            with: f.num(v.intervals_with_data),
+            recorded: f.num(v.intervals_recorded),
+            limit: f.pct(ref.min_availability_pct),
+        }),
+    ],
+    [
+        "rejoins",
+        (f, v, ref) => ({ count: f.num(v.count), total: f.num(v.total ?? v.count), limit: f.num(ref.rejoins) }),
+    ],
+    ["address_changes", (f, v) => ({ count: f.num(v.count) })],
+    ["pairing_failed", (f, v) => ({ after: f.num(v.left_after_s, "unit.s") })],
+    ["insufficient_data", (f, v) => ({ n: f.num(v.n), min: f.num(v.min_samples) })],
+    [
+        "settling",
+        (f, v) => ({
+            remaining:
+                typeof v.remaining_ms === "number" ? duration(f.i18n, v.remaining_ms) : f.i18n.t("diag.unknown_time"),
+            n: f.num(v.samples_since),
+            min: f.num(v.min_samples),
+        }),
+    ],
+]);
+
+/** Parameters of the sentence of one reason: values with units, limits of the profile. */
+function params(i18n: Translator, r: Reason, now: number): Record<string, string> {
+    const rule = PARAMS.get(r.code);
+    if (!rule) return {};
+    const format: ParamFormat = {
+        i18n,
+        now,
+        num: (x, unitKey) => num(i18n, x, unitKey),
+        ms: (x) => num(i18n, x, "unit.ms"),
+        pct: (x) => num(i18n, x, "unit.percent"),
+        minutes: (x) => (typeof x === "number" ? duration(i18n, x * 60_000) : i18n.t("diag.not_measured")),
+    };
+    return rule(format, r.values, r.reference);
+}
+
+/** Short name of a reason ("Antwortet langsam"). */
+export function reasonTitle(i18n: Translator, code: string): string {
+    return i18n.textOr(`diag.code.${code}`, code);
+}
+
+/**
+ * One sentence per reason with cause, values, limit and period:
+ * "Antwortet langsam: Median 620 ms, p95 1.400 ms bei 230 Antworten; Grenze 400 ms bzw.
+ * 1.000 ms. Anhaltend seit 45 min (Vermutung)."
+ */
+export function reasonSentence(i18n: Translator, r: Reason, period: string, now: number = Date.now()): string {
+    const p = params(i18n, r, now);
+    let key = `diag.reason.${r.code}`;
+    if (r.code === "weak_signal" && r.values.transmits_reliably === true) key = "diag.reason.weak_signal_reliable";
+    if (r.code === "offline" && r.values.since == null && r.values.last_seen == null)
+        key = "diag.reason.offline_unknown";
+    const parts = [i18n.textOr(key, i18n.t("diag.reason.other", { code: r.code }), p)];
+    const classes = r.values.error_classes;
+    if (Array.isArray(classes) && classes.length > 0 && (r.code === "failing" || r.code === "unreliable")) {
+        const names = classes.map((c) => i18n.textOr(`diag.error_class.${c}`, String(c)));
+        parts.push(i18n.t("diag.error_help", { classes: names.join(", ") }));
+    }
+    if (r.persistent && typeof r.duration_ms === "number")
+        parts.push(i18n.t("diag.persistent", { duration: duration(i18n, r.duration_ms) }));
+    else if (r.persistent === false && typeof r.duration_ms === "number")
+        parts.push(i18n.t("diag.short", { duration: duration(i18n, r.duration_ms) }));
+    if (r.certainty === "suspected") parts.push(i18n.t("diag.suspected"));
+    if (period) parts.push(period);
+    return parts.join(" ");
+}
+
+/** The one value that carries the cause, for the list row ("Median 620 ms"). */
+export function keyValue(i18n: Translator, r: Reason | undefined, now: number = Date.now()): string {
+    if (!r) return "";
+    const p = params(i18n, r, now);
+    const key = `diag.key.${r.code}`;
+    return i18n.textOr(key, "", p);
+}
+
+/** The reason that decides the category (the core sorts the worst first). */
+export function mainReason(device: DeviceRating): Reason | undefined {
+    return device.reasons[0];
+}
+
+/** "Antworten: nicht gemessen" for every aspect the engine could not rate. */
+export function unratedText(i18n: Translator, device: DeviceRating): string {
+    return device.unrated
+        .map((u) => {
+            const aspect = i18n.textOr(`diag.aspect.${u.aspect}`, u.aspect);
+            const why = i18n.textOr(`diag.unrated.${u.reason}`, u.reason);
+            return i18n.t("diag.unrated_item", { aspect, reason: why });
+        })
+        .join(" · ");
+}
+
+/** Display name of a profile: own name, else the translated name of a built-in one. */
+export function profileName(i18n: Translator, id: string | null, profiles?: ProfileInfo[]): string {
+    if (!id) return i18n.t("diag.profile.none");
+    const own = profiles?.find((p) => p.id === id)?.name;
+    if (own) return own;
+    return i18n.textOr(`diag.profile.${id}`, id);
+}
+
+/** Why a device got its automatic profile ("Heizkörperthermostat erkannt"). */
+export function assignReason(i18n: Translator, reason: string | undefined): string {
+    if (!reason) return "";
+    return i18n.textOr(`diag.assign.${reason}`, reason);
+}

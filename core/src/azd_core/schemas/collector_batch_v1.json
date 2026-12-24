@@ -1,0 +1,322 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://azd.invalid/schemas/collector_batch_v1.json",
+  "title": "AZD collector batch, version 1",
+  "description": "Batch of raw events published by azd_collector on <base_topic>/bridge/azd/events (QoS 0 or 1, never retained). Unknown event types are allowed for forward compatibility and ignored by older cores. Fields and event types added later are optional: older cores ignore unknown fields and count unknown types.",
+  "type": "object",
+  "required": ["schema", "version", "collector", "seq", "sent_at", "events"],
+  "properties": {
+    "schema": { "const": "azd.collector.batch" },
+    "version": { "const": 1 },
+    "collector": {
+      "type": "object",
+      "required": ["id", "version"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "description": "Random id of this collector run; changes on every Zigbee2MQTT start." },
+        "version": { "type": "string", "description": "Collector version (project VERSION)." }
+      }
+    },
+    "seq": { "type": "integer", "minimum": 0, "description": "Counts batches of this run without gaps, starting at 0." },
+    "sent_at": { "$ref": "#/$defs/epoch_ms" },
+    "dropped": { "type": "integer", "minimum": 0, "default": 0, "description": "Events the collector discarded since the previous batch (bounded buffer full)." },
+    "events": { "type": "array", "items": { "$ref": "#/$defs/event" } }
+  },
+  "$defs": {
+    "epoch_ms": { "type": "integer", "minimum": 0, "description": "UTC milliseconds since the Unix epoch." },
+    "nwk": { "type": "integer", "minimum": 0, "maximum": 65535 },
+    "ieee": { "type": "string", "pattern": "^0x[0-9a-fA-F]{16}$" },
+    "ms": { "type": "number", "minimum": 0 },
+    "u8": { "type": ["integer", "null"], "minimum": 0, "maximum": 255 },
+    "confirm": {
+      "type": "object",
+      "description": "One data request of a send attempt (Z-Stack) and its AF_DATA_CONFIRM: either status (Z-Stack value range) or failure.",
+      "required": ["ms"],
+      "properties": {
+        "ms": { "$ref": "#/$defs/ms", "description": "From the data request to its confirm or failure." },
+        "status": { "type": "integer", "minimum": 0, "maximum": 255 },
+        "failure": { "type": "string", "description": "no_confirm, srsp_timeout, srsp_rejected or error; the core reads unknown values as error." },
+        "srsp_status": { "type": "integer", "minimum": 0, "maximum": 255, "description": "With a failure (srsp_rejected): Z-Stack status of the SRSP that rejected the data request." }
+      },
+      "oneOf": [
+        { "required": ["status"], "not": { "required": ["failure"] } },
+        { "required": ["failure"], "not": { "required": ["status"] } }
+      ]
+    },
+    "event": {
+      "type": "object",
+      "required": ["type"],
+      "properties": { "type": { "type": "string" } },
+      "allOf": [
+        {
+          "if": { "properties": { "type": { "const": "frame_rx" } } },
+          "then": {
+            "required": ["t", "nwk"],
+            "properties": {
+              "t": { "$ref": "#/$defs/epoch_ms" },
+              "nwk": { "$ref": "#/$defs/nwk" },
+              "ieee": { "anyOf": [{ "$ref": "#/$defs/ieee" }, { "type": "null" }] },
+              "lqi": { "type": ["integer", "null"], "minimum": 0, "maximum": 255 },
+              "rssi": { "type": ["integer", "null"], "minimum": -128, "maximum": 127 },
+              "last_hop": { "anyOf": [{ "$ref": "#/$defs/nwk" }, { "type": "null" }], "description": "Network address of the node that handed the frame to the coordinator (MAC source)." },
+              "radius": { "type": ["integer", "null"], "minimum": 0, "maximum": 255, "description": "NWK radius left on arrival." },
+              "broadcast": { "type": "boolean" },
+              "src_ep": { "type": ["integer", "null"], "minimum": 0, "maximum": 255, "description": "Source endpoint of a frame the device originated itself (report numbering); set together with zcl_tsn." },
+              "zcl_tsn": { "type": ["integer", "null"], "minimum": 0, "maximum": 255, "description": "ZCL transaction sequence number of that frame; set together with src_ep." }
+            },
+            "dependentRequired": { "src_ep": ["zcl_tsn"], "zcl_tsn": ["src_ep"] }
+          }
+        },
+        {
+          "if": { "properties": { "type": { "const": "request_done" } } },
+          "then": {
+            "required": ["t", "ieee", "outcome"],
+            "properties": {
+              "t": { "$ref": "#/$defs/epoch_ms" },
+              "ieee": { "$ref": "#/$defs/ieee" },
+              "outcome": { "enum": ["ok", "timeout", "no_route", "no_ack", "expired", "busy", "other"] },
+              "rtt_ms": { "anyOf": [{ "$ref": "#/$defs/ms" }, { "type": "null" }] },
+              "queue_ms": { "anyOf": [{ "$ref": "#/$defs/ms" }, { "type": "null" }] },
+              "retries": { "type": ["integer", "null"], "minimum": 0, "maximum": 255 },
+              "confirms": { "type": "array", "maxItems": 16, "items": { "$ref": "#/$defs/confirm" }, "description": "One entry per data request of this request, in order (Z-Stack only)." }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "type": { "const": "route_record" } } },
+          "then": {
+            "required": ["t", "nwk", "relays"],
+            "properties": {
+              "t": { "$ref": "#/$defs/epoch_ms" },
+              "nwk": { "$ref": "#/$defs/nwk" },
+              "relays": { "type": "array", "maxItems": 32, "items": { "$ref": "#/$defs/nwk" } },
+              "last_hop_lqi": { "type": ["integer", "null"], "minimum": 0, "maximum": 255, "description": "EmberZNet: LQI of the hop that handed the route record to the coordinator." },
+              "last_hop_rssi": { "type": ["integer", "null"], "minimum": -128, "maximum": 127, "description": "EmberZNet: RSSI (dBm) of that hop." }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "type": { "const": "address_seen" } } },
+          "then": {
+            "required": ["t", "ieee", "nwk"],
+            "properties": {
+              "t": { "$ref": "#/$defs/epoch_ms" },
+              "ieee": { "$ref": "#/$defs/ieee" },
+              "nwk": { "$ref": "#/$defs/nwk" }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "type": { "const": "capabilities" } } },
+          "then": {
+            "required": ["t", "caps"],
+            "properties": {
+              "t": { "$ref": "#/$defs/epoch_ms" },
+              "caps": { "type": "object", "propertyNames": { "minLength": 1 }, "additionalProperties": { "enum": ["available", "limited", "unsupported", "unknown"] } },
+              "reasons": { "type": "object", "additionalProperties": { "type": "string" } }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "type": { "const": "coordinator_reset" } } },
+          "then": {
+            "required": ["t", "reason"],
+            "properties": {
+              "t": { "$ref": "#/$defs/epoch_ms" },
+              "reason": { "type": "integer", "minimum": 0, "maximum": 255, "description": "Reset reason byte of SYS_RESET_IND." },
+              "transport_rev": { "$ref": "#/$defs/u8" },
+              "product_id": { "$ref": "#/$defs/u8" },
+              "major_rel": { "$ref": "#/$defs/u8" },
+              "minor_rel": { "$ref": "#/$defs/u8" },
+              "hw_rev": { "$ref": "#/$defs/u8" },
+              "expected": { "type": ["boolean", "null"], "description": "Whether zigbee-herdsman expected the reset; absent when unknown." }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "type": { "const": "device_join" } } },
+          "then": {
+            "required": ["t", "ieee", "nwk", "parent"],
+            "properties": {
+              "t": { "$ref": "#/$defs/epoch_ms" },
+              "ieee": { "$ref": "#/$defs/ieee" },
+              "nwk": { "$ref": "#/$defs/nwk" },
+              "parent": { "$ref": "#/$defs/nwk", "description": "Network address of the parent the device joined through (0 = coordinator)." },
+              "source": { "type": ["string", "null"], "description": "Where the join was reported: absent (Z-Stack ZDO_TC_DEV_IND) or ember (trust center join callback)." }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "type": { "const": "state_published" } } },
+          "then": {
+            "required": ["t", "ieee", "proc_ms"],
+            "properties": {
+              "t": { "$ref": "#/$defs/epoch_ms" },
+              "ieee": { "$ref": "#/$defs/ieee" },
+              "proc_ms": { "$ref": "#/$defs/ms", "description": "From receiving the report frame to Zigbee2MQTT publishing the device state." }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "type": { "const": "transport_errors" } } },
+          "then": {
+            "required": ["t", "fcs", "length"],
+            "properties": {
+              "t": { "$ref": "#/$defs/epoch_ms" },
+              "fcs": { "type": "integer", "minimum": 0, "maximum": 2147483647, "description": "UNPI frames dropped for a wrong checksum since the previous report." },
+              "length": { "type": "integer", "minimum": 0, "maximum": 2147483647, "description": "UNPI frames dropped for a length above 250 since the previous report." }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "type": { "const": "message_sent" } } },
+          "then": {
+            "required": ["t", "nwk", "status"],
+            "properties": {
+              "t": { "$ref": "#/$defs/epoch_ms" },
+              "nwk": { "$ref": "#/$defs/nwk", "description": "Destination of the unicast." },
+              "ieee": { "anyOf": [{ "$ref": "#/$defs/ieee" }, { "type": "null" }] },
+              "status": { "type": "integer", "minimum": 0, "maximum": 4294967295, "description": "EmberZNet SLStatus of the messageSent callback (own value range, never a Z-Stack code)." },
+              "ms": { "anyOf": [{ "$ref": "#/$defs/ms" }, { "type": "null" }], "description": "From ezspSendUnicast to the messageSent callback." }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "type": { "const": "ash_errors" } } },
+          "then": {
+            "required": ["t", "counts"],
+            "properties": {
+              "t": { "$ref": "#/$defs/epoch_ms" },
+              "counts": { "type": "object", "maxProperties": 32, "propertyNames": { "minLength": 1 }, "additionalProperties": { "type": "integer", "minimum": 0, "maximum": 2147483647 }, "description": "EmberZNet: growth of the host's ASH error counters (zigbee-herdsman names) since the previous report." }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "type": { "const": "ncp_error" } } },
+          "then": {
+            "required": ["t", "source", "status"],
+            "properties": {
+              "t": { "$ref": "#/$defs/epoch_ms" },
+              "source": { "enum": ["ash", "ezsp"], "description": "ash: fatal error of the ASH layer; ezsp: the EZSP layer asked for a reset of the NCP." },
+              "status": { "type": "integer", "minimum": 0, "maximum": 255, "description": "EzspStatus value." }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "type": { "const": "stack_status" } } },
+          "then": {
+            "required": ["t", "status"],
+            "properties": {
+              "t": { "$ref": "#/$defs/epoch_ms" },
+              "status": { "type": "integer", "minimum": 0, "maximum": 4294967295, "description": "EmberZNet SLStatus of the stack status callback." }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "type": { "const": "network_status" } } },
+          "then": {
+            "required": ["t", "nwk", "code"],
+            "properties": {
+              "t": { "$ref": "#/$defs/epoch_ms" },
+              "nwk": { "$ref": "#/$defs/nwk", "description": "Node the network status is about." },
+              "ieee": { "anyOf": [{ "$ref": "#/$defs/ieee" }, { "type": "null" }] },
+              "code": { "type": "integer", "minimum": 0, "maximum": 255, "description": "Network status code of the Zigbee specification." }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "type": { "const": "zerostack" } } },
+          "then": {
+            "required": ["t", "detected", "telemetry", "topo_interval", "state"],
+            "properties": {
+              "t": { "$ref": "#/$defs/epoch_ms" },
+              "detected": { "enum": ["unknown", "yes", "no", "unavailable"], "description": "ZeroStack by the SYS_PING capability MT_CAP_ZS; unknown until the user starts a check." },
+              "checked_at": { "$ref": "#/$defs/epoch_ms" },
+              "check_error": { "type": "string", "maxLength": 200 },
+              "telemetry": { "type": "boolean", "description": "Echo of the setting the core sent last (false after a start)." },
+              "topo_interval": { "type": "integer", "minimum": 60, "maximum": 3600 },
+              "state": { "enum": ["off", "starting", "on", "unsupported", "refused", "error"] },
+              "have": { "$ref": "#/$defs/u8", "description": "Granted SYS_ZS_CAPS bits." },
+              "features": { "type": "integer", "minimum": 0, "maximum": 4294967295 },
+              "nodes": { "type": "integer", "minimum": 0, "maximum": 65535 },
+              "topo_at": { "$ref": "#/$defs/epoch_ms" },
+              "topo_n": { "type": "integer", "minimum": 0, "maximum": 65535 },
+              "topo_off": { "type": "boolean" },
+              "dup_off": { "type": "boolean" }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "type": { "const": "zs_link" } } },
+          "then": {
+            "required": ["t", "ieee", "n", "sent", "fail", "noack", "aps", "mac", "rssi_n", "rssi_sum"],
+            "properties": {
+              "t": { "$ref": "#/$defs/epoch_ms" },
+              "ieee": { "$ref": "#/$defs/ieee" },
+              "n": { "type": "integer", "minimum": 0, "maximum": 2147483647, "description": "Extended AF_DATA_CONFIRMs of this window (first hop only)." },
+              "sent": { "type": "integer", "minimum": 0, "maximum": 2147483647 },
+              "fail": { "type": "integer", "minimum": 0, "maximum": 2147483647 },
+              "noack": { "type": "integer", "minimum": 0, "maximum": 2147483647 },
+              "aps": { "type": "integer", "minimum": 0, "maximum": 2147483647 },
+              "mac": { "type": "array", "minItems": 4, "maxItems": 4, "items": { "type": "integer", "minimum": 0, "maximum": 2147483647 }, "description": "Sent frames by MAC retries of the first hop: 0, 1, 2, 3 or more." },
+              "rssi_n": { "type": "integer", "minimum": 0, "maximum": 2147483647 },
+              "rssi_sum": { "type": "integer", "minimum": -274877906944, "maximum": 274877906944 },
+              "rssi_min": { "type": "integer", "minimum": -128, "maximum": 127 },
+              "rssi_last": { "type": "integer", "minimum": -128, "maximum": 127 }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "type": { "const": "zs_topology" } } },
+          "then": {
+            "required": ["t", "generation", "pages", "entries"],
+            "properties": {
+              "t": { "$ref": "#/$defs/epoch_ms" },
+              "generation": { "type": "integer", "minimum": 0, "maximum": 65535 },
+              "pages": { "type": "integer", "minimum": 1, "maximum": 64 },
+              "entries": {
+                "type": "array",
+                "maxItems": 1024,
+                "items": {
+                  "type": "object",
+                  "required": ["ieee", "last_hop", "rssi", "lqi"],
+                  "properties": {
+                    "ieee": { "$ref": "#/$defs/ieee" },
+                    "last_hop": { "anyOf": [{ "$ref": "#/$defs/ieee" }, { "const": "self" }, { "type": "null" }] },
+                    "rssi": { "type": "integer", "minimum": -128, "maximum": 127 },
+                    "lqi": { "$ref": "#/$defs/u8" },
+                    "hops": { "$ref": "#/$defs/u8" },
+                    "hops_kind": { "type": "integer", "minimum": 0, "maximum": 2 },
+                    "age_s": { "type": "integer", "minimum": 0, "maximum": 65534 }
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "type": { "const": "zs_duplicates" } } },
+          "then": {
+            "required": ["t", "overflow", "entries"],
+            "properties": {
+              "t": { "$ref": "#/$defs/epoch_ms" },
+              "overflow": { "type": "integer", "minimum": 0, "maximum": 65535, "description": "Repeats that did not fit the coordinator's table since the previous read." },
+              "entries": {
+                "type": "array",
+                "maxItems": 32,
+                "items": {
+                  "type": "object",
+                  "required": ["ieee", "aps", "nwk"],
+                  "properties": {
+                    "ieee": { "$ref": "#/$defs/ieee" },
+                    "aps": { "$ref": "#/$defs/u8" },
+                    "nwk": { "$ref": "#/$defs/u8" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

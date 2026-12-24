@@ -1,0 +1,122 @@
+name: Tests
+
+# Python checks of the core and of the Home Assistant integration, the same as the Python part
+# of scripts/pruefen.sh. The integration is tested against the Home Assistant version pinned in
+# tests/ha/requirements.txt (stable) and against the newest pre-release (beta), so a Home
+# Assistant release that breaks the integration shows up here first. Outside a beta phase the
+# beta leg runs the newest stable release. Node checks: validate.yml.
+on:
+  push:
+  pull_request:
+  schedule:
+    # Weekly: the beta leg fails about a week before a breaking Home Assistant release.
+    - cron: "23 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  PYTHONPYCACHEPREFIX: ${{ github.workspace }}/tmp/cache/pycache
+  PIP_DISABLE_PIP_VERSION_CHECK: "1"
+
+jobs:
+  core:
+    name: core (ruff, mypy, pytest)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: |
+            core/pyproject.toml
+            tests/ha/requirements.txt
+      # Same environment as scripts/entwicklung-einrichten.sh: one core test loads the
+      # integration from the release ZIP and needs Home Assistant.
+      - name: Install
+        run: |
+          python -m venv tmp/venv
+          tmp/venv/bin/python -m pip install --quiet --editable "core[dev]"
+          tmp/venv/bin/python -m pip install --quiet -r tests/ha/requirements.txt
+      - name: Checks
+        working-directory: core
+        run: |
+          venv="$GITHUB_WORKSPACE/tmp/venv/bin"
+          tmp_dir="$GITHUB_WORKSPACE/tmp"
+          paths=(src)
+          for path in ../tests/core ../tests/azd_testing ../tests/e2e ../tests/data \
+              ../scripts/version.py ../scripts/rauchtest.py ../scripts/lasttest.py \
+              ../scripts/testdaten-erzeugen.py ../scripts/aufgabennummern-pruefen.py; do
+            if [ -e "$path" ]; then paths+=("$path"); fi
+          done
+          echo "::group::ruff format"; "$venv/ruff" format --config pyproject.toml --check "${paths[@]}"; echo "::endgroup::"
+          echo "::group::ruff check";  "$venv/ruff" check --config pyproject.toml "${paths[@]}"; echo "::endgroup::"
+          echo "::group::mypy";        "$venv/mypy" "${paths[@]}"; echo "::endgroup::"
+          echo "::group::versions";    "$venv/python" ../scripts/version.py check; echo "::endgroup::"
+          echo "::group::task ids";    "$venv/python" ../scripts/aufgabennummern-pruefen.py; echo "::endgroup::"
+          echo "::group::pytest"
+          "$venv/pytest" -o cache_dir="$tmp_dir/cache/pytest" --basetemp="$tmp_dir/pytest-tmp"
+          echo "::endgroup::"
+          echo "::group::data catalogue"
+          "$venv/pytest" -c pyproject.toml -o cache_dir="$tmp_dir/cache/pytest-data" \
+              --basetemp="$tmp_dir/pytest-tmp-data" ../tests/data
+          echo "::endgroup::"
+
+  ha:
+    name: Home Assistant ${{ matrix.channel }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # minimum: the oldest supported release (tests/ha/requirements.txt); latest: the newest
+        # stable release; beta: the newest pre-release, to catch breaking changes early.
+        channel: [minimum, latest, beta]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: |
+            core/pyproject.toml
+            tests/ha/requirements.txt
+      - name: Install
+        run: |
+          python -m venv tmp/venv
+          tmp/venv/bin/python -m pip install --quiet --editable "core[dev]"
+          if [ "${{ matrix.channel }}" = "minimum" ]; then
+            tmp/venv/bin/python -m pip install --quiet -r tests/ha/requirements.txt
+          else
+            pre=""
+            if [ "${{ matrix.channel }}" = "beta" ]; then pre="--pre"; fi
+            # Newest (pre-)release of Home Assistant's test harness (it pins Home Assistant).
+            tmp/venv/bin/python -m pip install --quiet $pre --upgrade "pytest-homeassistant[bluetooth]" pytest-timeout
+            # The panel is registered through Home Assistant's frontend component; install the
+            # frontend library that this Home Assistant release names.
+            tmp/venv/bin/python - > tmp/frontend-requirements.txt <<'EOF'
+          import json
+          import pathlib
+
+          import homeassistant
+
+          manifest = pathlib.Path(homeassistant.__file__).parent / "components" / "frontend" / "manifest.json"
+          print(*json.loads(manifest.read_text())["requirements"], sep="\n")
+          EOF
+            tmp/venv/bin/python -m pip install --quiet $pre -r tmp/frontend-requirements.txt
+          fi
+          tmp/venv/bin/python -c "import homeassistant.const as c; print('Home Assistant', c.__version__)"
+      # Lint and types against the pinned minimum only: newer releases may change type hints,
+      # and the integration must keep working on the minimum.
+      - name: ruff, mypy, manifest
+        if: matrix.channel == 'minimum'
+        run: |
+          tmp/venv/bin/ruff format --check custom_components/azd tests/ha
+          tmp/venv/bin/ruff check custom_components/azd tests/ha
+          tmp/venv/bin/mypy custom_components/azd tests/ha
+          tmp/venv/bin/python scripts/ha-pruefen.py
+      - name: pytest
+        working-directory: tests/ha
+        run: |
+          "$GITHUB_WORKSPACE/tmp/venv/bin/pytest" -p no:warnings --basetemp="$GITHUB_WORKSPACE/tmp/pytest-tmp-ha"

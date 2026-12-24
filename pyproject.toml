@@ -1,0 +1,33 @@
+# Tool settings for the Home Assistant integration (custom_components/azd) and its tests.
+# The core (core/) has its own pyproject.toml.
+# This is no package definition.
+
+[tool.ruff]
+line-length = 100
+target-version = "py314"
+cache-dir = "tmp/cache/ruff-ha"
+# The bundled core is a symlink to core/src/azd_core and is checked there.
+extend-exclude = ["custom_components/azd/azd_core", "core", "tmp"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF", "N", "PL", "PT", "ASYNC"]
+ignore = ["PLR0911", "PLR0912", "PLR0913", "PLR0917", "PLR2004"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["custom_components", "azd_testing"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/ha/**" = ["PLC0415"]
+
+[tool.mypy]
+strict = true
+python_version = "3.14"
+cache_dir = "tmp/cache/mypy-ha"
+explicit_package_bases = true
+# Test helpers of the core (tests/azd_testing).
+mypy_path = "tests"
+
+[[tool.mypy.overrides]]
+# The HA test harness ships without type information.
+module = ["pytest_homeassistant.*"]
+ignore_missing_imports = true

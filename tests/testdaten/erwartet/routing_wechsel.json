@@ -1,0 +1,1687 @@
+{
+ "mode": "replay",
+ "instance": {
+  "devices": 12,
+  "ingest": {
+   "batches_accepted": 107,
+   "batches_duplicate": 0,
+   "batches_retained_ignored": 0,
+   "batches_rejected": 0,
+   "batches_lost": 0,
+   "batches_late": 0,
+   "batches_bad_time": 0,
+   "collector_dropped_events": 0,
+   "events_accepted": 314,
+   "events_invalid": 0,
+   "events_unknown_type": 0,
+   "events_bad_time": 0,
+   "events_unresolved_device": 0,
+   "events_late_address": 0,
+   "observations_created": 1322,
+   "internal_errors": 0,
+   "last_batch_at": 1767227375020,
+   "last_rejection": null,
+   "coordinator_resets": 0,
+   "requests_coordinator_timeout": 0,
+   "transport_fcs_errors": 0,
+   "transport_length_errors": 0,
+   "report_frames_out_of_order": 0,
+   "send_status_counts": {
+    "zstack:0x00": 157
+   }
+  },
+  "collector": "active",
+  "capabilities": {
+   "confirm_time": "available",
+   "coordinator_reset": "available",
+   "frames": "available",
+   "hops": "available",
+   "join_parent": "available",
+   "retries": "available",
+   "round_trips": "available",
+   "route_records": "available",
+   "rssi": "available",
+   "send_status": "available",
+   "sequence": "available",
+   "transport_errors": "available",
+   "z2m_processing": "available"
+  }
+ },
+ "bridge": {
+  "state": "online",
+  "version": "2.7.1",
+  "coordinator": {
+   "type": "zStack3x0",
+   "ieee": "0xa2d0000000000001",
+   "revision": "20250101"
+  },
+  "network": {
+   "channel": 15,
+   "pan_id": null,
+   "extended_pan_id": null
+  },
+  "permit_join": false,
+  "devices": 12,
+  "routers": 3,
+  "end_devices": 9,
+  "offline": 0,
+  "groups": 0,
+  "last_device_message": {
+   "at": 1767227224697,
+   "ieee": "0xa2d0000000000004",
+   "name": "R-003"
+  },
+  "dropped": 0
+ },
+ "devices": [
+  {
+   "name": "C-001",
+   "ieee": "0xa2d0000000000001",
+   "nwk": 0,
+   "type": "Coordinator",
+   "power_source": null,
+   "in_inventory": true,
+   "model": null,
+   "vendor": null,
+   "interview_state": "SUCCESSFUL",
+   "availability": null,
+   "battery_low": null,
+   "linkquality": null,
+   "last_seen": null,
+   "address_changes": 0,
+   "seen": {
+    "at": null,
+    "source": null
+   },
+   "collector": {
+    "link_quality": null,
+    "signal_strength": null,
+    "round_trip_time": null
+   },
+   "groups": 0,
+   "addresses": 0,
+   "stats": {}
+  },
+  {
+   "name": "E-001",
+   "ieee": "0xa2d0000000000005",
+   "nwk": 10,
+   "type": "EndDevice",
+   "power_source": "Battery",
+   "in_inventory": true,
+   "model": "SIM-CLIMATE-1",
+   "vendor": "AZD-Sim",
+   "interview_state": "SUCCESSFUL",
+   "availability": "online",
+   "battery_low": false,
+   "linkquality": 145,
+   "last_seen": 1767227151174,
+   "address_changes": 0,
+   "seen": {
+    "at": 1767227151174,
+    "source": "collector"
+   },
+   "collector": {
+    "link_quality": 145,
+    "signal_strength": -60,
+    "round_trip_time": null
+   },
+   "groups": 0,
+   "addresses": 1,
+   "stats": {
+    "hop_count": [
+     5,
+     0,
+     2,
+     2.0,
+     2
+    ],
+    "join_parent": {
+     "0xa2d0000000000002": 1,
+     "0xa2d0000000000004": 1
+    },
+    "last_hop": {
+     "0xa2d0000000000002": 4,
+     "0xa2d0000000000004": 1
+    },
+    "link_quality": [
+     5,
+     0,
+     145,
+     160.2,
+     177
+    ],
+    "report_sequence": {
+     "ok": 4
+    },
+    "route_record": {
+     "0xa2d0000000000002": 2
+    },
+    "signal_strength": [
+     5,
+     0,
+     -60,
+     -57.0,
+     -53
+    ],
+    "z2m_processing_time": [
+     5,
+     0,
+     3.0,
+     9.8,
+     18.0
+    ]
+   }
+  },
+  {
+   "name": "E-002",
+   "ieee": "0xa2d0000000000006",
+   "nwk": 12,
+   "type": "EndDevice",
+   "power_source": "Battery",
+   "in_inventory": true,
+   "model": "SIM-CLIMATE-1",
+   "vendor": "AZD-Sim",
+   "interview_state": "SUCCESSFUL",
+   "availability": "online",
+   "battery_low": false,
+   "linkquality": 148,
+   "last_seen": 1767227186856,
+   "address_changes": 0,
+   "seen": {
+    "at": 1767227186856,
+    "source": "collector"
+   },
+   "collector": {
+    "link_quality": 148,
+    "signal_strength": -59,
+    "round_trip_time": null
+   },
+   "groups": 0,
+   "addresses": 1,
+   "stats": {
+    "hop_count": [
+     5,
+     0,
+     2,
+     2.0,
+     2
+    ],
+    "join_parent": {
+     "0xa2d0000000000002": 1,
+     "0xa2d0000000000004": 1
+    },
+    "last_hop": {
+     "0xa2d0000000000002": 4,
+     "0xa2d0000000000004": 1
+    },
+    "link_quality": [
+     5,
+     0,
+     148,
+     155.0,
+     169
+    ],
+    "report_sequence": {
+     "ok": 4
+    },
+    "signal_strength": [
+     5,
+     0,
+     -60,
+     -57.0,
+     -52
+    ],
+    "z2m_processing_time": [
+     5,
+     0,
+     3.0,
+     7.8,
+     16.0
+    ]
+   }
+  },
+  {
+   "name": "E-003",
+   "ieee": "0xa2d0000000000007",
+   "nwk": 11,
+   "type": "EndDevice",
+   "power_source": "Battery",
+   "in_inventory": true,
+   "model": "SIM-CLIMATE-1",
+   "vendor": "AZD-Sim",
+   "interview_state": "SUCCESSFUL",
+   "availability": "online",
+   "battery_low": false,
+   "linkquality": 170,
+   "last_seen": 1767227185147,
+   "address_changes": 0,
+   "seen": {
+    "at": 1767227185147,
+    "source": "collector"
+   },
+   "collector": {
+    "link_quality": 170,
+    "signal_strength": -54,
+    "round_trip_time": null
+   },
+   "groups": 0,
+   "addresses": 1,
+   "stats": {
+    "hop_count": [
+     5,
+     0,
+     2,
+     2.0,
+     2
+    ],
+    "last_hop": {
+     "0xa2d0000000000004": 5
+    },
+    "link_quality": [
+     5,
+     0,
+     170,
+     177.8,
+     184
+    ],
+    "report_sequence": {
+     "ok": 4
+    },
+    "route_record": {
+     "0xa2d0000000000004": 3
+    },
+    "signal_strength": [
+     5,
+     0,
+     -54,
+     -51.0,
+     -48
+    ],
+    "z2m_processing_time": [
+     5,
+     0,
+     7.0,
+     10.4,
+     14.0
+    ]
+   }
+  },
+  {
+   "name": "E-004",
+   "ieee": "0xa2d0000000000008",
+   "nwk": 7,
+   "type": "EndDevice",
+   "power_source": "Battery",
+   "in_inventory": true,
+   "model": "SIM-CLIMATE-1",
+   "vendor": "AZD-Sim",
+   "interview_state": "SUCCESSFUL",
+   "availability": "online",
+   "battery_low": false,
+   "linkquality": 167,
+   "last_seen": 1767227187622,
+   "address_changes": 0,
+   "seen": {
+    "at": 1767227187622,
+    "source": "collector"
+   },
+   "collector": {
+    "link_quality": 167,
+    "signal_strength": -53,
+    "round_trip_time": null
+   },
+   "groups": 0,
+   "addresses": 1,
+   "stats": {
+    "hop_count": [
+     5,
+     0,
+     2,
+     2.0,
+     2
+    ],
+    "join_parent": {
+     "0xa2d0000000000004": 1
+    },
+    "last_hop": {
+     "0xa2d0000000000002": 2,
+     "0xa2d0000000000004": 3
+    },
+    "link_quality": [
+     5,
+     0,
+     145,
+     157.0,
+     167
+    ],
+    "report_sequence": {
+     "ok": 4
+    },
+    "route_record": {
+     "0xa2d0000000000002": 1,
+     "0xa2d0000000000004": 1
+    },
+    "signal_strength": [
+     5,
+     0,
+     -59,
+     -55.4,
+     -53
+    ],
+    "z2m_processing_time": [
+     5,
+     0,
+     3.0,
+     11.2,
+     17.0
+    ]
+   }
+  },
+  {
+   "name": "E-005",
+   "ieee": "0xa2d0000000000009",
+   "nwk": 5,
+   "type": "EndDevice",
+   "power_source": "Battery",
+   "in_inventory": true,
+   "model": "SIM-CLIMATE-1",
+   "vendor": "AZD-Sim",
+   "interview_state": "SUCCESSFUL",
+   "availability": "online",
+   "battery_low": false,
+   "linkquality": 161,
+   "last_seen": 1767227062942,
+   "address_changes": 0,
+   "seen": {
+    "at": 1767227062942,
+    "source": "collector"
+   },
+   "collector": {
+    "link_quality": 161,
+    "signal_strength": -56,
+    "round_trip_time": null
+   },
+   "groups": 0,
+   "addresses": 1,
+   "stats": {
+    "hop_count": [
+     5,
+     0,
+     2,
+     2.0,
+     2
+    ],
+    "last_hop": {
+     "0xa2d0000000000004": 5
+    },
+    "link_quality": [
+     5,
+     0,
+     160,
+     165.2,
+     176
+    ],
+    "report_sequence": {
+     "ok": 4
+    },
+    "route_record": {
+     "0xa2d0000000000004": 1
+    },
+    "signal_strength": [
+     5,
+     0,
+     -58,
+     -55.6,
+     -52
+    ],
+    "z2m_processing_time": [
+     5,
+     0,
+     2.0,
+     11.8,
+     18.0
+    ]
+   }
+  },
+  {
+   "name": "E-006",
+   "ieee": "0xa2d000000000000a",
+   "nwk": 4,
+   "type": "EndDevice",
+   "power_source": "Battery",
+   "in_inventory": true,
+   "model": "SIM-CLIMATE-1",
+   "vendor": "AZD-Sim",
+   "interview_state": "SUCCESSFUL",
+   "availability": "online",
+   "battery_low": false,
+   "linkquality": 182,
+   "last_seen": 1767227088109,
+   "address_changes": 0,
+   "seen": {
+    "at": 1767227088109,
+    "source": "collector"
+   },
+   "collector": {
+    "link_quality": 182,
+    "signal_strength": -52,
+    "round_trip_time": null
+   },
+   "groups": 0,
+   "addresses": 1,
+   "stats": {
+    "hop_count": [
+     5,
+     0,
+     2,
+     2.0,
+     2
+    ],
+    "join_parent": {
+     "0xa2d0000000000004": 1
+    },
+    "last_hop": {
+     "0xa2d0000000000002": 2,
+     "0xa2d0000000000004": 3
+    },
+    "link_quality": [
+     5,
+     0,
+     156,
+     171.4,
+     183
+    ],
+    "report_sequence": {
+     "ok": 4
+    },
+    "route_record": {
+     "0xa2d0000000000004": 1
+    },
+    "signal_strength": [
+     5,
+     0,
+     -58,
+     -54.0,
+     -51
+    ],
+    "z2m_processing_time": [
+     5,
+     0,
+     4.0,
+     9.8,
+     16.0
+    ]
+   }
+  },
+  {
+   "name": "E-007",
+   "ieee": "0xa2d000000000000b",
+   "nwk": 6,
+   "type": "EndDevice",
+   "power_source": "Battery",
+   "in_inventory": true,
+   "model": "SIM-CLIMATE-1",
+   "vendor": "AZD-Sim",
+   "interview_state": "SUCCESSFUL",
+   "availability": "online",
+   "battery_low": false,
+   "linkquality": 179,
+   "last_seen": 1767227164258,
+   "address_changes": 0,
+   "seen": {
+    "at": 1767227164258,
+    "source": "collector"
+   },
+   "collector": {
+    "link_quality": 179,
+    "signal_strength": -50,
+    "round_trip_time": null
+   },
+   "groups": 0,
+   "addresses": 1,
+   "stats": {
+    "hop_count": [
+     5,
+     0,
+     2,
+     2.0,
+     2
+    ],
+    "last_hop": {
+     "0xa2d0000000000004": 5
+    },
+    "link_quality": [
+     5,
+     0,
+     160,
+     164.6,
+     179
+    ],
+    "report_sequence": {
+     "ok": 4
+    },
+    "route_record": {
+     "0xa2d0000000000004": 2
+    },
+    "signal_strength": [
+     5,
+     0,
+     -58,
+     -55.8,
+     -50
+    ],
+    "z2m_processing_time": [
+     5,
+     0,
+     2.0,
+     10.4,
+     17.0
+    ]
+   }
+  },
+  {
+   "name": "E-008",
+   "ieee": "0xa2d000000000000c",
+   "nwk": 3,
+   "type": "EndDevice",
+   "power_source": "Battery",
+   "in_inventory": true,
+   "model": "SIM-CLIMATE-1",
+   "vendor": "AZD-Sim",
+   "interview_state": "SUCCESSFUL",
+   "availability": "online",
+   "battery_low": false,
+   "linkquality": 161,
+   "last_seen": 1767227014457,
+   "address_changes": 0,
+   "seen": {
+    "at": 1767227014457,
+    "source": "collector"
+   },
+   "collector": {
+    "link_quality": 161,
+    "signal_strength": -56,
+    "round_trip_time": null
+   },
+   "groups": 0,
+   "addresses": 1,
+   "stats": {
+    "hop_count": [
+     5,
+     0,
+     3,
+     3.0,
+     3
+    ],
+    "last_hop": {
+     "0xa2d0000000000002": 3,
+     "0xa2d0000000000004": 2
+    },
+    "link_quality": [
+     5,
+     0,
+     148,
+     163.6,
+     184
+    ],
+    "report_sequence": {
+     "ok": 4
+    },
+    "route_record": {
+     "0xa2d0000000000003,0xa2d0000000000002": 1
+    },
+    "signal_strength": [
+     5,
+     0,
+     -58,
+     -54.0,
+     -48
+    ],
+    "z2m_processing_time": [
+     5,
+     0,
+     5.0,
+     12.6,
+     17.0
+    ]
+   }
+  },
+  {
+   "name": "E-009",
+   "ieee": "0xa2d000000000000d",
+   "nwk": 1,
+   "type": "EndDevice",
+   "power_source": "Battery",
+   "in_inventory": true,
+   "model": "SIM-CLIMATE-1",
+   "vendor": "AZD-Sim",
+   "interview_state": "SUCCESSFUL",
+   "availability": "online",
+   "battery_low": false,
+   "linkquality": 146,
+   "last_seen": 1767227202540,
+   "address_changes": 0,
+   "seen": {
+    "at": 1767227202540,
+    "source": "collector"
+   },
+   "collector": {
+    "link_quality": 146,
+    "signal_strength": -62,
+    "round_trip_time": null
+   },
+   "groups": 0,
+   "addresses": 1,
+   "stats": {
+    "hop_count": [
+     5,
+     0,
+     3,
+     3.0,
+     3
+    ],
+    "last_hop": {
+     "0xa2d0000000000002": 4,
+     "0xa2d0000000000004": 1
+    },
+    "link_quality": [
+     5,
+     0,
+     146,
+     160.8,
+     175
+    ],
+    "report_sequence": {
+     "ok": 4
+    },
+    "route_record": {
+     "0xa2d0000000000003,0xa2d0000000000002": 2
+    },
+    "signal_strength": [
+     5,
+     0,
+     -62,
+     -56.2,
+     -52
+    ],
+    "z2m_processing_time": [
+     5,
+     0,
+     2.0,
+     9.2,
+     18.0
+    ]
+   }
+  },
+  {
+   "name": "R-001",
+   "ieee": "0xa2d0000000000002",
+   "nwk": 9,
+   "type": "Router",
+   "power_source": "Mains (single phase)",
+   "in_inventory": true,
+   "model": "SIM-REP-1",
+   "vendor": "AZD-Sim",
+   "interview_state": "SUCCESSFUL",
+   "availability": "online",
+   "battery_low": null,
+   "linkquality": 157,
+   "last_seen": 1767227148451,
+   "address_changes": 0,
+   "seen": {
+    "at": 1767227370828,
+    "source": "collector"
+   },
+   "collector": {
+    "link_quality": 157,
+    "signal_strength": -58,
+    "round_trip_time": 19.0
+   },
+   "groups": 0,
+   "addresses": 1,
+   "stats": {
+    "confirm_time": [
+     39,
+     0,
+     8.0,
+     36.512821,
+     59.0
+    ],
+    "hop_count": [
+     6,
+     0,
+     1,
+     1.0,
+     1
+    ],
+    "last_hop": {
+     "self": 6
+    },
+    "link_quality": [
+     6,
+     0,
+     147,
+     156.333333,
+     166
+    ],
+    "queue_time": [
+     39,
+     0,
+     1.0,
+     20.307692,
+     40.0
+    ],
+    "report_sequence": {
+     "ok": 5
+    },
+    "request_outcome": {
+     "ok": 39
+    },
+    "retries": [
+     39,
+     0,
+     0,
+     0.0,
+     0
+    ],
+    "round_trip_time": [
+     39,
+     0,
+     12.0,
+     23.974359,
+     35.0
+    ],
+    "send_status": {
+     "zstack:0x00": 39
+    },
+    "signal_strength": [
+     6,
+     0,
+     -60,
+     -57.333333,
+     -54
+    ],
+    "z2m_processing_time": [
+     6,
+     0,
+     4.0,
+     7.0,
+     12.0
+    ]
+   }
+  },
+  {
+   "name": "R-002",
+   "ieee": "0xa2d0000000000003",
+   "nwk": 8,
+   "type": "Router",
+   "power_source": "Mains (single phase)",
+   "in_inventory": true,
+   "model": "SIM-REP-1",
+   "vendor": "AZD-Sim",
+   "interview_state": "SUCCESSFUL",
+   "availability": "online",
+   "battery_low": null,
+   "linkquality": 162,
+   "last_seen": 1767227132964,
+   "address_changes": 0,
+   "seen": {
+    "at": 1767227370330,
+    "source": "collector"
+   },
+   "collector": {
+    "link_quality": 162,
+    "signal_strength": -55,
+    "round_trip_time": 32.0
+   },
+   "groups": 0,
+   "addresses": 1,
+   "stats": {
+    "confirm_time": [
+     59,
+     0,
+     10.0,
+     34.101695,
+     60.0
+    ],
+    "hop_count": [
+     5,
+     0,
+     2,
+     2.0,
+     2
+    ],
+    "last_hop": {
+     "0xa2d0000000000002": 3,
+     "0xa2d0000000000004": 2
+    },
+    "link_quality": [
+     5,
+     0,
+     150,
+     161.8,
+     178
+    ],
+    "queue_time": [
+     59,
+     0,
+     0.0,
+     22.423729,
+     40.0
+    ],
+    "report_sequence": {
+     "ok": 4
+    },
+    "request_outcome": {
+     "ok": 59
+    },
+    "retries": [
+     59,
+     0,
+     0,
+     0.0,
+     0
+    ],
+    "round_trip_time": [
+     59,
+     0,
+     26.0,
+     46.830508,
+     69.0
+    ],
+    "send_status": {
+     "zstack:0x00": 59
+    },
+    "signal_strength": [
+     5,
+     0,
+     -58,
+     -54.4,
+     -49
+    ],
+    "z2m_processing_time": [
+     5,
+     0,
+     4.0,
+     12.2,
+     18.0
+    ]
+   }
+  },
+  {
+   "name": "R-003",
+   "ieee": "0xa2d0000000000004",
+   "nwk": 2,
+   "type": "Router",
+   "power_source": "Mains (single phase)",
+   "in_inventory": true,
+   "model": "SIM-REP-1",
+   "vendor": "AZD-Sim",
+   "interview_state": "SUCCESSFUL",
+   "availability": "online",
+   "battery_low": null,
+   "linkquality": 175,
+   "last_seen": 1767227224694,
+   "address_changes": 0,
+   "seen": {
+    "at": 1767227370128,
+    "source": "collector"
+   },
+   "collector": {
+    "link_quality": 175,
+    "signal_strength": -51,
+    "round_trip_time": 33.0
+   },
+   "groups": 0,
+   "addresses": 1,
+   "stats": {
+    "confirm_time": [
+     59,
+     0,
+     8.0,
+     35.271186,
+     59.0
+    ],
+    "hop_count": [
+     6,
+     0,
+     1,
+     1.0,
+     1
+    ],
+    "last_hop": {
+     "self": 6
+    },
+    "link_quality": [
+     6,
+     0,
+     163,
+     175.833333,
+     184
+    ],
+    "queue_time": [
+     59,
+     0,
+     0.0,
+     21.20339,
+     39.0
+    ],
+    "report_sequence": {
+     "ok": 5
+    },
+    "request_outcome": {
+     "ok": 59
+    },
+    "retries": [
+     59,
+     0,
+     0,
+     0.0,
+     0
+    ],
+    "round_trip_time": [
+     59,
+     0,
+     12.0,
+     24.728814,
+     35.0
+    ],
+    "send_status": {
+     "zstack:0x00": 59
+    },
+    "signal_strength": [
+     6,
+     0,
+     -53,
+     -50.5,
+     -48
+    ],
+    "z2m_processing_time": [
+     6,
+     0,
+     2.0,
+     9.333333,
+     16.0
+    ]
+   }
+  }
+ ],
+ "groups": [],
+ "bindings": {
+  "total": 9,
+  "orphaned": 0,
+  "to_groups": 0
+ },
+ "events": {
+  "total": 13,
+  "by_type": {
+   "capability_changed": 13
+  },
+  "items": [
+   {
+    "type": "capability_changed",
+    "at": 1767225600500,
+    "devices": []
+   },
+   {
+    "type": "capability_changed",
+    "at": 1767225600500,
+    "devices": []
+   },
+   {
+    "type": "capability_changed",
+    "at": 1767225600500,
+    "devices": []
+   },
+   {
+    "type": "capability_changed",
+    "at": 1767225600500,
+    "devices": []
+   },
+   {
+    "type": "capability_changed",
+    "at": 1767225600500,
+    "devices": []
+   },
+   {
+    "type": "capability_changed",
+    "at": 1767225600500,
+    "devices": []
+   },
+   {
+    "type": "capability_changed",
+    "at": 1767225600500,
+    "devices": []
+   },
+   {
+    "type": "capability_changed",
+    "at": 1767225600500,
+    "devices": []
+   },
+   {
+    "type": "capability_changed",
+    "at": 1767225600500,
+    "devices": []
+   },
+   {
+    "type": "capability_changed",
+    "at": 1767225600500,
+    "devices": []
+   },
+   {
+    "type": "capability_changed",
+    "at": 1767225600500,
+    "devices": []
+   },
+   {
+    "type": "capability_changed",
+    "at": 1767225600500,
+    "devices": []
+   },
+   {
+    "type": "capability_changed",
+    "at": 1767225600500,
+    "devices": []
+   }
+  ]
+ },
+ "diagnosis": {
+  "counts": {
+   "critical": 0,
+   "warning": 0,
+   "watch": 0,
+   "insufficient": 0,
+   "ok": 12
+  },
+  "devices": {
+   "E-001": [
+    "ok",
+    []
+   ],
+   "E-002": [
+    "ok",
+    []
+   ],
+   "E-003": [
+    "ok",
+    []
+   ],
+   "E-004": [
+    "ok",
+    []
+   ],
+   "E-005": [
+    "ok",
+    []
+   ],
+   "E-006": [
+    "ok",
+    []
+   ],
+   "E-007": [
+    "ok",
+    []
+   ],
+   "E-008": [
+    "ok",
+    []
+   ],
+   "E-009": [
+    "ok",
+    []
+   ],
+   "R-001": [
+    "ok",
+    []
+   ],
+   "R-002": [
+    "ok",
+    []
+   ],
+   "R-003": [
+    "ok",
+    []
+   ]
+  }
+ },
+ "routing": {
+  "state": "ok",
+  "devices_with_path_data": 12,
+  "routers": {
+   "R-003": [
+    0,
+    10,
+    [
+     [
+      "E-003",
+      1.0,
+      5,
+      "occasional"
+     ],
+     [
+      "E-005",
+      1.0,
+      5,
+      "occasional"
+     ],
+     [
+      "E-007",
+      1.0,
+      5,
+      "occasional"
+     ],
+     [
+      "E-004",
+      0.6,
+      3,
+      "occasional"
+     ],
+     [
+      "E-006",
+      0.6,
+      3,
+      "occasional"
+     ],
+     [
+      "R-002",
+      0.4,
+      2,
+      "occasional"
+     ],
+     [
+      "E-008",
+      0.4,
+      2,
+      "occasional"
+     ],
+     [
+      "E-001",
+      0.2,
+      1,
+      "occasional"
+     ],
+     [
+      "E-002",
+      0.2,
+      1,
+      "occasional"
+     ],
+     [
+      "E-009",
+      0.2,
+      1,
+      "occasional"
+     ]
+    ]
+   ],
+   "R-001": [
+    0,
+    7,
+    [
+     [
+      "E-001",
+      0.8,
+      4,
+      "occasional"
+     ],
+     [
+      "E-002",
+      0.8,
+      4,
+      "occasional"
+     ],
+     [
+      "E-009",
+      0.8,
+      4,
+      "occasional"
+     ],
+     [
+      "R-002",
+      0.6,
+      3,
+      "occasional"
+     ],
+     [
+      "E-008",
+      0.6,
+      3,
+      "occasional"
+     ],
+     [
+      "E-004",
+      0.4,
+      2,
+      "occasional"
+     ],
+     [
+      "E-006",
+      0.4,
+      2,
+      "occasional"
+     ]
+    ]
+   ]
+  },
+  "without_observed_traffic": [
+   "R-002"
+  ],
+  "bottlenecks": [],
+  "critical_dependencies": [
+   0,
+   0
+  ],
+  "unresolved": [],
+  "relay_cleaning": {
+   "route_records": 14,
+   "route_records_cleaned": 0,
+   "coordinator_removed": 0,
+   "duplicates_removed": 0,
+   "devices_not_kept": 0
+  },
+  "devices": {
+   "E-001": {
+    "parent": [
+     "R-001",
+     "route_record",
+     "confirmed"
+    ],
+    "hops": [
+     2,
+     "estimated",
+     "assumed"
+    ],
+    "path": [
+     [
+      "E-001",
+      "R-001",
+      "route_record",
+      "confirmed",
+      null
+     ],
+     [
+      "R-001",
+      "coordinator",
+      "route_record",
+      "confirmed",
+      null
+     ]
+    ],
+    "chains": [
+     [
+      1.0,
+      2,
+      2
+     ]
+    ],
+    "changes": 0
+   },
+   "E-002": {
+    "parent": [
+     "R-001",
+     "join",
+     "confirmed"
+    ],
+    "hops": [
+     2,
+     "estimated",
+     "assumed"
+    ],
+    "path": [
+     [
+      "E-002",
+      "R-001",
+      "last_hop",
+      "suspected",
+      null
+     ],
+     [
+      "R-001",
+      "coordinator",
+      "last_hop",
+      "confirmed",
+      null
+     ]
+    ],
+    "chains": [],
+    "changes": 0
+   },
+   "E-003": {
+    "parent": [
+     "R-003",
+     "route_record",
+     "confirmed"
+    ],
+    "hops": [
+     2,
+     "route",
+     "route"
+    ],
+    "path": [
+     [
+      "E-003",
+      "R-003",
+      "route_record",
+      "confirmed",
+      null
+     ],
+     [
+      "R-003",
+      "coordinator",
+      "route_record",
+      "confirmed",
+      null
+     ]
+    ],
+    "chains": [
+     [
+      1.0,
+      3,
+      2
+     ]
+    ],
+    "changes": 0
+   },
+   "E-004": {
+    "parent": [
+     "R-003",
+     "route_record",
+     "confirmed"
+    ],
+    "hops": [
+     2,
+     "estimated",
+     "assumed"
+    ],
+    "path": [
+     [
+      "E-004",
+      "R-003",
+      "route_record",
+      "confirmed",
+      null
+     ],
+     [
+      "R-003",
+      "coordinator",
+      "route_record",
+      "confirmed",
+      null
+     ]
+    ],
+    "chains": [
+     [
+      0.998,
+      1,
+      2
+     ],
+     [
+      0.002,
+      1,
+      2
+     ]
+    ],
+    "changes": 1
+   },
+   "E-005": {
+    "parent": [
+     "R-003",
+     "route_record",
+     "confirmed"
+    ],
+    "hops": [
+     2,
+     "estimated",
+     "assumed"
+    ],
+    "path": [
+     [
+      "E-005",
+      "R-003",
+      "route_record",
+      "confirmed",
+      null
+     ],
+     [
+      "R-003",
+      "coordinator",
+      "route_record",
+      "confirmed",
+      null
+     ]
+    ],
+    "chains": [
+     [
+      1.0,
+      1,
+      2
+     ]
+    ],
+    "changes": 0
+   },
+   "E-006": {
+    "parent": [
+     "R-003",
+     "route_record",
+     "confirmed"
+    ],
+    "hops": [
+     2,
+     "estimated",
+     "assumed"
+    ],
+    "path": [
+     [
+      "E-006",
+      "R-003",
+      "route_record",
+      "confirmed",
+      null
+     ],
+     [
+      "R-003",
+      "coordinator",
+      "route_record",
+      "confirmed",
+      null
+     ]
+    ],
+    "chains": [
+     [
+      1.0,
+      1,
+      2
+     ]
+    ],
+    "changes": 0
+   },
+   "E-007": {
+    "parent": [
+     "R-003",
+     "route_record",
+     "confirmed"
+    ],
+    "hops": [
+     2,
+     "estimated",
+     "assumed"
+    ],
+    "path": [
+     [
+      "E-007",
+      "R-003",
+      "route_record",
+      "confirmed",
+      null
+     ],
+     [
+      "R-003",
+      "coordinator",
+      "route_record",
+      "confirmed",
+      null
+     ]
+    ],
+    "chains": [
+     [
+      1.0,
+      2,
+      2
+     ]
+    ],
+    "changes": 0
+   },
+   "E-008": {
+    "parent": [
+     "R-002",
+     "route_record",
+     "confirmed"
+    ],
+    "hops": [
+     3,
+     "estimated",
+     "assumed"
+    ],
+    "path": [
+     [
+      "E-008",
+      "R-002",
+      "route_record",
+      "confirmed",
+      null
+     ],
+     [
+      "R-002",
+      "R-001",
+      "route_record",
+      "confirmed",
+      null
+     ],
+     [
+      "R-001",
+      "coordinator",
+      "route_record",
+      "confirmed",
+      null
+     ]
+    ],
+    "chains": [
+     [
+      1.0,
+      1,
+      3
+     ]
+    ],
+    "changes": 0
+   },
+   "E-009": {
+    "parent": [
+     "R-002",
+     "route_record",
+     "confirmed"
+    ],
+    "hops": [
+     3,
+     "estimated",
+     "assumed"
+    ],
+    "path": [
+     [
+      "E-009",
+      "R-002",
+      "route_record",
+      "confirmed",
+      null
+     ],
+     [
+      "R-002",
+      "R-001",
+      "route_record",
+      "confirmed",
+      null
+     ],
+     [
+      "R-001",
+      "coordinator",
+      "route_record",
+      "confirmed",
+      null
+     ]
+    ],
+    "chains": [
+     [
+      1.0,
+      2,
+      3
+     ]
+    ],
+    "changes": 0
+   },
+   "R-001": {
+    "parent": null,
+    "hops": [
+     1,
+     "direct",
+     "direct"
+    ],
+    "path": [
+     [
+      "R-001",
+      "coordinator",
+      "last_hop",
+      "confirmed",
+      null
+     ]
+    ],
+    "chains": [],
+    "changes": 0
+   },
+   "R-002": {
+    "parent": null,
+    "hops": [
+     2,
+     "estimated",
+     "assumed"
+    ],
+    "path": [
+     [
+      "R-002",
+      "R-001",
+      "last_hop",
+      "suspected",
+      null
+     ],
+     [
+      "R-001",
+      "coordinator",
+      "last_hop",
+      "confirmed",
+      null
+     ]
+    ],
+    "chains": [],
+    "changes": 0
+   },
+   "R-003": {
+    "parent": null,
+    "hops": [
+     1,
+     "direct",
+     "direct"
+    ],
+    "path": [
+     [
+      "R-003",
+      "coordinator",
+      "last_hop",
+      "confirmed",
+      null
+     ]
+    ],
+    "chains": [],
+    "changes": 0
+   }
+  }
+ }
+}

@@ -1,0 +1,55 @@
+[build-system]
+# hatchling: editable installs leave no build artifacts (egg-info) in the source tree.
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "azd-core"
+# Kept in sync with ../VERSION by scripts/version.py; tests/core/test_version.py enforces it.
+version = "1.0.0b1"
+description = "Platform-independent core of Advanced Zigbee Diagnostics"
+requires-python = ">=3.14"
+dependencies = []
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8",
+    "ruff>=0.8",
+    "mypy>=1.13",
+    "jsonschema>=4.23",
+    "types-jsonschema",
+    # MQTT client of the end-to-end tests (tests/e2e/mqtt_client.py).
+    "aiomqtt>=2.4",
+]
+
+[tool.hatch.build.targets.wheel]
+# Includes py.typed, schemas/*.json and examples/*.jsonl as package data.
+packages = ["src/azd_core"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py314"
+cache-dir = "../tmp/cache/ruff"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF", "N", "PL", "PT"]
+# Dispatchers and validators are flat on purpose; splitting them would hide the checks.
+ignore = ["PLR0911", "PLR0912", "PLR0913", "PLR0917", "PLR2004"]
+
+[tool.ruff.lint.isort]
+# Test helpers (tests/azd_testing) sort with the core.
+known-first-party = ["azd_core", "azd_testing"]
+
+[tool.mypy]
+strict = true
+python_version = "3.14"
+cache_dir = "../tmp/cache/mypy"
+mypy_path = "../tests"
+
+[tool.pytest.ini_options]
+testpaths = ["../tests/core"]
+# Test helpers (simulators, fake transports) live in tests/azd_testing, not in the package.
+pythonpath = ["../tests"]
+addopts = "-q -p no:pytest_homeassistant"
+# The HA test harness in the same venv brings pytest-asyncio; core tests use asyncio.run.
+asyncio_default_fixture_loop_scope = "function"

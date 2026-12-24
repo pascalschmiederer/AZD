@@ -1,0 +1,9 @@
+{
+  "version": "0.0.50",
+  "time_ms": 1797933660100,
+  "entry": {
+    "base_topic": "zigbee2mqtt",
+    "instance_id": "00000000-0000-4000-8000-0000000000a1"
+  },
+  "state_files": []
+}

@@ -1,0 +1,26 @@
+{
+  "name": "azd-frontend",
+  "version": "1.0.0-beta.1",
+  "private": true,
+  "description": "Web interface of Advanced Zigbee Diagnostics (Home Assistant panel and Lovelace card).",
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "lint": "biome check src test build.mjs",
+    "format": "biome format --write src test build.mjs",
+    "build": "node build.mjs",
+    "test": "node --experimental-strip-types --no-warnings=ExperimentalWarning --test --test-reporter=spec test/unit/*.test.ts"
+  },
+  "dependencies": {
+    "@mdi/js": "7.4.47",
+    "lit": "3.3.3"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "@biomejs/biome": "2.6.11",
+    "@playwright/test": "1.66.1",
+    "@types/node": "22.20.8",
+    "esbuild": "0.28.2",
+    "typescript": "7.1.2"
+  }
+}

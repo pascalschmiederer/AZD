@@ -1,0 +1,4956 @@
+{
+  "$schema": "./zerostack-katalog.schema.json",
+  "format_version": "1.0.0",
+  "source": {
+    "repository": "https://github.com/smlight-tech/zerostack",
+    "commit": "971a42381604240e07a7ca8123b6615f521d9df8",
+    "commit_date": "2026-12-18T01:14:10Z",
+    "manifest": "source-manifest.json",
+    "license": "Apache-2.0",
+    "license_files": [
+      "LICENSE",
+      "NOTICE"
+    ],
+    "firmware_license_note": {
+      "de": "Nur Diagnosedaten und Dokumentation stehen unter Apache-2.0. Die ZeroStack-Firmware ist proprietär (FIRMWARE_LICENSE.md) und nicht Teil dieses Katalogs.",
+      "en": "Only diagnostics data and documentation are under Apache-2.0. The ZeroStack firmware is proprietary (FIRMWARE_LICENSE.md) and not part of this catalog."
+    }
+  },
+  "notes": {
+    "de": "Texte sind eigene, neutrale Zusammenfassungen. Aussagen zu Ursachen, Betroffenheit und Behebung sind Angaben der Quelle und nicht unabhängig geprüft. Heuristiken sind Näherungen und belegen keine Ursache. Hinweis nach Apache-2.0 § 4(b): Parameter und Log-Muster sind aus der Quelle abgeleitet und verändert (umstrukturiert, ausgewählt, umbenannt); die Quelltexte wurden durch eigene Formulierungen ersetzt. Wird der Katalog in ein Paket aufgenommen, ist NOTICE mitzuliefern.",
+    "en": "Texts are own, neutral summaries. Statements on causes, affected firmware and fixes are claims of the source and not independently verified. Heuristics are approximations and prove no cause. Per Apache-2.0 section 4(b): parameters and log patterns are derived from the source and modified (restructured, selected, renamed); the source texts were replaced by own wording. If the catalog is shipped in a package, NOTICE must be included."
+  },
+  "status_namespaces": [
+    {
+      "id": "zstack_general",
+      "value_space": "zstack",
+      "layer": "general",
+      "name_prefix": null,
+      "title": {
+        "de": "Z-Stack/ZNP allgemein",
+        "en": "Z-Stack/ZNP general"
+      },
+      "explanation": {
+        "de": "Allgemeine Rückgabewerte des TI-Z-Stack-Coordinators über ZNP, zum Beispiel in SRSP-Antworten auf AF-, ZDO- oder SYS-Befehle. Ohne Schichtpräfix im Namen.",
+        "en": "General return values of the TI Z-Stack coordinator over ZNP, for example in SRSP responses to AF, ZDO or SYS commands. No layer prefix in the name."
+      },
+      "sources": [
+        {
+          "path": ".github/scripts/z2m-log-analyzer.mjs",
+          "line": 1,
+          "anchor": "var An={",
+          "offset": 50
+        }
+      ]
+    },
+    {
+      "id": "zstack_aps",
+      "value_space": "zstack",
+      "layer": "aps",
+      "name_prefix": "APS_",
+      "title": {
+        "de": "Z-Stack APS-Schicht",
+        "en": "Z-Stack APS layer"
+      },
+      "explanation": {
+        "de": "Statuswerte der APS-Schicht im Z-Stack-Wertebereich, etwa in AF-Datenbestätigungen.",
+        "en": "Status values of the APS layer within the Z-Stack value space, for example in AF data confirmations."
+      },
+      "sources": [
+        {
+          "path": ".github/scripts/z2m-log-analyzer.mjs",
+          "line": 1,
+          "anchor": "var An={",
+          "offset": 50
+        }
+      ]
+    },
+    {
+      "id": "zstack_nwk",
+      "value_space": "zstack",
+      "layer": "nwk",
+      "name_prefix": "NWK_",
+      "title": {
+        "de": "Z-Stack NWK-Schicht",
+        "en": "Z-Stack NWK layer"
+      },
+      "explanation": {
+        "de": "Statuswerte der Netzwerkschicht (Routing, Tabellen) im Z-Stack-Wertebereich.",
+        "en": "Status values of the network layer (routing, tables) within the Z-Stack value space."
+      },
+      "sources": [
+        {
+          "path": ".github/scripts/z2m-log-analyzer.mjs",
+          "line": 1,
+          "anchor": "var An={",
+          "offset": 50
+        }
+      ]
+    },
+    {
+      "id": "zstack_mac",
+      "value_space": "zstack",
+      "layer": "mac",
+      "name_prefix": "MAC_",
+      "title": {
+        "de": "Z-Stack MAC-Schicht (IEEE 802.15.4)",
+        "en": "Z-Stack MAC layer (IEEE 802.15.4)"
+      },
+      "explanation": {
+        "de": "Statuswerte der Funk-MAC-Schicht, wie sie der Z-Stack-Coordinator weitergibt.",
+        "en": "Status values of the radio MAC layer as passed on by the Z-Stack coordinator."
+      },
+      "sources": [
+        {
+          "path": ".github/scripts/z2m-log-analyzer.mjs",
+          "line": 1,
+          "anchor": "var An={",
+          "offset": 50
+        }
+      ]
+    },
+    {
+      "id": "zigbee_aps",
+      "value_space": "zigbee_spec",
+      "layer": "aps",
+      "name_prefix": "APS_",
+      "title": {
+        "de": "APS-Status nach Zigbee-Spezifikation",
+        "en": "APS status per Zigbee specification"
+      },
+      "explanation": {
+        "de": "APS-Statuswerte, wie die Zigbee-Spezifikation sie festlegt und Host-Bibliotheken (zigpy, zigbee-herdsman) sie in Logtexte von ZHA und Zigbee2MQTT schreiben. Eigener Wertebereich, verschieden von den rohen Z-Stack-Werten aus ZNP.",
+        "en": "APS status values as defined by the Zigbee specification and written by host libraries (zigpy, zigbee-herdsman) into ZHA and Zigbee2MQTT log texts. Separate value space, distinct from the raw Z-Stack values from ZNP."
+      },
+      "counting_note": {
+        "de": "Achtung: 0xA7 aus Logtexten von Zigbee2MQTT oder ZHA ist der Spezifikationswert für APS_NO_ACK und darf nicht als Z-Stack-Wert 0xA7 gezählt werden. Der Z-Stack-Wert für dasselbe Ereignis ist 0xB7.",
+        "en": "Caution: 0xA7 in Zigbee2MQTT or ZHA log texts is the specification value of APS_NO_ACK and must not be counted as Z-Stack value 0xA7. The Z-Stack value for the same event is 0xB7."
+      },
+      "sources": [
+        {
+          "path": "diagnostics/diagnosticsCatalog.json",
+          "line": 66,
+          "anchor": "0xa7:\\\\s*APS_NO_ACK"
+        }
+      ],
+      "external_references": [
+        {
+          "repository": "https://github.com/zigpy/zigpy",
+          "commit": "5796880721ae42847eba8c7942676d7dd37b4c85",
+          "path": "zigpy/types/named.py",
+          "line": 255,
+          "anchor": "class APSStatus",
+          "license": "GPL-3.0",
+          "note": {
+            "de": "Nur zum Nachlesen referenziert, nichts übernommen; nicht aus der ZeroStack-Quelle.",
+            "en": "Referenced for lookup only, nothing copied; not from the ZeroStack source."
+          }
+        },
+        {
+          "repository": "https://github.com/zigpy/zigpy-znp",
+          "commit": "c758243c72b21e994799aba7918a04bd0d786f3b",
+          "path": "zigpy_znp/types/named.py",
+          "line": 164,
+          "anchor": "APS_NO_ACK = 0xB7",
+          "license": "GPL-3.0",
+          "note": {
+            "de": "Nur zum Nachlesen referenziert, nichts übernommen; nicht aus der ZeroStack-Quelle.",
+            "en": "Referenced for lookup only, nothing copied; not from the ZeroStack source."
+          }
+        }
+      ]
+    },
+    {
+      "id": "ember",
+      "value_space": "ember",
+      "layer": "ncp",
+      "name_prefix": "EMBER_",
+      "title": {
+        "de": "Silicon Labs EmberZNet (EZSP-Status)",
+        "en": "Silicon Labs EmberZNet (EZSP status)"
+      },
+      "explanation": {
+        "de": "Statuswerte des EmberZNet-Funkmoduls (EZSP). Eigener Wertebereich: gleiche Zahlenwerte bedeuten hier etwas anderes als bei Z-Stack.",
+        "en": "Status values of the EmberZNet radio module (EZSP). Separate value space: equal numbers mean something different than in Z-Stack."
+      },
+      "sources": [
+        {
+          "path": "diagnostics/diagnosticsCatalog.json",
+          "line": 364,
+          "anchor": "/signatures/EMBER_0X72_MAX_MESSAGE_LIMIT/protocol"
+        }
+      ]
+    }
+  ],
+  "status_codes": [
+    {
+      "id": "status.zstack_general.0x00",
+      "namespace": "zstack_general",
+      "value": 0,
+      "hex": "0x00",
+      "name": "SUCCESS",
+      "title": {
+        "de": "Erfolg",
+        "en": "Success"
+      },
+      "explanation": {
+        "de": "Die Anfrage wurde ohne Fehler ausgeführt.",
+        "en": "The request completed without error."
+      },
+      "azd_refs": [
+        "Z-054",
+        "Z-061"
+      ],
+      "sources": [
+        {
+          "path": ".github/scripts/z2m-log-analyzer.mjs",
+          "line": 1,
+          "anchor": "0:\"SUCCESS\"",
+          "offset": 58
+        }
+      ]
+    },
+    {
+      "id": "status.zstack_general.0x01",
+      "namespace": "zstack_general",
+      "value": 1,
+      "hex": "0x01",
+      "name": "FAILURE",
+      "title": {
+        "de": "Allgemeiner Fehler",
+        "en": "General failure"
+      },
+      "explanation": {
+        "de": "Der Coordinator meldet einen nicht näher bestimmten Fehler.",
+        "en": "The coordinator reports an unspecified failure."
+      },
+      "azd_refs": [
+        "Z-054",
+        "Z-061"
+      ],
+      "sources": [
+        {
+          "path": ".github/scripts/z2m-log-analyzer.mjs",
+          "line": 1,
+          "anchor": "1:\"FAILURE\"",
+          "offset": 70
+        }
+      ]
+    },
+    {
+      "id": "status.zstack_general.0x02",
+      "namespace": "zstack_general",
+      "value": 2,
+      "hex": "0x02",
+      "name": "INVALIDPARAMETER",
+      "title": {
+        "de": "Ungültiger Parameter",
+        "en": "Invalid parameter"
+      },
+      "explanation": {
+        "de": "Der Coordinator hat die Anfrage wegen eines unzulässigen Parameters abgelehnt. Eine Häufung bei AF-Datenanfragen an viele Ziele deutet die Quelle als Neustart ohne erneute Registrierung der Endpunkte; das ist eine Deutung, kein Beleg.",
+        "en": "The coordinator rejected the request because of an invalid parameter. The source interprets a cluster of such AF data requests to many targets as a restart without endpoint re-registration; this is an interpretation, not proof."
+      },
+      "azd_refs": [
+        "Z-054",
+        "Z-061"
+      ],
+      "sources": [
+        {
+          "path": ".github/scripts/z2m-log-analyzer.mjs",
+          "line": 1,
+          "anchor": "2:\"INVALIDPARAMETER\"",
+          "offset": 82
+        }
+      ]
+    },
+    {
+      "id": "status.zstack_general.0x04",
+      "namespace": "zstack_general",
+      "value": 4,
+      "hex": "0x04",
+      "name": "BADPARAM",
+      "title": {
+        "de": "Fehlerhafter Parameter",
+        "en": "Bad parameter"
+      },
+      "explanation": {
+        "de": "Ein Parameter der Anfrage war fehlerhaft.",
+        "en": "A parameter of the request was malformed."
+      },
+      "azd_refs": [
+        "Z-054",
+        "Z-061"
+      ],
+      "sources": [
+        {
+          "path": ".github/scripts/z2m-log-analyzer.mjs",
+          "line": 1,
+          "anchor": "4:\"BADPARAM\"",
+          "offset": 103
+        }
+      ]
+    },
+    {
+      "id": "status.zstack_general.0x05",
+      "namespace": "zstack_general",
+      "value": 5,
+      "hex": "0x05",
+      "name": "BADLENGTH",
+      "title": {
+        "de": "Falsche Länge",
+        "en": "Bad length"
+      },
+      "explanation": {
+        "de": "Die Länge der Anfrage oder eines Feldes passt nicht zum erwarteten Wert.",
+        "en": "The length of the request or of a field does not match the expected value."
+      },
+      "azd_refs": [
+        "Z-054",
+        "Z-061"
+      ],
+      "sources": [
+        {
+          "path": ".github/scripts/z2m-log-analyzer.mjs",
+          "line": 1,
+          "anchor": "5:\"BADLENGTH\"",
+          "offset": 116
+        }
+      ]
+    },
+    {
+      "id": "status.zstack_general.0x09",
+      "namespace": "zstack_general",
+      "value": 9,
+      "hex": "0x09",
+      "name": "NV_ITEM_UNINIT",
+      "title": {
+        "de": "NV-Eintrag nicht initialisiert",
+        "en": "NV item not initialised"
+      },
+      "explanation": {
+        "de": "Ein Eintrag im nichtflüchtigen Speicher war noch nicht angelegt. Beim Anlegen neuer Einträge ist das ein erwarteter Rückgabewert.",
+        "en": "An item in non-volatile memory did not exist yet. When creating new items this is an expected return value."
+      },
+      "azd_refs": [
+        "Z-054",
+        "Z-061"
+      ],
+      "sources": [
+        {
+          "path": ".github/scripts/z2m-log-analyzer.mjs",
+          "line": 1,
+          "anchor": "9:\"NV_ITEM_UNINIT\"",
+          "offset": 130
+        }
+      ]
+    },
+    {
+      "id": "status.zstack_general.0x0A",
+      "namespace": "zstack_general",
+      "value": 10,
+      "hex": "0x0A",
+      "name": "NOTFOUND",
+      "title": {
+        "de": "Nicht gefunden",
+        "en": "Not found"
+      },
+      "explanation": {
+        "de": "Das angefragte Element existiert nicht. Beim Durchlaufen von NV-Einträgen kann das regulär das Ende der Liste markieren.",
+        "en": "The requested element does not exist. When iterating NV items this can regularly mark the end of the list."
+      },
+      "azd_refs": [
+        "Z-054",
+        "Z-061"
+      ],
+      "sources": [
+        {
+          "path": ".github/scripts/z2m-log-analyzer.mjs",
+          "line": 1,
+          "anchor": "10:\"NOTFOUND\"",
+          "offset": 149
+        }
+      ]
+    },
+    {
+      "id": "status.zstack_general.0x10",
+      "namespace": "zstack_general",
+      "value": 16,
+      "hex": "0x10",
+      "name": "MEM_ERROR",
+      "title": {
+        "de": "Kein Speicher verfügbar",
+        "en": "Memory unavailable"
+      },
+      "explanation": {
+        "de": "Der Coordinator konnte für die Anfrage keinen Speicher reservieren und hat sie abgelehnt. Das betrifft den Zustand des Coordinators, nicht das Zielgerät.",
+        "en": "The coordinator could not allocate memory for the request and rejected it. This concerns the coordinator state, not the target device."
+      },
+      "azd_refs": [
+        "Z-054",
+        "Z-061"
+      ],
+      "sources": [
+        {
+          "path": ".github/scripts/z2m-log-analyzer.mjs",
+          "line": 1,
+          "anchor": "16:\"MEM_ERROR\"",
+          "offset": 163
+        }
+      ]
+    },
+    {
+      "id": "status.zstack_general.0x11",
+      "namespace": "zstack_general",
+      "value": 17,
+      "hex": "0x11",
+      "name": "BUFFER_FULL",
+      "title": {
+        "de": "Puffer voll",
+        "en": "Buffer full"
+      },
+      "explanation": {
+        "de": "Ein interner Puffer des Coordinators war voll; die Anfrage wurde nicht angenommen.",
+        "en": "An internal coordinator buffer was full; the request was not accepted."
+      },
+      "azd_refs": [
+        "Z-054",
+        "Z-061"
+      ],
+      "sources": [
+        {
+          "path": ".github/scripts/z2m-log-analyzer.mjs",
+          "line": 1,
+          "anchor": "17:\"BUFFER_FULL\"",
+          "offset": 178
+        }
+      ]
+    },
+    {
+      "id": "status.zstack_aps.0xB1",
+      "namespace": "zstack_aps",
+      "value": 177,
+      "hex": "0xB1",
+      "name": "APS_FAIL",
+      "title": {
+        "de": "APS-Fehler",
+        "en": "APS failure"
+      },
+      "explanation": {
+        "de": "Allgemeiner Fehler der APS-Schicht.",
+        "en": "General failure of the APS layer."
+      },
+      "azd_refs": [
+        "Z-054",
+        "Z-061"
+      ],
+      "sources": [
+        {
+          "path": ".github/scripts/z2m-log-analyzer.mjs",
+          "line": 1,
+          "anchor": "177:\"APS_FAIL\"",
+          "offset": 195
+        }
+      ]
+    },
+    {
+      "id": "status.zstack_aps.0xB2",
+      "namespace": "zstack_aps",
+      "value": 178,
+      "hex": "0xB2",
+      "name": "APS_TABLE_FULL",
+      "title": {
+        "de": "APS-Tabelle voll",
+        "en": "APS table full"
+      },
+      "explanation": {
+        "de": "Eine APS-Tabelle des Coordinators, etwa für ausstehende Bestätigungen, war voll.",
+        "en": "An APS table of the coordinator, for example for pending acknowledgements, was full."
+      },
+      "azd_refs": [
+        "Z-054",
+        "Z-061"
+      ],
+      "sources": [
+        {
+          "path": ".github/scripts/z2m-log-analyzer.mjs",
+          "line": 1,
+          "anchor": "178:\"APS_TABLE_FULL\"",
+          "offset": 210
+        }
+      ]
+    },
+    {
+      "id": "status.zstack_aps.0xB6",
+      "namespace": "zstack_aps",
+      "value": 182,
+      "hex": "0xB6",
+      "name": "APS_NOT_SUPPORTED",
+      "title": {
+        "de": "Von APS nicht unterstützt",
+        "en": "Not supported by APS"
+      },
+      "explanation": {
+        "de": "Die angeforderte APS-Funktion wird nicht unterstützt.",
+        "en": "The requested APS function is not supported."
+      },
+      "azd_refs": [
+        "Z-054",
+        "Z-061"
+      ],
+      "sources": [
+        {
+          "path": ".github/scripts/z2m-log-analyzer.mjs",
+          "line": 1,
+          "anchor": "182:\"APS_NOT_SUPPORTED\"",
+          "offset": 231
+        }
+      ]
+    },
+    {
+      "id": "status.zstack_aps.0xB7",
+      "namespace": "zstack_aps",
+      "value": 183,
+      "hex": "0xB7",
+      "name": "APS_NO_ACK",
+      "title": {
+        "de": "Keine APS-Bestätigung",
+        "en": "No APS acknowledgement"
+      },
+      "explanation": {
+        "de": "Für ein Paket kam keine Ende-zu-Ende-Bestätigung auf APS-Ebene. Die Ursache kann an jeder Stelle des Weges liegen; der Code allein benennt keinen Verursacher.",
+        "en": "No end-to-end APS acknowledgement was received for a packet. The cause can lie anywhere along the path; the code alone does not identify a culprit."
+      },
+      "azd_refs": [
+        "Z-054",
+        "Z-061"
+      ],
+      "sources": [
+        {
+          "path": ".github/scripts/z2m-log-analyzer.mjs",
+          "line": 1,
+          "anchor": "183:\"APS_NO_ACK\"",
+          "offset": 255
+        }
+      ],
+      "value_space_notes": [
+        {
+          "explanation": {
+            "de": "Kein Widerspruch, sondern zwei Wertebereiche: 0xB7 ist der rohe Z-Stack-Wert aus ZNP. Logtexte von Zigbee2MQTT und ZHA nennen für dasselbe Ereignis den Spezifikationswert 0xA7 (siehe status.zigbee_aps.0xA7). Nur Werte aus rohen ZNP-Daten hier zählen.",
+            "en": "No contradiction but two value spaces: 0xB7 is the raw Z-Stack value from ZNP. Zigbee2MQTT and ZHA log texts give the specification value 0xA7 for the same event (see status.zigbee_aps.0xA7). Count only values from raw ZNP data here."
+          },
+          "related_status_codes": [
+            "status.zigbee_aps.0xA7"
+          ],
+          "sources": [
+            {
+              "path": "diagnostics/diagnosticsCatalog.json",
+              "line": 61,
+              "anchor": "/signatures/ZNP_TCLK_INTERVIEW_TIMEOUT/patterns"
+            }
+          ]
+        }
+      ],
+      "external_references": [
+        {
+          "repository": "https://github.com/zigpy/zigpy-znp",
+          "commit": "c758243c72b21e994799aba7918a04bd0d786f3b",
+          "path": "zigpy_znp/types/named.py",
+          "line": 164,
+          "anchor": "APS_NO_ACK = 0xB7",
+          "license": "GPL-3.0",
+          "note": {
+            "de": "Nur zum Nachlesen referenziert, nichts übernommen; nicht aus der ZeroStack-Quelle.",
+            "en": "Referenced for lookup only, nothing copied; not from the ZeroStack source."
+          }
+        },
+        {
+          "repository": "https://github.com/Koenkk/zigbee-herdsman",
+          "commit": "f69073f464e39e7e4506106c5db52da57c37e93b",
+          "path": "src/adapter/z-stack/constants/common.ts",
+          "line": 196,
+          "anchor": "APS_NO_ACK = 0xb7",
+          "license": "MIT",
+          "note": {
+            "de": "Nur zum Nachlesen referenziert, nichts übernommen; nicht aus der ZeroStack-Quelle.",
+            "en": "Referenced for lookup only, nothing copied; not from the ZeroStack source."
+          }
+        }
+      ]
+    },
+    {
+      "id": "status.zstack_aps.0xB8",
+      "namespace": "zstack_aps",
+      "value": 184,
+      "hex": "0xB8",
+      "name": "APS_DUPLICATE_ENTRY",
+      "title": {
+        "de": "APS-Duplikat",
+        "en": "APS duplicate"
+      },
+      "explanation": {
+        "de": "Die Anfrage wurde als Duplikat eines vorhandenen Eintrags abgelehnt, noch bevor sie gesendet wurde.",
+        "en": "The request was rejected as a duplicate of an existing entry before it was sent."
+      },
+      "azd_refs": [
+        "Z-054",
+        "Z-061"
+      ],
+      "sources": [
+        {
+          "path": ".github/scripts/z2m-log-analyzer.mjs",
+          "line": 1,
+          "anchor": "184:\"APS_DUPLICATE_ENTRY\"",
+          "offset": 272
+        }
+      ]
+    },
+    {
+      "id": "status.zstack_nwk.0xC2",
+      "namespace": "zstack_nwk",
+      "value": 194,
+      "hex": "0xC2",
+      "name": "NWK_INVALID_REQUEST",
+      "title": {
+        "de": "Ungültige NWK-Anfrage",
+        "en": "Invalid NWK request"
+      },
+      "explanation": {
+        "de": "Die Netzwerkschicht hat die Anfrage als unzulässig abgelehnt.",
+        "en": "The network layer rejected the request as invalid."
+      },
+      "azd_refs": [
+        "Z-054",
+        "Z-061"
+      ],
+      "sources": [
+        {
+          "path": ".github/scripts/z2m-log-analyzer.mjs",
+          "line": 1,
+          "anchor": "194:\"NWK_INVALID_REQUEST\"",
+          "offset": 298
+        }
+      ]
+    },
+    {
+      "id": "status.zstack_nwk.0xC7",
+      "namespace": "zstack_nwk",
+      "value": 199,
+      "hex": "0xC7",
+      "name": "NWK_TABLE_FULL",
+      "title": {
+        "de": "NWK-Tabelle voll",
+        "en": "NWK table full"
+      },
+      "explanation": {
+        "de": "Eine Tabelle der Netzwerkschicht, etwa für Routen oder Quellrouten, war voll.",
+        "en": "A network-layer table, for example for routes or source routes, was full."
+      },
+      "azd_refs": [
+        "Z-054",
+        "Z-061"
+      ],
+      "sources": [
+        {
+          "path": ".github/scripts/z2m-log-analyzer.mjs",
+          "line": 1,
+          "anchor": "199:\"NWK_TABLE_FULL\"",
+          "offset": 324
+        }
+      ]
+    },
+    {
+      "id": "status.zstack_nwk.0xCD",
+      "namespace": "zstack_nwk",
+      "value": 205,
+      "hex": "0xCD",
+      "name": "NWK_NO_ROUTE",
+      "title": {
+        "de": "Keine Route",
+        "en": "No route"
+      },
+      "explanation": {
+        "de": "Zum Ziel war keine Route bekannt oder sie ließ sich nicht ermitteln. Der Code allein unterscheidet nicht zwischen Zielgerät, Weg und Coordinator.",
+        "en": "No route to the destination was known or could be found. The code alone does not distinguish between target device, path and coordinator."
+      },
+      "azd_refs": [
+        "Z-054",
+        "Z-061"
+      ],
+      "sources": [
+        {
+          "path": ".github/scripts/z2m-log-analyzer.mjs",
+          "line": 1,
+          "anchor": "205:\"NWK_NO_ROUTE\"",
+          "offset": 345
+        }
+      ]
+    },
+    {
+      "id": "status.zstack_mac.0xE1",
+      "namespace": "zstack_mac",
+      "value": 225,
+      "hex": "0xE1",
+      "name": "MAC_CHANNEL_ACCESS_FAILURE",
+      "title": {
+        "de": "Kanalzugriff fehlgeschlagen",
+        "en": "Channel access failure"
+      },
+      "explanation": {
+        "de": "Der Sender fand den Funkkanal bei allen Versuchen belegt (CCA/CSMA-CA) und hat den Rahmen nicht gesendet.",
+        "en": "The sender found the radio channel busy on every attempt (CCA/CSMA-CA) and did not transmit the frame."
+      },
+      "azd_refs": [
+        "Z-054",
+        "Z-061"
+      ],
+      "sources": [
+        {
+          "path": ".github/scripts/z2m-log-analyzer.mjs",
+          "line": 1,
+          "anchor": "225:\"MAC_CHANNEL_ACCESS_FAILURE\"",
+          "offset": 364
+        }
+      ]
+    },
+    {
+      "id": "status.zstack_mac.0xE9",
+      "namespace": "zstack_mac",
+      "value": 233,
+      "hex": "0xE9",
+      "name": "MAC_NO_ACK",
+      "title": {
+        "de": "Keine MAC-Bestätigung",
+        "en": "No MAC acknowledgement"
+      },
+      "explanation": {
+        "de": "Für einen Funkrahmen kam vom direkten Nachbarn auch nach allen Wiederholungen keine Bestätigung. Das betrifft nur den einzelnen Funkabschnitt.",
+        "en": "No acknowledgement arrived from the direct neighbour for a radio frame, even after all retries. This only concerns the single radio hop."
+      },
+      "azd_refs": [
+        "Z-054",
+        "Z-061"
+      ],
+      "sources": [
+        {
+          "path": ".github/scripts/z2m-log-analyzer.mjs",
+          "line": 1,
+          "anchor": "233:\"MAC_NO_ACK\"",
+          "offset": 397
+        }
+      ]
+    },
+    {
+      "id": "status.zstack_mac.0xF0",
+      "namespace": "zstack_mac",
+      "value": 240,
+      "hex": "0xF0",
+      "name": "MAC_TRANSACTION_EXPIRED",
+      "title": {
+        "de": "Indirekte Übertragung abgelaufen",
+        "en": "Indirect transaction expired"
+      },
+      "explanation": {
+        "de": "Ein für ein schlafendes Gerät zwischengespeicherter Rahmen wurde nicht rechtzeitig abgeholt und verworfen.",
+        "en": "A frame held for a sleeping device was not collected in time and was discarded."
+      },
+      "azd_refs": [
+        "Z-054",
+        "Z-061"
+      ],
+      "sources": [
+        {
+          "path": ".github/scripts/z2m-log-analyzer.mjs",
+          "line": 1,
+          "anchor": "240:\"MAC_TRANSACTION_EXPIRED\"",
+          "offset": 414
+        }
+      ]
+    },
+    {
+      "id": "status.zstack_mac.0xF1",
+      "namespace": "zstack_mac",
+      "value": 241,
+      "hex": "0xF1",
+      "name": "MAC_TRANSACTION_OVERFLOW",
+      "title": {
+        "de": "Indirekte Warteschlange voll",
+        "en": "Indirect queue full"
+      },
+      "explanation": {
+        "de": "Die Warteschlange für Rahmen an schlafende Geräte war voll; ein weiterer Rahmen wurde abgelehnt.",
+        "en": "The queue for frames to sleeping devices was full; another frame was rejected."
+      },
+      "azd_refs": [
+        "Z-054",
+        "Z-061"
+      ],
+      "sources": [
+        {
+          "path": ".github/scripts/z2m-log-analyzer.mjs",
+          "line": 1,
+          "anchor": "241:\"MAC_TRANSACTION_OVERFLOW\"",
+          "offset": 444
+        }
+      ]
+    },
+    {
+      "id": "status.zigbee_aps.0xA7",
+      "namespace": "zigbee_aps",
+      "value": 167,
+      "hex": "0xA7",
+      "name": "APS_NO_ACK",
+      "title": {
+        "de": "Keine APS-Bestätigung",
+        "en": "No APS acknowledgement"
+      },
+      "explanation": {
+        "de": "Für ein Paket kam keine Ende-zu-Ende-Bestätigung auf APS-Ebene. Die Ursache kann an jeder Stelle des Weges liegen; der Code allein benennt keinen Verursacher.",
+        "en": "No end-to-end APS acknowledgement was received for a packet. The cause can lie anywhere along the path; the code alone does not identify a culprit."
+      },
+      "azd_refs": [
+        "Z-054",
+        "Z-061"
+      ],
+      "sources": [
+        {
+          "path": "diagnostics/diagnosticsCatalog.json",
+          "line": 66,
+          "anchor": "0xa7:\\\\s*APS_NO_ACK"
+        }
+      ],
+      "counting_note": {
+        "de": "Wert aus Logtexten von Zigbee2MQTT oder ZHA; nicht als Z-Stack-Wert zählen. Der Z-Stack-Wert für dasselbe Ereignis ist 0xB7 (status.zstack_aps.0xB7).",
+        "en": "Value from Zigbee2MQTT or ZHA log texts; do not count it as a Z-Stack value. The Z-Stack value for the same event is 0xB7 (status.zstack_aps.0xB7)."
+      },
+      "value_space_notes": [
+        {
+          "explanation": {
+            "de": "Die Zuordnung zur Zigbee-Spezifikation ist nicht aus der ZeroStack-Quelle belegt, sondern aus zigpy (APSStatus) nachgelesen. Die ZeroStack-Quelle erwartet 0xA7 bzw. 167 nur in Log-Mustern.",
+            "en": "The mapping to the Zigbee specification is not backed by the ZeroStack source but looked up in zigpy (APSStatus). The ZeroStack source expects 0xA7 or 167 only in log patterns."
+          },
+          "related_status_codes": [
+            "status.zstack_aps.0xB7"
+          ],
+          "sources": [
+            {
+              "path": "diagnostics/diagnosticsCatalog.json",
+              "line": 61,
+              "anchor": "/signatures/ZNP_TCLK_INTERVIEW_TIMEOUT/patterns"
+            }
+          ]
+        }
+      ],
+      "external_references": [
+        {
+          "repository": "https://github.com/zigpy/zigpy",
+          "commit": "5796880721ae42847eba8c7942676d7dd37b4c85",
+          "path": "zigpy/types/named.py",
+          "line": 286,
+          "anchor": "APS_NO_ACK = 0xA7",
+          "license": "GPL-3.0",
+          "note": {
+            "de": "Nur zum Nachlesen referenziert, nichts übernommen; nicht aus der ZeroStack-Quelle.",
+            "en": "Referenced for lookup only, nothing copied; not from the ZeroStack source."
+          }
+        }
+      ]
+    },
+    {
+      "id": "status.zigbee_aps.0xAD",
+      "namespace": "zigbee_aps",
+      "value": 173,
+      "hex": "0xAD",
+      "name": "APS_SECURITY_FAIL",
+      "title": {
+        "de": "APS-Sicherheitsfehler",
+        "en": "APS security failure"
+      },
+      "explanation": {
+        "de": "Die Sicherheitsverarbeitung auf APS-Ebene ist fehlgeschlagen, etwa beim Austausch oder bei der Prüfung von Schlüsseln.",
+        "en": "Security processing on the APS layer failed, for example while exchanging or verifying keys."
+      },
+      "azd_refs": [
+        "Z-054",
+        "Z-061"
+      ],
+      "sources": [
+        {
+          "path": "diagnostics/diagnosticsCatalog.json",
+          "line": 72,
+          "anchor": "0xad:\\\\s*(?:APS_SECURITY_FAIL|ZApsSecurityFail)"
+        }
+      ],
+      "counting_note": {
+        "de": "Wert aus Logtexten von Zigbee2MQTT oder ZHA. Das Log-Muster der Quelle akzeptiert auch den Namen ZApsSecurityFail; der Wertebereich ist am Text allein nicht immer sicher erkennbar.",
+        "en": "Value from Zigbee2MQTT or ZHA log texts. The source log pattern also accepts the name ZApsSecurityFail; the value space cannot always be told from the text alone."
+      },
+      "value_space_notes": [
+        {
+          "explanation": {
+            "de": "Die Zuordnung zur Zigbee-Spezifikation ist nicht aus der ZeroStack-Quelle belegt, sondern aus zigpy (APSStatus) nachgelesen.",
+            "en": "The mapping to the Zigbee specification is not backed by the ZeroStack source but looked up in zigpy (APSStatus)."
+          },
+          "related_status_codes": [],
+          "sources": [
+            {
+              "path": "diagnostics/diagnosticsCatalog.json",
+              "line": 61,
+              "anchor": "/signatures/ZNP_TCLK_INTERVIEW_TIMEOUT/patterns"
+            }
+          ]
+        }
+      ],
+      "external_references": [
+        {
+          "repository": "https://github.com/zigpy/zigpy",
+          "commit": "5796880721ae42847eba8c7942676d7dd37b4c85",
+          "path": "zigpy/types/named.py",
+          "line": 309,
+          "anchor": "APS_SECURITY_FAIL = 0xAD",
+          "license": "GPL-3.0",
+          "note": {
+            "de": "Nur zum Nachlesen referenziert, nichts übernommen; nicht aus der ZeroStack-Quelle.",
+            "en": "Referenced for lookup only, nothing copied; not from the ZeroStack source."
+          }
+        }
+      ]
+    },
+    {
+      "id": "status.ember.0x66",
+      "namespace": "ember",
+      "value": 102,
+      "hex": "0x66",
+      "name": "EMBER_DELIVERY_FAILED",
+      "title": {
+        "de": "Zustellung fehlgeschlagen",
+        "en": "Delivery failed"
+      },
+      "explanation": {
+        "de": "Das EmberZNet-Funkmodul meldet, dass ein Paket trotz Wiederholungen nicht zugestellt wurde.",
+        "en": "The EmberZNet radio module reports that a packet was not delivered despite retries."
+      },
+      "azd_refs": [
+        "Z-054",
+        "Z-061"
+      ],
+      "sources": [
+        {
+          "path": "diagnostics/diagnosticsCatalog.json",
+          "line": 434,
+          "anchor": "/signatures/EMBER_DELIVERY_FAILED/code"
+        }
+      ]
+    },
+    {
+      "id": "status.ember.0x72",
+      "namespace": "ember",
+      "value": 114,
+      "hex": "0x72",
+      "name": "EMBER_MAX_MESSAGE_LIMIT_REACHED",
+      "title": {
+        "de": "Limit offener Nachrichten erreicht",
+        "en": "Message limit reached"
+      },
+      "explanation": {
+        "de": "Das EmberZNet-Funkmodul hat eine Nachricht abgelehnt, weil die Höchstzahl gleichzeitig offener Unicasts erreicht war.",
+        "en": "The EmberZNet radio module rejected a message because the maximum number of concurrent unicasts in flight was reached."
+      },
+      "azd_refs": [
+        "Z-054",
+        "Z-061"
+      ],
+      "sources": [
+        {
+          "path": "diagnostics/diagnosticsCatalog.json",
+          "line": 361,
+          "anchor": "/signatures/EMBER_0X72_MAX_MESSAGE_LIMIT/code"
+        }
+      ]
+    },
+    {
+      "id": "status.ember.0xA1",
+      "namespace": "ember",
+      "value": 161,
+      "hex": "0xA1",
+      "name": "EMBER_NETWORK_BUSY",
+      "title": {
+        "de": "Netzwerk ausgelastet",
+        "en": "Network busy"
+      },
+      "explanation": {
+        "de": "Das EmberZNet-Funkmodul hat einen Broadcast oder eine Routensuche abgelehnt, weil die zuständige Tabelle ausgelastet war.",
+        "en": "The EmberZNet radio module rejected a broadcast or route discovery because the responsible table was busy."
+      },
+      "azd_refs": [
+        "Z-054",
+        "Z-061"
+      ],
+      "sources": [
+        {
+          "path": "diagnostics/diagnosticsCatalog.json",
+          "line": 384,
+          "anchor": "/signatures/EMBER_0XA1_NETWORK_BUSY/code"
+        }
+      ]
+    }
+  ],
+  "firmware": {
+    "families": [
+      {
+        "id": "fw.ti_zstack_stock",
+        "title": {
+          "de": "TI Z-Stack 3.x.0 (Standard-Firmware)",
+          "en": "TI Z-Stack 3.x.0 (stock firmware)"
+        },
+        "explanation": {
+          "de": "Von TI bereitgestellte Coordinator-Firmware für CC26xx/CC13xx, angesprochen über ZNP.",
+          "en": "Coordinator firmware provided by TI for CC26xx/CC13xx, accessed via ZNP."
+        },
+        "sources": [
+          {
+            "path": "diagnostics/z2m-srsp-af-datarequest-6000ms-timeout.md",
+            "line": 3,
+            "anchor": "**Affected Platforms (Stock Firmware):**"
+          }
+        ]
+      },
+      {
+        "id": "fw.emberznet_stock",
+        "title": {
+          "de": "Silicon Labs EmberZNet (Standard-Firmware)",
+          "en": "Silicon Labs EmberZNet (stock firmware)"
+        },
+        "explanation": {
+          "de": "Von Silicon Labs bereitgestellte NCP-Firmware für EFR32, angesprochen über EZSP/ASH.",
+          "en": "NCP firmware provided by Silicon Labs for EFR32, accessed via EZSP/ASH."
+        },
+        "sources": [
+          {
+            "path": "diagnostics/znp-0x10-mem-error-0x11-buffer-full-0xc7-nwk-table-full.md",
+            "line": 5,
+            "anchor": "- Silicon Labs EmberZNet (`EFR32MG21` / `EFR32MG24`)"
+          }
+        ]
+      },
+      {
+        "id": "fw.zerostack",
+        "title": {
+          "de": "SMLIGHT ZeroStack (Firmware-Familie)",
+          "en": "SMLIGHT ZeroStack (firmware family)"
+        },
+        "explanation": {
+          "de": "Firmware von SMLIGHT für eigene TI- und Silicon-Labs-Adapter; für den Host ZNP-kompatibel. Die Firmware selbst ist proprietär (FIRMWARE_LICENSE.md).",
+          "en": "Firmware by SMLIGHT for its own TI and Silicon Labs adapters; ZNP-compatible for the host. The firmware itself is proprietary (FIRMWARE_LICENSE.md)."
+        },
+        "sources": [
+          {
+            "path": "README.md",
+            "line": 9,
+            "anchor": "Deterministic Zigbee 3.0 / PRO R23 Coordinator"
+          },
+          {
+            "path": "README.md",
+            "line": 36,
+            "anchor": "**Compiled ZeroStack firmware binaries"
+          }
+        ]
+      },
+      {
+        "id": "fw.openthread_rcp",
+        "title": {
+          "de": "OpenThread RCP mit otbr-agent",
+          "en": "OpenThread RCP with otbr-agent"
+        },
+        "explanation": {
+          "de": "Thread-Funkmodul im RCP-Betrieb, angesprochen über Spinel. Kein Zigbee-Coordinator.",
+          "en": "Thread radio in RCP mode, accessed via Spinel. Not a Zigbee coordinator."
+        },
+        "sources": [
+          {
+            "path": "diagnostics/diagnosticsCatalog.json",
+            "line": 459,
+            "anchor": "/signatures/OTBR_SPINEL_TIMEOUT/protocol"
+          }
+        ]
+      }
+    ],
+    "releases": [
+      {
+        "id": "fw.zerostack.release_zero",
+        "family": "fw.zerostack",
+        "version": null,
+        "release_date": null,
+        "title": {
+          "de": "ZeroStack „Release Zero“",
+          "en": "ZeroStack “Release Zero”"
+        },
+        "explanation": {
+          "de": "Produktbezeichnung, die der Diagnosekatalog und die Diagnoseleitfäden verwenden. Eine Zuordnung zu Versionsnummern nennt die Quelle nicht.",
+          "en": "Product label used by the diagnostics catalog and the diagnostic guides. The source does not map it to version numbers."
+        },
+        "sources": [
+          {
+            "path": "diagnostics/diagnosticsCatalog.json",
+            "line": 2,
+            "anchor": "\"version\": \"Release Zero\""
+          }
+        ]
+      },
+      {
+        "id": "fw.zerostack.v1.0.0",
+        "family": "fw.zerostack",
+        "version": "1.0.0",
+        "release_date": "2026-11-29",
+        "title": {
+          "de": "ZeroStack Version 1.0.0",
+          "en": "ZeroStack version 1.0.0"
+        },
+        "explanation": {
+          "de": "Veröffentlichte ZeroStack-Version 1.0.0 laut Versionshinweisen.",
+          "en": "Published ZeroStack version 1.0.0 according to the release notes."
+        },
+        "sources": [
+          {
+            "path": "docs-site/src/content/docs/getting-started/release-notes.mdx",
+            "line": 65,
+            "anchor": "**ZeroStack v1.0.0** (released **2026-11-29**)"
+          }
+        ]
+      },
+      {
+        "id": "fw.zerostack.v1.0.1",
+        "family": "fw.zerostack",
+        "version": "1.0.1",
+        "release_date": "2026-12-04",
+        "title": {
+          "de": "ZeroStack Version 1.0.1",
+          "en": "ZeroStack version 1.0.1"
+        },
+        "explanation": {
+          "de": "Veröffentlichte ZeroStack-Version 1.0.1 laut Versionshinweisen.",
+          "en": "Published ZeroStack version 1.0.1 according to the release notes."
+        },
+        "sources": [
+          {
+            "path": "docs-site/src/content/docs/getting-started/release-notes.mdx",
+            "line": 48,
+            "anchor": "**ZeroStack v1.0.1** (released **2026-12-04**)"
+          }
+        ]
+      },
+      {
+        "id": "fw.zerostack.v1.0.2",
+        "family": "fw.zerostack",
+        "version": "1.0.2",
+        "release_date": "2026-12-10",
+        "title": {
+          "de": "ZeroStack Version 1.0.2",
+          "en": "ZeroStack version 1.0.2"
+        },
+        "explanation": {
+          "de": "Veröffentlichte ZeroStack-Version 1.0.2 laut Versionshinweisen.",
+          "en": "Published ZeroStack version 1.0.2 according to the release notes."
+        },
+        "sources": [
+          {
+            "path": "docs-site/src/content/docs/getting-started/release-notes.mdx",
+            "line": 33,
+            "anchor": "**ZeroStack v1.0.2** (released **2026-12-10**)"
+          }
+        ]
+      },
+      {
+        "id": "fw.zerostack.v1.0.3",
+        "family": "fw.zerostack",
+        "version": "1.0.3",
+        "release_date": "2026-12-12",
+        "title": {
+          "de": "ZeroStack Version 1.0.3",
+          "en": "ZeroStack version 1.0.3"
+        },
+        "explanation": {
+          "de": "Veröffentlichte ZeroStack-Version 1.0.3 laut Versionshinweisen.",
+          "en": "Published ZeroStack version 1.0.3 according to the release notes."
+        },
+        "sources": [
+          {
+            "path": "docs-site/src/content/docs/getting-started/release-notes.mdx",
+            "line": 10,
+            "anchor": "**ZeroStack v1.0.3** (released **2026-12-12**)"
+          }
+        ]
+      }
+    ],
+    "changes": [
+      {
+        "id": "fwchange.v1.0.0.multihop_mem_error",
+        "applies_from": "fw.zerostack.v1.0.0",
+        "title": {
+          "de": "Benchmark: MEM_ERROR bei fragmentierten Quellrouten",
+          "en": "Benchmark: MEM_ERROR on fragmented source routes"
+        },
+        "explanation": {
+          "de": "Benchmark-Vergleich, keine Änderung gegenüber einer früheren ZeroStack-Version: In den Launch-Benchmarks zu v1.0.0 nennt die Quelle für ZeroStack keine 0x10-Fehler (MEM_ERROR) bei fragmentierten, quellgerouteten Nutzdaten über 1 bis 7 Router, im Unterschied zur Standard-Firmware von Z-Stack. Herstellerangabe, nicht unabhängig geprüft.",
+          "en": "Benchmark comparison, not a change against an earlier ZeroStack version: in the v1.0.0 launch benchmarks the source reports no 0x10 (MEM_ERROR) failures for ZeroStack on fragmented source-routed payloads across 1 to 7 routers, unlike stock Z-Stack firmware. Vendor statement, not independently verified."
+        },
+        "related_status_codes": [
+          "status.zstack_general.0x10"
+        ],
+        "related_heuristics": [],
+        "azd_refs": [
+          "Z-054"
+        ],
+        "sources": [
+          {
+            "path": "docs-site/src/content/docs/getting-started/release-notes.mdx",
+            "line": 77,
+            "anchor": "**Multi-Hop Stability:**"
+          }
+        ]
+      },
+      {
+        "id": "fwchange.v1.0.1.uart_backpressure",
+        "applies_from": "fw.zerostack.v1.0.1",
+        "title": {
+          "de": "Gedrosselte serielle Ausgabe",
+          "en": "Paced serial output"
+        },
+        "explanation": {
+          "de": "Die Firmware drosselt ab dieser Version die serielle Ausgabe zum Host, damit Bestätigungen bei Lastspitzen nicht verloren gehen.",
+          "en": "From this version the firmware paces serial output to the host so that confirmations are not lost during bursts."
+        },
+        "related_status_codes": [],
+        "related_heuristics": [],
+        "azd_refs": [
+          "Z-057"
+        ],
+        "sources": [
+          {
+            "path": "docs-site/src/content/docs/getting-started/release-notes.mdx",
+            "line": 54,
+            "anchor": "**Steadier serial link:**"
+          }
+        ]
+      },
+      {
+        "id": "fwchange.v1.0.1.route_record_dedup",
+        "applies_from": "fw.zerostack.v1.0.1",
+        "title": {
+          "de": "Route Records weitgehend nur bei Änderung",
+          "en": "Route records mostly only on change"
+        },
+        "explanation": {
+          "de": "Ab dieser Version meldet die Firmware Quellrouten an den Host weitgehend nur bei Änderung (dedupliziert), mit einer neuen Meldung, sobald sich Route oder Parent ändern. Die Anzahl der Route Records taugt damit nicht als Maß für Verkehr oder Stabilität.",
+          "en": "From this version the firmware reports source routes to the host mostly only on change (deduplicated), with a fresh report whenever the route or parent changes. The number of route records is therefore no measure of traffic or stability."
+        },
+        "related_status_codes": [],
+        "related_heuristics": [
+          "heuristic.wire_fault.route-churn-burst"
+        ],
+        "azd_refs": [
+          "Z-059"
+        ],
+        "sources": [
+          {
+            "path": "docs-site/src/content/docs/getting-started/release-notes.mdx",
+            "line": 55,
+            "anchor": "**Deduplicated source routes:**"
+          }
+        ]
+      },
+      {
+        "id": "fwchange.v1.0.1.single_reset_report",
+        "applies_from": "fw.zerostack.v1.0.1",
+        "title": {
+          "de": "Ein Reset-Ereignis je Neustart",
+          "en": "One reset event per restart"
+        },
+        "explanation": {
+          "de": "Die Firmware behält ab dieser Version die ausgehandelte Baudrate über Neustarts und meldet einen einzelnen Reset. Für die Zählung von Coordinator-Neustarts relevant.",
+          "en": "From this version the firmware keeps the negotiated baud rate across restarts and reports a single reset. Relevant for counting coordinator restarts."
+        },
+        "related_status_codes": [],
+        "related_heuristics": [
+          "heuristic.wire_fault.unexpected-reset"
+        ],
+        "azd_refs": [
+          "Z-055"
+        ],
+        "sources": [
+          {
+            "path": "docs-site/src/content/docs/getting-started/release-notes.mdx",
+            "line": 56,
+            "anchor": "**Seamless reconnects:**"
+          }
+        ]
+      },
+      {
+        "id": "fwchange.v1.0.2.cca_coexistence",
+        "applies_from": "fw.zerostack.v1.0.2",
+        "title": {
+          "de": "Geänderte Kanalprüfung (CCA)",
+          "en": "Changed clear-channel assessment (CCA)"
+        },
+        "explanation": {
+          "de": "Laut Versionshinweisen behandelt die Firmware die Kanalprüfung bei TI-Adaptern ab dieser Version anders, damit WLAN- und Bluetooth-Aktivität seltener zu Pausen führt.",
+          "en": "According to the release notes, the firmware handles clear-channel assessment on TI adapters differently from this version so that Wi-Fi and Bluetooth activity causes fewer pauses."
+        },
+        "related_status_codes": [
+          "status.zstack_mac.0xE1"
+        ],
+        "related_heuristics": [],
+        "azd_refs": [
+          "Z-054"
+        ],
+        "sources": [
+          {
+            "path": "docs-site/src/content/docs/getting-started/release-notes.mdx",
+            "line": 40,
+            "anchor": "**Wi-Fi & Bluetooth coexistence (TI adapters):**"
+          }
+        ]
+      },
+      {
+        "id": "fwchange.v1.0.2.af_data_confirm_group",
+        "applies_from": "fw.zerostack.v1.0.2",
+        "title": {
+          "de": "AF_DATA_CONFIRM bei Gruppen und Broadcasts",
+          "en": "AF_DATA_CONFIRM for groups and broadcasts"
+        },
+        "explanation": {
+          "de": "Die Behandlung von AF_DATA_CONFIRM für Gruppen- und Broadcast-Sendungen wurde in dieser Version geändert.",
+          "en": "Handling of AF_DATA_CONFIRM for group and broadcast transmissions was changed in this version."
+        },
+        "related_status_codes": [],
+        "related_heuristics": [
+          "heuristic.wire_fault.confirm-status"
+        ],
+        "azd_refs": [
+          "Z-054"
+        ],
+        "sources": [
+          {
+            "path": "docs-site/src/content/docs/getting-started/release-notes.mdx",
+            "line": 41,
+            "anchor": "**Zigbee2MQTT & ZHA compatibility:**"
+          }
+        ]
+      },
+      {
+        "id": "fwchange.v1.0.3.route_discovery",
+        "applies_from": "fw.zerostack.v1.0.3",
+        "title": {
+          "de": "Wartende Rahmen bei bekannter Route",
+          "en": "Parked frames once a route is known"
+        },
+        "explanation": {
+          "de": "Ab dieser Version sendet die Firmware wartende Rahmen sofort, sobald eine direkte Route bekannt ist, statt sie mit ROUTE_DISCOVERY_FAILED (0xD0) zu beenden. 0xD0 ist nicht in der Statustabelle des Analyzers und daher hier nur Textangabe.",
+          "en": "From this version the firmware sends parked frames as soon as a direct route is known instead of ending them with ROUTE_DISCOVERY_FAILED (0xD0). 0xD0 is not in the analyzer status table and is therefore only mentioned here."
+        },
+        "related_status_codes": [],
+        "related_heuristics": [],
+        "azd_refs": [
+          "Z-054"
+        ],
+        "sources": [
+          {
+            "path": "docs-site/src/content/docs/getting-started/release-notes.mdx",
+            "line": 14,
+            "anchor": "**Stall-free burst & route recovery:**"
+          }
+        ]
+      },
+      {
+        "id": "fwchange.v1.0.3.af_status_0x02_lockup",
+        "applies_from": "fw.zerostack.v1.0.3",
+        "title": {
+          "de": "AF_DATA_REQUEST mit Status 0x02",
+          "en": "AF_DATA_REQUEST with status 0x02"
+        },
+        "explanation": {
+          "de": "Laut Versionshinweisen verhindert diese Version Blockaden mit AF_DATA_REQUEST-Status 0x02 und Watchdog-Neustarts des Coordinators.",
+          "en": "According to the release notes, this version prevents lockups with AF_DATA_REQUEST status 0x02 and coordinator watchdog self-resets."
+        },
+        "related_status_codes": [
+          "status.zstack_general.0x02"
+        ],
+        "related_heuristics": [
+          "heuristic.wire_fault.global-invalid-param"
+        ],
+        "azd_refs": [
+          "Z-055",
+          "Z-056"
+        ],
+        "sources": [
+          {
+            "path": "docs-site/src/content/docs/getting-started/release-notes.mdx",
+            "line": 17,
+            "anchor": "**Router & coordinator stability:**"
+          }
+        ]
+      }
+    ]
+  },
+  "fault_patterns": [
+    {
+      "id": "fault.ZNP_WARM_RESET_SYS_PING_TIMEOUT",
+      "upstream_id": "ZNP_WARM_RESET_SYS_PING_TIMEOUT",
+      "upstream_code": "SRSP_SYS_PING_6000MS",
+      "upstream_status_label": "SRSP_SYS_PING_6000MS",
+      "upstream_severity": "critical",
+      "title": {
+        "de": "Coordinator antwortet beim Verbinden nicht auf SYS-Ping",
+        "en": "Coordinator does not answer SYS ping on connect"
+      },
+      "explanation": {
+        "de": "Beim Verbindungsaufbau oder nach einem Warmstart bleibt die Antwort des Coordinators auf SYS-Ping aus, der Host bricht nach 6000 ms ab. Die Quelle nennt Firmware-Vorgänge beim Start und Einstellungen der seriellen Flusskontrolle als mögliche Ursachen.",
+        "en": "During connection setup or after a warm restart the coordinator does not answer SYS ping and the host gives up after 6000 ms. The source names firmware start-up work and serial flow-control settings as possible causes."
+      },
+      "related_status_codes": [],
+      "log_patterns": [
+        "SRSP\\s*-\\s*SYS\\s*-\\s*(?:ping|version|osalNvRead|getExtAddr)\\s*after\\s*\\d+ms",
+        "SRSP\\s+not\\s+received\\s+for\\s+SYS\\.Ping\\.Req",
+        "Failed\\s+to\\s+connect\\s+to\\s+the\\s+adapter.*SRSP\\s*-\\s*SYS\\s*-\\s*ping"
+      ],
+      "log_patterns_note": {
+        "de": "Reguläre Ausdrücke aus der Quelle (JavaScript-Syntax), unverändert.",
+        "en": "Regular expressions from the source (JavaScript syntax), unchanged."
+      },
+      "upstream_remediation_key": "issue-zstack-srsp",
+      "related_heuristics": [
+        "heuristic.startup_issue.issue-zstack-srsp"
+      ],
+      "applicability": [
+        {
+          "firmware_ref": "fw.ti_zstack_stock",
+          "relation": "affected_reported",
+          "basis": "upstream_claim",
+          "sources": [
+            {
+              "path": "diagnostics/z2m-zha-adapter-connect-sys-ping-timeout-warm-reset.md",
+              "line": 3,
+              "anchor": "**Affected Platforms (Stock Firmware):**"
+            }
+          ]
+        },
+        {
+          "firmware_ref": "fw.zerostack.release_zero",
+          "relation": "resolved_reported",
+          "basis": "upstream_claim",
+          "sources": [
+            {
+              "path": "diagnostics/z2m-zha-adapter-connect-sys-ping-timeout-warm-reset.md",
+              "line": 4,
+              "anchor": "**Resolved In:**"
+            }
+          ]
+        }
+      ],
+      "azd_refs": [
+        "Z-056",
+        "Z-057"
+      ],
+      "sources": [
+        {
+          "path": "diagnostics/diagnosticsCatalog.json",
+          "line": 9,
+          "anchor": "/signatures/ZNP_WARM_RESET_SYS_PING_TIMEOUT"
+        }
+      ]
+    },
+    {
+      "id": "fault.ZNP_SRSP_6000MS_TIMEOUT",
+      "upstream_id": "ZNP_SRSP_6000MS_TIMEOUT",
+      "upstream_code": "SRSP_6000MS",
+      "upstream_status_label": "SRSP_6000MS",
+      "upstream_severity": "critical",
+      "title": {
+        "de": "Synchrone Antwort (SRSP) bleibt aus",
+        "en": "Synchronous response (SRSP) missing"
+      },
+      "explanation": {
+        "de": "Auf einen Befehl wie AF-dataRequest kam innerhalb von 6000 ms keine synchrone Antwort des Coordinators. Das betrifft die Verbindung Host–Coordinator, nicht das adressierte Gerät.",
+        "en": "No synchronous response arrived from the coordinator within 6000 ms for a command such as AF dataRequest. This concerns the host–coordinator link, not the addressed device."
+      },
+      "related_status_codes": [],
+      "log_patterns": [
+        "SRSP\\s*-\\s*(?!SYS\\s*-\\s*(?:ping|version|osalNvRead|getExtAddr))[A-Z_]+\\s*-\\s*[A-Za-z0-9_]+\\s*after\\s*\\d+ms",
+        "SRSP\\s+not\\s+received\\s+for\\s+(?!SYS\\.Ping)[A-Za-z0-9_.]+",
+        "Reset command to adapter timed out",
+        "RPCError:\\s*0x6000\\b"
+      ],
+      "log_patterns_note": {
+        "de": "Reguläre Ausdrücke aus der Quelle (JavaScript-Syntax), unverändert.",
+        "en": "Regular expressions from the source (JavaScript syntax), unchanged."
+      },
+      "upstream_remediation_key": "flood",
+      "related_heuristics": [
+        "heuristic.remediation.flood"
+      ],
+      "applicability": [
+        {
+          "firmware_ref": "fw.ti_zstack_stock",
+          "relation": "affected_reported",
+          "basis": "upstream_claim",
+          "sources": [
+            {
+              "path": "diagnostics/z2m-srsp-af-datarequest-6000ms-timeout.md",
+              "line": 3,
+              "anchor": "**Affected Platforms (Stock Firmware):**"
+            }
+          ]
+        },
+        {
+          "firmware_ref": "fw.zerostack.release_zero",
+          "relation": "resolved_reported",
+          "basis": "upstream_claim",
+          "sources": [
+            {
+              "path": "diagnostics/z2m-srsp-af-datarequest-6000ms-timeout.md",
+              "line": 4,
+              "anchor": "**Resolved In:**"
+            }
+          ]
+        }
+      ],
+      "azd_refs": [
+        "Z-057"
+      ],
+      "sources": [
+        {
+          "path": "diagnostics/diagnosticsCatalog.json",
+          "line": 30,
+          "anchor": "/signatures/ZNP_SRSP_6000MS_TIMEOUT"
+        }
+      ]
+    },
+    {
+      "id": "fault.ZNP_TCLK_INTERVIEW_TIMEOUT",
+      "upstream_id": "ZNP_TCLK_INTERVIEW_TIMEOUT",
+      "upstream_code": "TCLK_INTERVIEW_TIMEOUT",
+      "upstream_status_label": "0xA7 / 0xAD",
+      "upstream_severity": "critical",
+      "title": {
+        "de": "Interview oder Schlüsselaustausch beim Beitritt bricht ab",
+        "en": "Interview or key exchange fails during join"
+      },
+      "explanation": {
+        "de": "Ein beitretendes Zigbee-3.0-Gerät schließt Interview oder den Austausch des Trust-Center-Link-Keys nicht ab. Die Log-Muster erkennen 0xA7 (APS_NO_ACK) und 0xAD (APS_SECURITY_FAIL) als Spezifikationswerte aus Logtexten von Zigbee2MQTT und ZHA, nicht als Z-Stack-Werte.",
+        "en": "A joining Zigbee 3.0 device does not complete the interview or the Trust Center link key exchange. The log patterns match 0xA7 (APS_NO_ACK) and 0xAD (APS_SECURITY_FAIL) as specification values from Zigbee2MQTT and ZHA log texts, not as Z-Stack values."
+      },
+      "related_status_codes": [
+        "status.zigbee_aps.0xA7",
+        "status.zigbee_aps.0xAD"
+      ],
+      "log_patterns": [
+        "Failed\\s+to\\s+interview\\s+'?[^'\\s]+'?",
+        "Interview\\s+failed\\s+for\\s+'?[^'\\s]+'?",
+        "Request-Key\\s+timeout",
+        "Verify-Key\\s+timeout",
+        "0xa7:\\s*APS_NO_ACK",
+        "APS_NO_ACK\\s*\\(0xa7\\)",
+        "'?APS\\s+no\\s+ack'?\\s*\\(167\\)",
+        "(?:status|error|code|DataConfirm)\\s*[:=]?\\s*\\(?(?:0xa7|167)\\)?\\b",
+        "\"status\":\\s*167\\b",
+        "<(?:sl_|Zdo)?Status\\.APS_NO_ACK:\\s*(?:0xa7|167)>",
+        "0xad:\\s*(?:APS_SECURITY_FAIL|ZApsSecurityFail)",
+        "ZApsSecurityFail"
+      ],
+      "log_patterns_note": {
+        "de": "Reguläre Ausdrücke aus der Quelle (JavaScript-Syntax), unverändert.",
+        "en": "Regular expressions from the source (JavaScript syntax), unchanged."
+      },
+      "upstream_remediation_key": "issue-zstack-srsp",
+      "related_heuristics": [
+        "heuristic.startup_issue.issue-zstack-srsp"
+      ],
+      "applicability": [
+        {
+          "firmware_ref": "fw.ti_zstack_stock",
+          "relation": "affected_reported",
+          "basis": "upstream_claim",
+          "sources": [
+            {
+              "path": "diagnostics/z2m-srsp-af-datarequest-6000ms-timeout.md",
+              "line": 3,
+              "anchor": "**Affected Platforms (Stock Firmware):**"
+            }
+          ]
+        },
+        {
+          "firmware_ref": "fw.zerostack.release_zero",
+          "relation": "resolved_reported",
+          "basis": "upstream_claim",
+          "sources": [
+            {
+              "path": "diagnostics/z2m-srsp-af-datarequest-6000ms-timeout.md",
+              "line": 4,
+              "anchor": "**Resolved In:**"
+            }
+          ]
+        }
+      ],
+      "azd_refs": [
+        "Z-060"
+      ],
+      "sources": [
+        {
+          "path": "diagnostics/diagnosticsCatalog.json",
+          "line": 52,
+          "anchor": "/signatures/ZNP_TCLK_INTERVIEW_TIMEOUT"
+        }
+      ]
+    },
+    {
+      "id": "fault.Z3_TCLK_EXCHANGE_TIMEOUT_LEAVE",
+      "upstream_id": "Z3_TCLK_EXCHANGE_TIMEOUT_LEAVE",
+      "upstream_code": "z3-tclk-timeout-leave",
+      "upstream_status_label": "leaveInd request=0 rejoin=0",
+      "upstream_severity": "critical",
+      "title": {
+        "de": "Austritt 12–20 s nach dem Beitritt",
+        "en": "Leave 12–20 s after joining"
+      },
+      "explanation": {
+        "de": "Ein Gerät tritt bei, meldet sich an und verlässt das Netz 12 bis 20 Sekunden später von sich aus (leave mit request=0, rejoin=0). Die Quelle deutet das als nicht abgeschlossenen Austausch des Trust-Center-Link-Keys; die Zuordnung beruht auf dem zeitlichen Abstand. Eine Korrektur ist laut Quelle angekündigt.",
+        "en": "A device joins, announces itself and leaves the network on its own 12 to 20 seconds later (leave with request=0, rejoin=0). The source interprets this as an unfinished Trust Center link key exchange; the match is based on timing. According to the source a fix has been announced."
+      },
+      "related_status_codes": [],
+      "log_patterns": [
+        "Z3_TCLK_EXCHANGE_TIMEOUT_LEAVE",
+        "ZDO\\s*-\\s*leaveInd\\s*-\\s*\\{[^}]*\"request\":\\s*0\\b[^}]*\"rejoin\":\\s*0\\b",
+        "ZDO\\.LeaveInd\\.Callback\\([^)]*Request=False[^)]*Rejoin=False"
+      ],
+      "log_patterns_note": {
+        "de": "Reguläre Ausdrücke aus der Quelle (JavaScript-Syntax), unverändert.",
+        "en": "Regular expressions from the source (JavaScript syntax), unchanged."
+      },
+      "upstream_remediation_key": "z3-tclk-timeout-leave",
+      "related_heuristics": [
+        "heuristic.wire_fault.z3-tclk-timeout-leave"
+      ],
+      "applicability": [
+        {
+          "firmware_ref": "fw.zerostack.release_zero",
+          "relation": "fix_announced",
+          "basis": "upstream_claim",
+          "sources": [
+            {
+              "path": "diagnostics/diagnosticsCatalog.json",
+              "line": 100,
+              "anchor": "/signatures/Z3_TCLK_EXCHANGE_TIMEOUT_LEAVE/zeroStackFix"
+            }
+          ]
+        }
+      ],
+      "azd_refs": [
+        "Z-060"
+      ],
+      "sources": [
+        {
+          "path": "diagnostics/diagnosticsCatalog.json",
+          "line": 82,
+          "anchor": "/signatures/Z3_TCLK_EXCHANGE_TIMEOUT_LEAVE"
+        }
+      ]
+    },
+    {
+      "id": "fault.ZNP_0X10_MEM_ERROR",
+      "upstream_id": "ZNP_0X10_MEM_ERROR",
+      "upstream_code": "0x10",
+      "upstream_status_label": "0x10",
+      "upstream_severity": "critical",
+      "title": {
+        "de": "Coordinator meldet Speichermangel (0x10)",
+        "en": "Coordinator reports memory shortage (0x10)"
+      },
+      "explanation": {
+        "de": "Der Coordinator lehnt Sendungen oder Befehle mit MEM_ERROR ab. Das weist auf Ressourcenknappheit im Coordinator hin, häufig bei vielen gleichzeitigen Anfragen.",
+        "en": "The coordinator rejects transmissions or commands with MEM_ERROR. This points to resource shortage in the coordinator, often with many concurrent requests."
+      },
+      "related_status_codes": [
+        "status.zstack_general.0x10"
+      ],
+      "log_patterns": [
+        "0x10:\\s*MEM_ERROR",
+        "MEM_ERROR\\s*\\(0x10\\)",
+        "'?MEM_ERROR'?\\s*\\((?:0x10|16)\\)",
+        "(?:status|error|code|DataConfirm(?:\\s+failed\\s+with\\s+status)?)\\s*[:=]?\\s*\\(?(?:0x10|16)\\)?\\b",
+        "\"status\":\\s*16\\b",
+        "<(?:sl_|Zdo)?Status\\.MEM_ERROR:\\s*(?:0x10|16)>",
+        "ZMemError",
+        "\\bMEM_ERROR\\b"
+      ],
+      "log_patterns_note": {
+        "de": "Reguläre Ausdrücke aus der Quelle (JavaScript-Syntax), unverändert.",
+        "en": "Regular expressions from the source (JavaScript syntax), unchanged."
+      },
+      "upstream_remediation_key": "coordinator-buffer-overflow",
+      "related_heuristics": [
+        "heuristic.remediation.coordinator-buffer-overflow"
+      ],
+      "applicability": [
+        {
+          "firmware_ref": "fw.ti_zstack_stock",
+          "relation": "affected_reported",
+          "basis": "upstream_claim",
+          "sources": [
+            {
+              "path": "diagnostics/znp-0x10-mem-error-0x11-buffer-full-0xc7-nwk-table-full.md",
+              "line": 3,
+              "anchor": "**Affected Platforms (Stock Firmware):**"
+            }
+          ]
+        },
+        {
+          "firmware_ref": "fw.zerostack.release_zero",
+          "relation": "resolved_reported",
+          "basis": "upstream_claim",
+          "sources": [
+            {
+              "path": "diagnostics/znp-0x10-mem-error-0x11-buffer-full-0xc7-nwk-table-full.md",
+              "line": 7,
+              "anchor": "**Resolved In:**"
+            }
+          ]
+        }
+      ],
+      "azd_refs": [
+        "Z-054"
+      ],
+      "sources": [
+        {
+          "path": "diagnostics/diagnosticsCatalog.json",
+          "line": 103,
+          "anchor": "/signatures/ZNP_0X10_MEM_ERROR"
+        }
+      ]
+    },
+    {
+      "id": "fault.ZNP_0X11_BUFFER_FULL",
+      "upstream_id": "ZNP_0X11_BUFFER_FULL",
+      "upstream_code": "0x11",
+      "upstream_status_label": "0x11",
+      "upstream_severity": "critical",
+      "title": {
+        "de": "Sendepuffer des Coordinators voll (0x11)",
+        "en": "Coordinator transmit buffer full (0x11)"
+      },
+      "explanation": {
+        "de": "Interne Sende- oder Warteschlangenpuffer des Coordinators sind ausgeschöpft; neue Sendungen werden abgelehnt.",
+        "en": "Internal transmit or queue buffers of the coordinator are exhausted; new transmissions are rejected."
+      },
+      "related_status_codes": [
+        "status.zstack_general.0x11"
+      ],
+      "log_patterns": [
+        "0x11:\\s*BUFFER_FULL",
+        "BUFFER_FULL\\s*\\(0x11\\)",
+        "'?(?:BUFFER_FULL|Buffer\\s+full)'?\\s*\\((?:0x11|17)\\)",
+        "(?:status|error|code|DataConfirm(?:\\s+failed\\s+with\\s+status)?)\\s*[:=]?\\s*\\(?(?:0x11|17)\\)?\\b",
+        "\"status\":\\s*17\\b",
+        "<(?:sl_|Zdo)?Status\\.BUFFER_FULL:\\s*(?:0x11|17)>",
+        "ZBufferFull",
+        "\\bBUFFER_FULL\\b"
+      ],
+      "log_patterns_note": {
+        "de": "Reguläre Ausdrücke aus der Quelle (JavaScript-Syntax), unverändert.",
+        "en": "Regular expressions from the source (JavaScript syntax), unchanged."
+      },
+      "upstream_remediation_key": "coordinator-buffer-overflow",
+      "related_heuristics": [
+        "heuristic.remediation.coordinator-buffer-overflow"
+      ],
+      "applicability": [
+        {
+          "firmware_ref": "fw.ti_zstack_stock",
+          "relation": "affected_reported",
+          "basis": "upstream_claim",
+          "sources": [
+            {
+              "path": "diagnostics/znp-0x10-mem-error-0x11-buffer-full-0xc7-nwk-table-full.md",
+              "line": 3,
+              "anchor": "**Affected Platforms (Stock Firmware):**"
+            }
+          ]
+        },
+        {
+          "firmware_ref": "fw.zerostack.release_zero",
+          "relation": "resolved_reported",
+          "basis": "upstream_claim",
+          "sources": [
+            {
+              "path": "diagnostics/znp-0x10-mem-error-0x11-buffer-full-0xc7-nwk-table-full.md",
+              "line": 7,
+              "anchor": "**Resolved In:**"
+            }
+          ]
+        }
+      ],
+      "azd_refs": [
+        "Z-054"
+      ],
+      "sources": [
+        {
+          "path": "diagnostics/diagnosticsCatalog.json",
+          "line": 129,
+          "anchor": "/signatures/ZNP_0X11_BUFFER_FULL"
+        }
+      ]
+    },
+    {
+      "id": "fault.ZNP_0XB2_APS_TABLE_FULL",
+      "upstream_id": "ZNP_0XB2_APS_TABLE_FULL",
+      "upstream_code": "0xB2",
+      "upstream_status_label": "0xB2",
+      "upstream_severity": "critical",
+      "title": {
+        "de": "APS-Tabelle des Coordinators voll (0xB2)",
+        "en": "Coordinator APS table full (0xB2)"
+      },
+      "explanation": {
+        "de": "Zu viele APS-Sendungen warten gleichzeitig auf Bestätigung; weitere werden abgelehnt.",
+        "en": "Too many APS transmissions are waiting for acknowledgement at once; further ones are rejected."
+      },
+      "related_status_codes": [
+        "status.zstack_aps.0xB2"
+      ],
+      "log_patterns": [
+        "0xb2:\\s*APS_TABLE_FULL",
+        "APS_TABLE_FULL\\s*\\(0xb2\\)",
+        "'?APS\\s+table\\s+full'?\\s*\\(178\\)",
+        "(?:status|error|code|DataConfirm(?:\\s+failed\\s+with\\s+status)?|failed\\s+with(?:\\s+status|\\s+error)?)\\s*[:=]?\\s*\\(?(?:0xb2|178)\\)?\\b",
+        "\"status\":\\s*178\\b",
+        "<(?:sl_|Zdo)?Status\\.APS_TABLE_FULL:\\s*(?:0xb2|178)>",
+        "ZApsTableFull",
+        "\\bAPS_TABLE_FULL\\b"
+      ],
+      "log_patterns_note": {
+        "de": "Reguläre Ausdrücke aus der Quelle (JavaScript-Syntax), unverändert.",
+        "en": "Regular expressions from the source (JavaScript syntax), unchanged."
+      },
+      "upstream_remediation_key": "coordinator-buffer-overflow",
+      "related_heuristics": [
+        "heuristic.remediation.coordinator-buffer-overflow"
+      ],
+      "applicability": [
+        {
+          "firmware_ref": "fw.ti_zstack_stock",
+          "relation": "affected_reported",
+          "basis": "upstream_claim",
+          "sources": [
+            {
+              "path": "diagnostics/znp-0x10-mem-error-0x11-buffer-full-0xc7-nwk-table-full.md",
+              "line": 3,
+              "anchor": "**Affected Platforms (Stock Firmware):**"
+            }
+          ]
+        },
+        {
+          "firmware_ref": "fw.zerostack.release_zero",
+          "relation": "resolved_reported",
+          "basis": "upstream_claim",
+          "sources": [
+            {
+              "path": "diagnostics/znp-0x10-mem-error-0x11-buffer-full-0xc7-nwk-table-full.md",
+              "line": 7,
+              "anchor": "**Resolved In:**"
+            }
+          ]
+        }
+      ],
+      "azd_refs": [
+        "Z-054"
+      ],
+      "sources": [
+        {
+          "path": "diagnostics/diagnosticsCatalog.json",
+          "line": 155,
+          "anchor": "/signatures/ZNP_0XB2_APS_TABLE_FULL"
+        }
+      ]
+    },
+    {
+      "id": "fault.ZNP_0XC7_NWK_TABLE_FULL",
+      "upstream_id": "ZNP_0XC7_NWK_TABLE_FULL",
+      "upstream_code": "0xC7",
+      "upstream_status_label": "0xC7",
+      "upstream_severity": "critical",
+      "title": {
+        "de": "Routing-Tabelle des Coordinators voll (0xC7)",
+        "en": "Coordinator routing table full (0xC7)"
+      },
+      "explanation": {
+        "de": "Routen- oder Quellroutentabelle des Coordinators ist voll; neue Routen können nicht angelegt werden.",
+        "en": "The coordinator's route or source-route table is full; new routes cannot be added."
+      },
+      "related_status_codes": [
+        "status.zstack_nwk.0xC7"
+      ],
+      "log_patterns": [
+        "0xc7:\\s*NWK_TABLE_FULL",
+        "NWK_TABLE_FULL\\s*\\(0xc7\\)",
+        "'?NWK\\s+table\\s+full'?\\s*\\(199\\)",
+        "(?:status|error|code|DataConfirm(?:\\s+failed\\s+with\\s+status)?|failed\\s+with(?:\\s+status|\\s+error)?)\\s*[:=]?\\s*\\(?(?:0xc7|199)\\)?\\b",
+        "\"status\":\\s*199\\b",
+        "<(?:sl_|Zdo)?Status\\.NWK_TABLE_FULL:\\s*(?:0xc7|199)>",
+        "ZNwkTableFull",
+        "\\bNWK_TABLE_FULL\\b"
+      ],
+      "log_patterns_note": {
+        "de": "Reguläre Ausdrücke aus der Quelle (JavaScript-Syntax), unverändert.",
+        "en": "Regular expressions from the source (JavaScript syntax), unchanged."
+      },
+      "upstream_remediation_key": "coordinator-buffer-overflow",
+      "related_heuristics": [
+        "heuristic.remediation.coordinator-buffer-overflow"
+      ],
+      "applicability": [
+        {
+          "firmware_ref": "fw.ti_zstack_stock",
+          "relation": "affected_reported",
+          "basis": "upstream_claim",
+          "sources": [
+            {
+              "path": "diagnostics/znp-0x10-mem-error-0x11-buffer-full-0xc7-nwk-table-full.md",
+              "line": 3,
+              "anchor": "**Affected Platforms (Stock Firmware):**"
+            }
+          ]
+        },
+        {
+          "firmware_ref": "fw.zerostack.release_zero",
+          "relation": "resolved_reported",
+          "basis": "upstream_claim",
+          "sources": [
+            {
+              "path": "diagnostics/znp-0x10-mem-error-0x11-buffer-full-0xc7-nwk-table-full.md",
+              "line": 7,
+              "anchor": "**Resolved In:**"
+            }
+          ]
+        }
+      ],
+      "azd_refs": [
+        "Z-054"
+      ],
+      "sources": [
+        {
+          "path": "diagnostics/diagnosticsCatalog.json",
+          "line": 181,
+          "anchor": "/signatures/ZNP_0XC7_NWK_TABLE_FULL"
+        }
+      ]
+    },
+    {
+      "id": "fault.ZNP_0XCD_NWK_NO_ROUTE",
+      "upstream_id": "ZNP_0XCD_NWK_NO_ROUTE",
+      "upstream_code": "0xCD",
+      "upstream_status_label": "0xCD",
+      "upstream_severity": "critical",
+      "title": {
+        "de": "Keine Route zum Ziel (0xCD)",
+        "en": "No route to destination (0xCD)"
+      },
+      "explanation": {
+        "de": "Für das Ziel gibt es keine gültige Route. Wiederholte Versuche lösen Routensuchen per Broadcast aus und können das Netz zusätzlich belasten.",
+        "en": "There is no valid route to the destination. Repeated attempts trigger broadcast route discoveries and can add load to the network."
+      },
+      "related_status_codes": [
+        "status.zstack_nwk.0xCD"
+      ],
+      "log_patterns": [
+        "0xcd:\\s*NWK_NO_ROUTE",
+        "NWK_NO_ROUTE\\s*\\(0xcd\\)",
+        "'?NWK_NO_ROUTE'?\\s*\\(0xcd\\)",
+        "'?(?:NWK\\s+no\\s+route|No\\s+network\\s+route)'?\\s*(?:\\(205\\))?",
+        "'?NWK\\s+route\\s+(?:discovery\\s+failed|error)'?\\s*\\((?:209|210)\\)",
+        "(?:status|error|code|DataConfirm(?:\\s+failed\\s+with\\s+status)?)\\s*[:=]?\\s*\\(?(?:0xcd|205)\\)?\\b",
+        "\"status\":\\s*205\\b",
+        "<(?:sl_|Zdo)?Status\\.NWK_NO_ROUTE:\\s*(?:0xcd|205)>",
+        "\\bNWK_NO_ROUTE\\b"
+      ],
+      "log_patterns_note": {
+        "de": "Reguläre Ausdrücke aus der Quelle (JavaScript-Syntax), unverändert.",
+        "en": "Regular expressions from the source (JavaScript syntax), unchanged."
+      },
+      "upstream_remediation_key": "aodv-storms",
+      "related_heuristics": [
+        "heuristic.remediation.aodv-storms"
+      ],
+      "applicability": [
+        {
+          "firmware_ref": "fw.ti_zstack_stock",
+          "relation": "affected_reported",
+          "basis": "upstream_claim",
+          "sources": [
+            {
+              "path": "diagnostics/znp-0x10-mem-error-0x11-buffer-full-0xc7-nwk-table-full.md",
+              "line": 3,
+              "anchor": "**Affected Platforms (Stock Firmware):**"
+            }
+          ]
+        },
+        {
+          "firmware_ref": "fw.zerostack.release_zero",
+          "relation": "resolved_reported",
+          "basis": "upstream_claim",
+          "sources": [
+            {
+              "path": "diagnostics/znp-0x10-mem-error-0x11-buffer-full-0xc7-nwk-table-full.md",
+              "line": 7,
+              "anchor": "**Resolved In:**"
+            }
+          ]
+        }
+      ],
+      "azd_refs": [
+        "Z-054"
+      ],
+      "sources": [
+        {
+          "path": "diagnostics/diagnosticsCatalog.json",
+          "line": 207,
+          "anchor": "/signatures/ZNP_0XCD_NWK_NO_ROUTE"
+        }
+      ]
+    },
+    {
+      "id": "fault.MAC_0XE1_CHANNEL_ACCESS_FAILURE",
+      "upstream_id": "MAC_0XE1_CHANNEL_ACCESS_FAILURE",
+      "upstream_code": "0xE1",
+      "upstream_status_label": "0xE1",
+      "upstream_severity": "critical",
+      "title": {
+        "de": "Kanalzugriff fehlgeschlagen (0xE1)",
+        "en": "Channel access failure (0xE1)"
+      },
+      "explanation": {
+        "de": "Der Funkkanal galt bei allen Sendeversuchen als belegt. Mögliche Ursachen sind Funkstörungen oder ein Zustand des Funkteils; der Code allein unterscheidet das nicht. Die Werte gelten für Z-Stack; EmberZNet meldet dieselben Ereignisse mit eigenen Statuswerten.",
+        "en": "The radio channel was considered busy on every transmit attempt. Possible causes are interference or a radio state; the code alone does not tell them apart. The values apply to Z-Stack; EmberZNet reports the same events with its own status values."
+      },
+      "related_status_codes": [
+        "status.zstack_mac.0xE1"
+      ],
+      "log_patterns": [
+        "0xe1:\\s*MAC_CHANNEL_ACCESS_FAILURE",
+        "'?MAC_CHANNEL_ACCESS_FAILURE'?\\s*\\(0xe1\\)",
+        "'?MAC\\s+channel\\s+access\\s+failure'?\\s*\\(225\\)",
+        "MAC_CHANNEL_ACCESS_FAILURE:\\s*225",
+        "(?:status|error|code|DataConfirm(?:\\s+error)?|failed(?:\\s+with)?(?:\\s+error|\\s+status)?)\\s*[:=]?\\s*\\(?(?:0xe1|225)\\)?\\b",
+        "\"status\":\\s*225\\b",
+        "<(?:sl_|Zdo)?Status\\.MAC_CHANNEL_ACCESS_FAILURE:\\s*(?:0xe1|225)>",
+        "\\bMAC_CHANNEL_ACCESS_FAILURE\\b"
+      ],
+      "log_patterns_note": {
+        "de": "Reguläre Ausdrücke aus der Quelle (JavaScript-Syntax), unverändert.",
+        "en": "Regular expressions from the source (JavaScript syntax), unchanged."
+      },
+      "upstream_remediation_key": "mac-collisions",
+      "related_heuristics": [
+        "heuristic.remediation.mac-collisions"
+      ],
+      "applicability": [
+        {
+          "firmware_ref": "fw.ti_zstack_stock",
+          "relation": "affected_reported",
+          "basis": "upstream_claim",
+          "sources": [
+            {
+              "path": "diagnostics/mac-channel-access-failure-0xe1-cca-csma-stuck.md",
+              "line": 3,
+              "anchor": "**Affected Platforms (Stock Firmware):**"
+            }
+          ]
+        },
+        {
+          "firmware_ref": "fw.emberznet_stock",
+          "relation": "affected_reported",
+          "basis": "upstream_claim",
+          "sources": [
+            {
+              "path": "diagnostics/mac-channel-access-failure-0xe1-cca-csma-stuck.md",
+              "line": 3,
+              "anchor": "**Affected Platforms (Stock Firmware):**"
+            }
+          ]
+        },
+        {
+          "firmware_ref": "fw.zerostack.release_zero",
+          "relation": "resolved_reported",
+          "basis": "upstream_claim",
+          "sources": [
+            {
+              "path": "diagnostics/mac-channel-access-failure-0xe1-cca-csma-stuck.md",
+              "line": 4,
+              "anchor": "**Resolved In:**"
+            }
+          ]
+        }
+      ],
+      "azd_refs": [
+        "Z-054"
+      ],
+      "sources": [
+        {
+          "path": "diagnostics/diagnosticsCatalog.json",
+          "line": 234,
+          "anchor": "/signatures/MAC_0XE1_CHANNEL_ACCESS_FAILURE"
+        }
+      ]
+    },
+    {
+      "id": "fault.MAC_0XE9_NO_ACK",
+      "upstream_id": "MAC_0XE9_NO_ACK",
+      "upstream_code": "0xE9",
+      "upstream_status_label": "0xE9",
+      "upstream_severity": "critical",
+      "title": {
+        "de": "Keine MAC-Bestätigung (0xE9)",
+        "en": "No MAC acknowledgement (0xE9)"
+      },
+      "explanation": {
+        "de": "Ein Funkrahmen wurde vom direkten Empfänger auch nach allen Wiederholungen nicht bestätigt. Häufig bei schlafenden oder schwach angebundenen Geräten; der Code allein belegt keine Ursache. Die Werte gelten für Z-Stack; EmberZNet meldet dieselben Ereignisse mit eigenen Statuswerten.",
+        "en": "A radio frame was not acknowledged by the direct receiver even after all retries. Common with sleeping or weakly connected devices; the code alone proves no cause. The values apply to Z-Stack; EmberZNet reports the same events with its own status values."
+      },
+      "related_status_codes": [
+        "status.zstack_mac.0xE9"
+      ],
+      "log_patterns": [
+        "0xe9:\\s*MAC_NO_ACK",
+        "'?MAC_NO_ACK'?\\s*\\(0xe9\\)",
+        "'?MAC\\s+no\\s+ack'?\\s*\\(233\\)",
+        "MAC_NO_ACK:\\s*233",
+        "Status\\.MAC_NO_ACK(?:_RECEIVED)?:\\s*(?:0xe9|233)",
+        "(?:status|error|code|DataConfirm(?:\\s+error)?|failed(?:\\s+with)?(?:\\s+error|\\s+status)?)\\s*[:=]?\\s*\\(?(?:0xe9|233)\\)?\\b",
+        "\"status\":\\s*233\\b",
+        "<(?:sl_|Zdo)?Status\\.MAC_NO_ACK(?:_RECEIVED)?:\\s*(?:0xe9|233)>",
+        "\\bMAC_NO_ACK\\b"
+      ],
+      "log_patterns_note": {
+        "de": "Reguläre Ausdrücke aus der Quelle (JavaScript-Syntax), unverändert.",
+        "en": "Regular expressions from the source (JavaScript syntax), unchanged."
+      },
+      "upstream_remediation_key": "mac-collisions",
+      "related_heuristics": [
+        "heuristic.remediation.mac-collisions"
+      ],
+      "applicability": [
+        {
+          "firmware_ref": "fw.ti_zstack_stock",
+          "relation": "affected_reported",
+          "basis": "upstream_claim",
+          "sources": [
+            {
+              "path": "diagnostics/mac-no-ack-0xe9-sleepy-aqara-tuya-child-drops.md",
+              "line": 3,
+              "anchor": "**Affected Platforms (Stock Firmware):**"
+            }
+          ]
+        },
+        {
+          "firmware_ref": "fw.emberznet_stock",
+          "relation": "affected_reported",
+          "basis": "upstream_claim",
+          "sources": [
+            {
+              "path": "diagnostics/mac-no-ack-0xe9-sleepy-aqara-tuya-child-drops.md",
+              "line": 3,
+              "anchor": "**Affected Platforms (Stock Firmware):**"
+            }
+          ]
+        },
+        {
+          "firmware_ref": "fw.zerostack.release_zero",
+          "relation": "resolved_reported",
+          "basis": "upstream_claim",
+          "sources": [
+            {
+              "path": "diagnostics/mac-no-ack-0xe9-sleepy-aqara-tuya-child-drops.md",
+              "line": 4,
+              "anchor": "**Resolved In:**"
+            }
+          ]
+        }
+      ],
+      "azd_refs": [
+        "Z-054"
+      ],
+      "sources": [
+        {
+          "path": "diagnostics/diagnosticsCatalog.json",
+          "line": 260,
+          "anchor": "/signatures/MAC_0XE9_NO_ACK"
+        }
+      ]
+    },
+    {
+      "id": "fault.MAC_0XF0_TRANSACTION_EXPIRED",
+      "upstream_id": "MAC_0XF0_TRANSACTION_EXPIRED",
+      "upstream_code": "0xF0",
+      "upstream_status_label": "0xF0",
+      "upstream_severity": "warning",
+      "title": {
+        "de": "Rahmen für schlafendes Gerät abgelaufen (0xF0)",
+        "en": "Frame for sleeping device expired (0xF0)"
+      },
+      "explanation": {
+        "de": "Ein zwischengespeicherter Rahmen für ein schlafendes Gerät wurde nicht rechtzeitig abgeholt. Typisch, wenn das Gerät seltener abfragt als die Haltezeit erlaubt. Die Werte gelten für Z-Stack; EmberZNet meldet dieselben Ereignisse mit eigenen Statuswerten.",
+        "en": "A held frame for a sleeping device was not collected in time. Typical when the device polls less often than the hold time allows. The values apply to Z-Stack; EmberZNet reports the same events with its own status values."
+      },
+      "related_status_codes": [
+        "status.zstack_mac.0xF0"
+      ],
+      "log_patterns": [
+        "0xf0:\\s*MAC_TRANSACTION_EXPIRED",
+        "'?MAC_TRANSACTION_EXPIRED'?\\s*\\(0xf0\\)",
+        "'?MAC\\s+transaction\\s+expired'?\\s*\\(240\\)",
+        "(?:status|error|code|DataConfirm(?:\\s+error)?|failed(?:\\s+with)?(?:\\s+error|\\s+status)?)\\s*[:=]?\\s*\\(?(?:0xf0|240)\\)?\\b",
+        "\"status\":\\s*240\\b",
+        "<(?:sl_|Zdo)?Status\\.MAC_TRANSACTION_EXPIRED:\\s*(?:0xf0|240)>",
+        "\\bMAC_TRANSACTION_EXPIRED\\b"
+      ],
+      "log_patterns_note": {
+        "de": "Reguläre Ausdrücke aus der Quelle (JavaScript-Syntax), unverändert.",
+        "en": "Regular expressions from the source (JavaScript syntax), unchanged."
+      },
+      "upstream_remediation_key": "coordinator-buffer-overflow",
+      "related_heuristics": [
+        "heuristic.remediation.coordinator-buffer-overflow"
+      ],
+      "applicability": [
+        {
+          "firmware_ref": "fw.ti_zstack_stock",
+          "relation": "affected_reported",
+          "basis": "upstream_claim",
+          "sources": [
+            {
+              "path": "diagnostics/mac-no-ack-0xe9-sleepy-aqara-tuya-child-drops.md",
+              "line": 3,
+              "anchor": "**Affected Platforms (Stock Firmware):**"
+            }
+          ]
+        },
+        {
+          "firmware_ref": "fw.emberznet_stock",
+          "relation": "affected_reported",
+          "basis": "upstream_claim",
+          "sources": [
+            {
+              "path": "diagnostics/mac-no-ack-0xe9-sleepy-aqara-tuya-child-drops.md",
+              "line": 3,
+              "anchor": "**Affected Platforms (Stock Firmware):**"
+            }
+          ]
+        },
+        {
+          "firmware_ref": "fw.zerostack.release_zero",
+          "relation": "resolved_reported",
+          "basis": "upstream_claim",
+          "sources": [
+            {
+              "path": "diagnostics/mac-no-ack-0xe9-sleepy-aqara-tuya-child-drops.md",
+              "line": 4,
+              "anchor": "**Resolved In:**"
+            }
+          ]
+        }
+      ],
+      "azd_refs": [
+        "Z-054"
+      ],
+      "sources": [
+        {
+          "path": "diagnostics/diagnosticsCatalog.json",
+          "line": 287,
+          "anchor": "/signatures/MAC_0XF0_TRANSACTION_EXPIRED"
+        }
+      ]
+    },
+    {
+      "id": "fault.MAC_0XF1_TRANSACTION_OVERFLOW",
+      "upstream_id": "MAC_0XF1_TRANSACTION_OVERFLOW",
+      "upstream_code": "0xF1",
+      "upstream_status_label": "0xF1",
+      "upstream_severity": "critical",
+      "title": {
+        "de": "Warteschlange für schlafende Geräte voll (0xF1)",
+        "en": "Queue for sleeping devices full (0xF1)"
+      },
+      "explanation": {
+        "de": "Für schlafende Geräte warten zu viele Rahmen; weitere werden abgelehnt. Die Werte gelten für Z-Stack; EmberZNet meldet dieselben Ereignisse mit eigenen Statuswerten.",
+        "en": "Too many frames are waiting for sleeping devices; further ones are rejected. The values apply to Z-Stack; EmberZNet reports the same events with its own status values."
+      },
+      "related_status_codes": [
+        "status.zstack_mac.0xF1"
+      ],
+      "log_patterns": [
+        "0xf1:\\s*MAC_TRANSACTION_OVERFLOW",
+        "'?MAC_TRANSACTION_OVERFLOW'?\\s*\\(0xf1\\)",
+        "'?MAC\\s+transaction\\s+overflow'?\\s*\\(241\\)",
+        "(?:status|error|code|DataConfirm(?:\\s+error)?|failed(?:\\s+with)?(?:\\s+error|\\s+status)?)\\s*[:=]?\\s*\\(?(?:0xf1|241)\\)?\\b",
+        "\"status\":\\s*241\\b",
+        "<(?:sl_|Zdo)?Status\\.MAC_TRANSACTION_OVERFLOW:\\s*(?:0xf1|241)>",
+        "\\bMAC_TRANSACTION_OVERFLOW\\b"
+      ],
+      "log_patterns_note": {
+        "de": "Reguläre Ausdrücke aus der Quelle (JavaScript-Syntax), unverändert.",
+        "en": "Regular expressions from the source (JavaScript syntax), unchanged."
+      },
+      "upstream_remediation_key": "coordinator-buffer-overflow",
+      "related_heuristics": [
+        "heuristic.remediation.coordinator-buffer-overflow"
+      ],
+      "applicability": [
+        {
+          "firmware_ref": "fw.ti_zstack_stock",
+          "relation": "affected_reported",
+          "basis": "upstream_claim",
+          "sources": [
+            {
+              "path": "diagnostics/mac-no-ack-0xe9-sleepy-aqara-tuya-child-drops.md",
+              "line": 3,
+              "anchor": "**Affected Platforms (Stock Firmware):**"
+            }
+          ]
+        },
+        {
+          "firmware_ref": "fw.emberznet_stock",
+          "relation": "affected_reported",
+          "basis": "upstream_claim",
+          "sources": [
+            {
+              "path": "diagnostics/mac-no-ack-0xe9-sleepy-aqara-tuya-child-drops.md",
+              "line": 3,
+              "anchor": "**Affected Platforms (Stock Firmware):**"
+            }
+          ]
+        },
+        {
+          "firmware_ref": "fw.zerostack.release_zero",
+          "relation": "resolved_reported",
+          "basis": "upstream_claim",
+          "sources": [
+            {
+              "path": "diagnostics/mac-no-ack-0xe9-sleepy-aqara-tuya-child-drops.md",
+              "line": 4,
+              "anchor": "**Resolved In:**"
+            }
+          ]
+        }
+      ],
+      "azd_refs": [
+        "Z-054"
+      ],
+      "sources": [
+        {
+          "path": "diagnostics/diagnosticsCatalog.json",
+          "line": 312,
+          "anchor": "/signatures/MAC_0XF1_TRANSACTION_OVERFLOW"
+        }
+      ]
+    },
+    {
+      "id": "fault.ZNP_SYS_RESET_IND",
+      "upstream_id": "ZNP_SYS_RESET_IND",
+      "upstream_code": "SYS_RESET_IND",
+      "upstream_status_label": "SYS_RESET_IND",
+      "upstream_severity": "critical",
+      "title": {
+        "de": "Unerwarteter Coordinator-Neustart",
+        "en": "Unexpected coordinator restart"
+      },
+      "explanation": {
+        "de": "Der Coordinator meldet mit SYS_RESET_IND einen Neustart, den der Host nicht angefordert hat. Mögliche Ursachen reichen von Stromversorgung bis Watchdog; das Ereignis selbst nennt nur den Reset-Grund.",
+        "en": "The coordinator reports a restart via SYS_RESET_IND that the host did not request. Possible causes range from power supply to watchdog; the event itself only carries the reset reason."
+      },
+      "related_status_codes": [],
+      "log_patterns": [
+        "SYS_RESET_IND",
+        "AREQ\\s*-\\s*SYS\\s*-\\s*resetInd",
+        "SYS\\.ResetInd\\.Callback",
+        "Received unexpected reset from adapter"
+      ],
+      "log_patterns_note": {
+        "de": "Reguläre Ausdrücke aus der Quelle (JavaScript-Syntax), unverändert.",
+        "en": "Regular expressions from the source (JavaScript syntax), unchanged."
+      },
+      "upstream_remediation_key": "issue-config-mismatch",
+      "related_heuristics": [
+        "heuristic.startup_issue.issue-config-mismatch"
+      ],
+      "applicability": [
+        {
+          "firmware_ref": "fw.ti_zstack_stock",
+          "relation": "affected_reported",
+          "basis": "upstream_claim",
+          "sources": [
+            {
+              "path": "diagnostics/z2m-zha-adapter-connect-sys-ping-timeout-warm-reset.md",
+              "line": 3,
+              "anchor": "**Affected Platforms (Stock Firmware):**"
+            }
+          ]
+        },
+        {
+          "firmware_ref": "fw.zerostack.release_zero",
+          "relation": "resolved_reported",
+          "basis": "upstream_claim",
+          "sources": [
+            {
+              "path": "diagnostics/z2m-zha-adapter-connect-sys-ping-timeout-warm-reset.md",
+              "line": 4,
+              "anchor": "**Resolved In:**"
+            }
+          ]
+        }
+      ],
+      "azd_refs": [
+        "Z-055"
+      ],
+      "sources": [
+        {
+          "path": "diagnostics/diagnosticsCatalog.json",
+          "line": 337,
+          "anchor": "/signatures/ZNP_SYS_RESET_IND"
+        }
+      ]
+    },
+    {
+      "id": "fault.EMBER_0X72_MAX_MESSAGE_LIMIT",
+      "upstream_id": "EMBER_0X72_MAX_MESSAGE_LIMIT",
+      "upstream_code": "0x72",
+      "upstream_status_label": "0x72",
+      "upstream_severity": "critical",
+      "title": {
+        "de": "EmberZNet: Limit offener Unicasts erreicht (0x72)",
+        "en": "EmberZNet: unicast limit reached (0x72)"
+      },
+      "explanation": {
+        "de": "Das EmberZNet-Funkmodul nimmt keine weiteren Unicasts an, bis offene abgeschlossen sind.",
+        "en": "The EmberZNet radio module accepts no further unicasts until pending ones complete."
+      },
+      "related_status_codes": [
+        "status.ember.0x72"
+      ],
+      "log_patterns": [
+        "EMBER_MAX_MESSAGE_LIMIT_REACHED",
+        "MAX_MESSAGE_LIMIT_REACHED",
+        "0x72:\\s*(?:EMBER_)?MAX_MESSAGE_LIMIT_REACHED",
+        "(?:status|error|code|sendUnicast|sendBroadcast|DataConfirm)\\s*[:=]?\\s*\\(?(?:0x72|114)\\)?\\b",
+        "<EmberStatus\\.MAX_MESSAGE_LIMIT_REACHED:\\s*(?:0x72|114)>"
+      ],
+      "log_patterns_note": {
+        "de": "Reguläre Ausdrücke aus der Quelle (JavaScript-Syntax), unverändert.",
+        "en": "Regular expressions from the source (JavaScript syntax), unchanged."
+      },
+      "upstream_remediation_key": "coordinator-buffer-overflow",
+      "related_heuristics": [
+        "heuristic.remediation.coordinator-buffer-overflow"
+      ],
+      "applicability": [
+        {
+          "firmware_ref": "fw.emberznet_stock",
+          "relation": "affected_reported",
+          "basis": "upstream_claim",
+          "sources": [
+            {
+              "path": "diagnostics/znp-0x10-mem-error-0x11-buffer-full-0xc7-nwk-table-full.md",
+              "line": 5,
+              "anchor": "- Silicon Labs EmberZNet (`EFR32MG21` / `EFR32MG24`)"
+            }
+          ]
+        }
+      ],
+      "azd_refs": [
+        "Z-054"
+      ],
+      "sources": [
+        {
+          "path": "diagnostics/diagnosticsCatalog.json",
+          "line": 359,
+          "anchor": "/signatures/EMBER_0X72_MAX_MESSAGE_LIMIT"
+        }
+      ]
+    },
+    {
+      "id": "fault.EMBER_0XA1_NETWORK_BUSY",
+      "upstream_id": "EMBER_0XA1_NETWORK_BUSY",
+      "upstream_code": "0xA1",
+      "upstream_status_label": "0xA1",
+      "upstream_severity": "warning",
+      "title": {
+        "de": "EmberZNet: Netzwerk ausgelastet (0xA1)",
+        "en": "EmberZNet: network busy (0xA1)"
+      },
+      "explanation": {
+        "de": "Broadcasts oder Routensuchen werden abgelehnt, weil die zugehörige Tabelle ausgelastet ist.",
+        "en": "Broadcasts or route discoveries are rejected because the responsible table is busy."
+      },
+      "related_status_codes": [
+        "status.ember.0xA1"
+      ],
+      "log_patterns": [
+        "EMBER_NETWORK_BUSY",
+        "\\bNETWORK_BUSY\\b",
+        "0xa1:\\s*(?:EMBER_)?NETWORK_BUSY",
+        "(?:status|error|code|sendUnicast|sendBroadcast|DataConfirm)\\s*[:=]?\\s*\\(?(?:0xa1|161)\\)?\\b",
+        "<EmberStatus\\.NETWORK_BUSY:\\s*(?:0xa1|161)>"
+      ],
+      "log_patterns_note": {
+        "de": "Reguläre Ausdrücke aus der Quelle (JavaScript-Syntax), unverändert.",
+        "en": "Regular expressions from the source (JavaScript syntax), unchanged."
+      },
+      "upstream_remediation_key": "aodv-storms",
+      "related_heuristics": [
+        "heuristic.remediation.aodv-storms"
+      ],
+      "applicability": [
+        {
+          "firmware_ref": "fw.emberznet_stock",
+          "relation": "affected_reported",
+          "basis": "upstream_claim",
+          "sources": [
+            {
+              "path": "diagnostics/znp-0x10-mem-error-0x11-buffer-full-0xc7-nwk-table-full.md",
+              "line": 5,
+              "anchor": "- Silicon Labs EmberZNet (`EFR32MG21` / `EFR32MG24`)"
+            }
+          ]
+        }
+      ],
+      "azd_refs": [
+        "Z-054"
+      ],
+      "sources": [
+        {
+          "path": "diagnostics/diagnosticsCatalog.json",
+          "line": 382,
+          "anchor": "/signatures/EMBER_0XA1_NETWORK_BUSY"
+        }
+      ]
+    },
+    {
+      "id": "fault.EMBER_ASH_NCP_FATAL_ERROR",
+      "upstream_id": "EMBER_ASH_NCP_FATAL_ERROR",
+      "upstream_code": "ASH_NCP_FATAL_ERROR",
+      "upstream_status_label": "ASH_NCP_FATAL_ERROR",
+      "upstream_severity": "critical",
+      "title": {
+        "de": "EmberZNet: serielle ASH/EZSP-Verbindung gestört",
+        "en": "EmberZNet: serial ASH/EZSP link disrupted"
+      },
+      "explanation": {
+        "de": "Host und EmberZNet-Funkmodul haben die Synchronisation der seriellen Verbindung verloren oder Puffer sind übergelaufen.",
+        "en": "Host and EmberZNet radio module lost synchronisation of the serial link or buffers overflowed."
+      },
+      "related_status_codes": [],
+      "log_patterns": [
+        "ERROR_EXCEEDED_MAXIMUM_ACK_TIMEOUT_COUNT",
+        "ASH_NCP_FATAL_ERROR",
+        "HOST_FATAL_ERROR",
+        "ASH_ERROR_(?:RESET_FAIL|TIMEOUTS|VERSION|NCP_RESET)",
+        "NCP entered failed state",
+        "Failed to start EZSP layer",
+        "EZSP_ERROR_OVERFLOW",
+        "EZSP_ERROR_QUEUE_FULL",
+        "\\bRXOF\\b"
+      ],
+      "log_patterns_note": {
+        "de": "Reguläre Ausdrücke aus der Quelle (JavaScript-Syntax), unverändert.",
+        "en": "Regular expressions from the source (JavaScript syntax), unchanged."
+      },
+      "upstream_remediation_key": "issue-ember-ash",
+      "related_heuristics": [
+        "heuristic.startup_issue.issue-ember-ash"
+      ],
+      "applicability": [
+        {
+          "firmware_ref": "fw.emberznet_stock",
+          "relation": "stack_scope",
+          "basis": "upstream_claim",
+          "sources": [
+            {
+              "path": "diagnostics/diagnosticsCatalog.json",
+              "line": 410,
+              "anchor": "/signatures/EMBER_ASH_NCP_FATAL_ERROR/protocol"
+            }
+          ]
+        }
+      ],
+      "azd_refs": [
+        "Z-057"
+      ],
+      "sources": [
+        {
+          "path": "diagnostics/diagnosticsCatalog.json",
+          "line": 405,
+          "anchor": "/signatures/EMBER_ASH_NCP_FATAL_ERROR"
+        }
+      ]
+    },
+    {
+      "id": "fault.EMBER_DELIVERY_FAILED",
+      "upstream_id": "EMBER_DELIVERY_FAILED",
+      "upstream_code": "0x66",
+      "upstream_status_label": "0x66",
+      "upstream_severity": "critical",
+      "title": {
+        "de": "EmberZNet: Zustellung fehlgeschlagen (0x66)",
+        "en": "EmberZNet: delivery failed (0x66)"
+      },
+      "explanation": {
+        "de": "Ein Paket wurde trotz Wiederholungen nicht bestätigt. Der Code allein benennt keinen Verursacher auf dem Weg.",
+        "en": "A packet was not acknowledged despite retries. The code alone does not identify a culprit along the path."
+      },
+      "related_status_codes": [
+        "status.ember.0x66"
+      ],
+      "log_patterns": [
+        "Delivery failed for '?[^'\\s]+'?",
+        "EMBER_DELIVERY_FAILED",
+        "(?:status|error|code)\\s*[:=]?\\s*\\(?(?:0x66|102)\\)?\\b",
+        "<EmberStatus\\.DELIVERY_FAILED:\\s*(?:0x66|102)>"
+      ],
+      "log_patterns_note": {
+        "de": "Reguläre Ausdrücke aus der Quelle (JavaScript-Syntax), unverändert.",
+        "en": "Regular expressions from the source (JavaScript syntax), unchanged."
+      },
+      "upstream_remediation_key": "mac-collisions",
+      "related_heuristics": [
+        "heuristic.remediation.mac-collisions"
+      ],
+      "applicability": [
+        {
+          "firmware_ref": "fw.emberznet_stock",
+          "relation": "stack_scope",
+          "basis": "upstream_claim",
+          "sources": [
+            {
+              "path": "diagnostics/diagnosticsCatalog.json",
+              "line": 437,
+              "anchor": "/signatures/EMBER_DELIVERY_FAILED/protocol"
+            }
+          ]
+        }
+      ],
+      "azd_refs": [
+        "Z-054"
+      ],
+      "sources": [
+        {
+          "path": "diagnostics/diagnosticsCatalog.json",
+          "line": 432,
+          "anchor": "/signatures/EMBER_DELIVERY_FAILED"
+        }
+      ]
+    },
+    {
+      "id": "fault.OTBR_SPINEL_TIMEOUT",
+      "upstream_id": "OTBR_SPINEL_TIMEOUT",
+      "upstream_code": "OTBR_SPINEL_TIMEOUT",
+      "upstream_status_label": "SPINEL_TIMEOUT",
+      "upstream_severity": "critical",
+      "title": {
+        "de": "OpenThread: Spinel-Verbindung zum RCP unterbrochen",
+        "en": "OpenThread: Spinel link to RCP interrupted"
+      },
+      "explanation": {
+        "de": "otbr-agent erhält keine rechtzeitige Antwort vom Thread-Funkmodul. Betrifft Thread, nicht Zigbee; nur zur Abgrenzung im Katalog.",
+        "en": "otbr-agent receives no timely answer from the Thread radio. Concerns Thread, not Zigbee; listed only for differentiation."
+      },
+      "related_status_codes": [],
+      "log_patterns": [
+        "WaitForWritable\\(\\)\\s*(?:timed\\s*out|failed)",
+        "RadioSpinel::HandleResponse\\(\\)\\s*Timeout",
+        "Wait\\s+response\\s+timeout",
+        "SPINEL_STATUS_FAILURE",
+        "RCP\\s+reset:\\s*RESET_(?:WATCHDOG|FAULT)"
+      ],
+      "log_patterns_note": {
+        "de": "Reguläre Ausdrücke aus der Quelle (JavaScript-Syntax), unverändert.",
+        "en": "Regular expressions from the source (JavaScript syntax), unchanged."
+      },
+      "upstream_remediation_key": "ash-uart-link",
+      "related_heuristics": [
+        "heuristic.remediation.ash-uart-link"
+      ],
+      "applicability": [
+        {
+          "firmware_ref": "fw.openthread_rcp",
+          "relation": "stack_scope",
+          "basis": "upstream_claim",
+          "sources": [
+            {
+              "path": "diagnostics/diagnosticsCatalog.json",
+              "line": 459,
+              "anchor": "/signatures/OTBR_SPINEL_TIMEOUT/protocol"
+            }
+          ]
+        }
+      ],
+      "azd_refs": [],
+      "sources": [
+        {
+          "path": "diagnostics/diagnosticsCatalog.json",
+          "line": 454,
+          "anchor": "/signatures/OTBR_SPINEL_TIMEOUT"
+        }
+      ]
+    }
+  ],
+  "heuristics": [
+    {
+      "id": "heuristic.field_finding.RULE_A_OTA_64B",
+      "classification": "heuristic",
+      "upstream_id": "RULE_A_OTA_64B",
+      "registry": "field_finding",
+      "origin": {
+        "path": ".github/scripts/z2m-log-analyzer.mjs",
+        "marker": "ruleId:\"RULE_A_OTA_64B\"",
+        "context": "Feld-Befundregeln (me.push({ruleId:…}))"
+      },
+      "integration_scope": "excluded_by_decision",
+      "upstream_severity": "warning",
+      "title": {
+        "de": "Abgewiesener OTA-Datenblock",
+        "en": "Rejected OTA data block"
+      },
+      "explanation": {
+        "de": "Mindestens eine AF-Anfrage oder -Bestätigung mit INVALID_PARAMETER, die als OTA-Größenproblem erfasst ist. Die Regel legt keinen allgemeinen 64-Byte-Grenzwert für alle Routen fest.",
+        "en": "At least one AF request or confirmation counted as an OTA size failure with INVALID_PARAMETER; the rule does not establish a universal 64-byte limit for every route."
+      },
+      "parameters": {
+        "minimum_ota_size_failures": 1,
+        "cluster_hex": "0x0019",
+        "nominal_payload_label_bytes": 64,
+        "header_and_route_dependent": true
+      },
+      "related_status_codes": [
+        "status.zstack_general.0x02"
+      ],
+      "azd_refs": [],
+      "sources": [
+        {
+          "path": ".github/scripts/z2m-log-analyzer.mjs",
+          "line": 38,
+          "anchor": "ruleId:\"RULE_A_OTA_64B\"",
+          "offset": 212903
+        }
+      ],
+      "exclusion_reason": {
+        "de": "Reine Log-Regel zu OTA; laut Nutzerentscheidung vom 2026-12-22 (T-011) nicht für AZD übernommen. Nur als Referenz enthalten.",
+        "en": "Log-only rule about OTA; not adopted for AZD per user decision of 2026-12-22 (T-011). Kept for reference only."
+      }
+    },
+    {
+      "id": "heuristic.field_finding.RULE_B_BROWNFIELD_RESTORE",
+      "classification": "heuristic",
+      "upstream_id": "RULE_B_BROWNFIELD_RESTORE",
+      "registry": "field_finding",
+      "origin": {
+        "path": ".github/scripts/z2m-log-analyzer.mjs",
+        "marker": "ruleId:\"RULE_B_BROWNFIELD_RESTORE\"",
+        "context": "Feld-Befundregeln (me.push({ruleId:…}))"
+      },
+      "integration_scope": "excluded_by_decision",
+      "upstream_severity": "info",
+      "title": {
+        "de": "Router-Erholung nach Wiederherstellung",
+        "en": "Router recovery after restore"
+      },
+      "explanation": {
+        "de": "Eine Wiederherstellung wurde erkannt, und mindestens ein Router-Kandidat zeigt vor seiner Geräteankündigung (Device_annce) Fehler und danach eine Erholung.",
+        "en": "A restore is detected and at least one router candidate has failures before Device_annce and observed recovery afterwards."
+      },
+      "parameters": {
+        "restore_required": true,
+        "minimum_recovered_router_candidates": 1,
+        "device_announce_cluster_hex": "0x0013"
+      },
+      "related_status_codes": [
+        "status.zstack_nwk.0xCD",
+        "status.zstack_mac.0xF0"
+      ],
+      "azd_refs": [],
+      "sources": [
+        {
+          "path": ".github/scripts/z2m-log-analyzer.mjs",
+          "line": 38,
+          "anchor": "ruleId:\"RULE_B_BROWNFIELD_RESTORE\"",
+          "offset": 213771
+        }
+      ],
+      "exclusion_reason": {
+        "de": "Reine Log-Regel zu Backup/NVRAM-Wiederherstellung; laut Nutzerentscheidung vom 2026-12-22 (T-011) nicht für AZD übernommen. Nur als Referenz enthalten.",
+        "en": "Log-only rule about backup/NVRAM restore; not adopted for AZD per user decision of 2026-12-22 (T-011). Kept for reference only."
+      }
+    },
+    {
+      "id": "heuristic.field_finding.RULE_C_NVRAM_AUDIT",
+      "classification": "heuristic",
+      "upstream_id": "RULE_C_NVRAM_AUDIT",
+      "registry": "field_finding",
+      "origin": {
+        "path": ".github/scripts/z2m-log-analyzer.mjs",
+        "marker": "ruleId:\"RULE_C_NVRAM_AUDIT\"",
+        "context": "Feld-Befundregeln (me.push({ruleId:…}))"
+      },
+      "integration_scope": "excluded_by_decision",
+      "upstream_severity": "conditional",
+      "title": {
+        "de": "Auffällige NVRAM-Wiederherstellung",
+        "en": "NVRAM restore audit finding"
+      },
+      "explanation": {
+        "de": "Mindestens ein NV-Schreibfehler, eine abweichende Anzahl von TCLK-Einträgen, ein Adresseintrag mit 0xFFFE oder 0xFFFF oder ein aktiver Eintrag mit user=0. Bei Schreibfehlern kritisch, sonst Warnung.",
+        "en": "At least one NV write failure, a TCLK count mismatch, an address slot containing 0xFFFE/0xFFFF, or an active slot with user=0; critical for write failures, otherwise warning."
+      },
+      "parameters": {
+        "minimum_nv_write_errors": 1,
+        "sparse_nwk_addresses_hex": [
+          "0xFFFE",
+          "0xFFFF"
+        ],
+        "default_user_value": 0,
+        "ignored_empty_user_value": 255,
+        "tclk_mismatch_requires_written_and_security_slots": true
+      },
+      "related_status_codes": [],
+      "azd_refs": [],
+      "sources": [
+        {
+          "path": ".github/scripts/z2m-log-analyzer.mjs",
+          "line": 38,
+          "anchor": "ruleId:\"RULE_C_NVRAM_AUDIT\"",
+          "offset": 214937
+        }
+      ],
+      "exclusion_reason": {
+        "de": "Reine Log-Regel zu Backup/NVRAM-Wiederherstellung; laut Nutzerentscheidung vom 2026-12-22 (T-011) nicht für AZD übernommen. Nur als Referenz enthalten.",
+        "en": "Log-only rule about backup/NVRAM restore; not adopted for AZD per user decision of 2026-12-22 (T-011). Kept for reference only."
+      }
+    },
+    {
+      "id": "heuristic.field_finding.RULE_D_CONFIRM_LATENCY",
+      "classification": "heuristic",
+      "upstream_id": "RULE_D_CONFIRM_LATENCY",
+      "registry": "field_finding",
+      "origin": {
+        "path": ".github/scripts/z2m-log-analyzer.mjs",
+        "marker": "ruleId:\"RULE_D_CONFIRM_LATENCY\"",
+        "context": "Feld-Befundregeln (me.push({ruleId:…}))"
+      },
+      "integration_scope": "planned_passive",
+      "upstream_severity": "warning",
+      "title": {
+        "de": "Lange Bestätigungszeit bei fehlender Route",
+        "en": "Long confirmation latency for a missing route"
+      },
+      "explanation": {
+        "de": "Die längste beobachtete Wartezeit auf AF_DATA_CONFIRM mit Status 0xCD liegt über 6000 ms. Der Analyzer deutet das als Hinweis auf eine stockende Warteschlange.",
+        "en": "The largest observed AF_DATA_CONFIRM latency with status 0xCD exceeds 6000 ms; the analyzer treats this as a queue-stall indication."
+      },
+      "parameters": {
+        "metric": "status0xCD.maxMs",
+        "greater_than_ms": 6000
+      },
+      "related_status_codes": [
+        "status.zstack_nwk.0xCD"
+      ],
+      "azd_refs": [],
+      "sources": [
+        {
+          "path": ".github/scripts/z2m-log-analyzer.mjs",
+          "line": 38,
+          "anchor": "ruleId:\"RULE_D_CONFIRM_LATENCY\"",
+          "offset": 215574
+        }
+      ]
+    },
+    {
+      "id": "heuristic.field_finding.RULE_E_GP_PROXY",
+      "classification": "heuristic",
+      "upstream_id": "RULE_E_GP_PROXY",
+      "registry": "field_finding",
+      "origin": {
+        "path": ".github/scripts/z2m-log-analyzer.mjs",
+        "marker": "ruleId:\"RULE_E_GP_PROXY\"",
+        "context": "Feld-Befundregeln (me.push({ruleId:…}))"
+      },
+      "integration_scope": "excluded_by_decision",
+      "upstream_severity": "conditional",
+      "title": {
+        "de": "Unvollständiger Green-Power-Ablauf",
+        "en": "Incomplete Green Power exchange"
+      },
+      "explanation": {
+        "de": "Commissioning-Nachrichten ohne passende Pairing-Antwort, oder nach einem Neustart fehlt die Sink-Gruppe und Benachrichtigungen bleiben aus oder schlagen fehl. Der zweite Fall gilt als kritisch.",
+        "en": "Commissioning messages without corresponding pairing output, or a missing sink group after reset together with absent or failed notifications; the latter is classified as critical."
+      },
+      "parameters": {
+        "endpoint": 242,
+        "cluster_hex": "0x0021",
+        "sink_group_hex": "0x0B84",
+        "commissioning_command_hex": "0x04",
+        "pairing_command_hex": "0x01",
+        "notification_command_hex": "0x00"
+      },
+      "related_status_codes": [],
+      "azd_refs": [],
+      "sources": [
+        {
+          "path": ".github/scripts/z2m-log-analyzer.mjs",
+          "line": 38,
+          "anchor": "ruleId:\"RULE_E_GP_PROXY\"",
+          "offset": 216708
+        }
+      ],
+      "exclusion_reason": {
+        "de": "Reine Log-Regel zu Green Power; laut Nutzerentscheidung vom 2026-12-22 (T-011) nicht für AZD übernommen. Nur als Referenz enthalten.",
+        "en": "Log-only rule about Green Power; not adopted for AZD per user decision of 2026-12-22 (T-011). Kept for reference only."
+      }
+    },
+    {
+      "id": "heuristic.field_finding.RULE_F_BRIDGE_TRANSPORT",
+      "classification": "heuristic",
+      "upstream_id": "RULE_F_BRIDGE_TRANSPORT",
+      "registry": "field_finding",
+      "origin": {
+        "path": ".github/scripts/z2m-log-analyzer.mjs",
+        "marker": "ruleId:\"RULE_F_BRIDGE_TRANSPORT\"",
+        "context": "Feld-Befundregeln (me.push({ruleId:…}))"
+      },
+      "integration_scope": "planned_passive",
+      "upstream_severity": "conditional",
+      "title": {
+        "de": "Auffälliger Transport über TCP und UART",
+        "en": "TCP-to-UART transport anomaly"
+      },
+      "explanation": {
+        "de": "Bei einer TCP-Verbindung mindestens ein Ereignis, das als fremd zugeordnete synchrone Antwort oder als UNPI-Rahmenfehler gezählt wird, oder mindestens eine Startmessung mit einem Median über 18 ms. Ein zweiter Client oder eine Drosselung durch die Bridge sind nur Vermutungen.",
+        "en": "For TCP, at least one event counted as a stolen SRSP or UNPI framing error, or at least one startup sample with median above 18 ms. A second client or pacing by the bridge are only hypotheses."
+      },
+      "parameters": {
+        "transport_kind": "tcp",
+        "minimum_stolen_srsp_or_framing_errors": 1,
+        "minimum_startup_samples": 1,
+        "startup_rtt_median_greater_than_ms": 18
+      },
+      "related_status_codes": [],
+      "azd_refs": [
+        "Z-057"
+      ],
+      "sources": [
+        {
+          "path": ".github/scripts/z2m-log-analyzer.mjs",
+          "line": 38,
+          "anchor": "ruleId:\"RULE_F_BRIDGE_TRANSPORT\"",
+          "offset": 217783
+        }
+      ]
+    },
+    {
+      "id": "heuristic.field_finding.Z3_TCLK_EXCHANGE_TIMEOUT_LEAVE",
+      "classification": "heuristic",
+      "upstream_id": "Z3_TCLK_EXCHANGE_TIMEOUT_LEAVE",
+      "registry": "field_finding",
+      "origin": {
+        "path": ".github/scripts/z2m-log-analyzer.mjs",
+        "marker": "ruleId:Ps,tier:\"Tier 2\"",
+        "context": "Feld-Befundregeln (me.push({ruleId:…}))"
+      },
+      "integration_scope": "planned_passive",
+      "upstream_severity": "critical",
+      "title": {
+        "de": "Früher Austritt nach Zigbee-3-Beitritt",
+        "en": "Early leave after Zigbee 3 join"
+      },
+      "explanation": {
+        "de": "Zwischen Beitritt und Austritt desselben Geräts liegen 12000 bis 20000 ms, Grenzen eingeschlossen; request und rejoin sind nicht 1. Fehlen diese Angaben, zählt der Analyzer den Fall ebenfalls. Die Ursache wird nur aus dem zeitlichen Abstand geschlossen.",
+        "en": "Join and leave for the same device are 12000 to 20000 ms apart, inclusive; request and rejoin are not 1. The analyzer also accepts missing flags. The cause remains a temporal heuristic."
+      },
+      "parameters": {
+        "minimum_delay_ms": 12000,
+        "maximum_delay_ms": 20000,
+        "bounds_inclusive": true,
+        "exclude_request_value": 1,
+        "exclude_rejoin_value": 1,
+        "missing_flags_accepted": true
+      },
+      "related_status_codes": [],
+      "azd_refs": [
+        "Z-060"
+      ],
+      "sources": [
+        {
+          "path": ".github/scripts/z2m-log-analyzer.mjs",
+          "line": 38,
+          "anchor": "ruleId:Ps,tier:\"Tier 2\"",
+          "offset": 218751
+        }
+      ]
+    },
+    {
+      "id": "heuristic.field_finding.TIER3_WIRE_EDGE_CASE",
+      "classification": "heuristic",
+      "upstream_id": "TIER3_WIRE_EDGE_CASE",
+      "registry": "field_finding",
+      "origin": {
+        "path": ".github/scripts/z2m-log-analyzer.mjs",
+        "marker": "ruleId:\"TIER3_WIRE_EDGE_CASE\"",
+        "context": "Feld-Befundregeln (me.push({ruleId:…}))"
+      },
+      "integration_scope": "reference_only",
+      "upstream_severity": "warning",
+      "title": {
+        "de": "Nicht zugeordnete Protokollauffälligkeit",
+        "en": "Unclassified protocol anomaly"
+      },
+      "explanation": {
+        "de": "Unbekannte Statusereignisse aus dem Protokollverkehr lösen diesen Auffanghinweis direkt aus. Unbekannte reine Fehlermeldungen lösen ihn nur aus, wenn keine bekannten Start- oder Feldbefunde, APS-Duplikate oder ZHA-TSN-Muster vorliegen. Der Hinweis belegt keine Ursache beim Gerät.",
+        "en": "Unknown wire status events trigger the fallback directly; unknown info-only failures do so only without known startup/field findings, APS duplicates, or ZHA TSN patterns. The finding is not a proven device cause."
+      },
+      "parameters": {
+        "fallback": true,
+        "wire_unknown_minimum": 1,
+        "info_unknown_minimum": 1,
+        "info_fallback_requires_no_known_findings": true,
+        "debug_trace_duration_s_in_upstream_prompt": 60
+      },
+      "related_status_codes": [],
+      "azd_refs": [],
+      "sources": [
+        {
+          "path": ".github/scripts/z2m-log-analyzer.mjs",
+          "line": 38,
+          "anchor": "ruleId:\"TIER3_WIRE_EDGE_CASE\"",
+          "offset": 219574
+        }
+      ]
+    },
+    {
+      "id": "heuristic.startup_issue.issue-channel-mismatch",
+      "classification": "heuristic",
+      "upstream_id": "issue-channel-mismatch",
+      "registry": "startup_issue",
+      "origin": {
+        "path": ".github/scripts/z2m-log-analyzer.mjs",
+        "marker": "id:\"issue-channel-mismatch\"",
+        "context": "Start-/Verbindungsprobleme (Issue-Liste, id:…)"
+      },
+      "integration_scope": "reference_only",
+      "upstream_severity": "warning",
+      "title": {
+        "de": "Unterschiedliche Funkkanäle",
+        "en": "Radio channel mismatch"
+      },
+      "explanation": {
+        "de": "Das Log meldet unterschiedliche Funkkanäle in Konfiguration und Adapter oder einen Kanalwechsel.",
+        "en": "The log reports differing configured and adapter channels or a channel change."
+      },
+      "parameters": {
+        "patterns": [
+          "Configured channel '(\\d+)' does not match adapter channel '(\\d+)'",
+          "Changing channel from '(\\d+)' to '(\\d+)'"
+        ]
+      },
+      "related_status_codes": [],
+      "azd_refs": [],
+      "sources": [
+        {
+          "path": ".github/scripts/z2m-log-analyzer.mjs",
+          "line": 10,
+          "anchor": "id:\"issue-channel-mismatch\"",
+          "offset": 154898
+        }
+      ]
+    },
+    {
+      "id": "heuristic.startup_issue.issue-adapter-discovery",
+      "classification": "heuristic",
+      "upstream_id": "issue-adapter-discovery",
+      "registry": "startup_issue",
+      "origin": {
+        "path": ".github/scripts/z2m-log-analyzer.mjs",
+        "marker": "id:\"issue-adapter-discovery\"",
+        "context": "Start-/Verbindungsprobleme (Issue-Liste, id:…)"
+      },
+      "integration_scope": "reference_only",
+      "upstream_severity": "critical",
+      "title": {
+        "de": "Adapter nicht erkannt",
+        "en": "Adapter discovery failure"
+      },
+      "explanation": {
+        "de": "Das Log meldet einen Fehler beim Erkennen des USB-Adapters.",
+        "en": "A USB adapter discovery error is logged."
+      },
+      "parameters": {
+        "patterns": [
+          "USB adapter discovery error"
+        ]
+      },
+      "related_status_codes": [],
+      "azd_refs": [],
+      "sources": [
+        {
+          "path": ".github/scripts/z2m-log-analyzer.mjs",
+          "line": 10,
+          "anchor": "id:\"issue-adapter-discovery\"",
+          "offset": 155919
+        }
+      ]
+    },
+    {
+      "id": "heuristic.startup_issue.issue-config-mismatch",
+      "classification": "heuristic",
+      "upstream_id": "issue-config-mismatch",
+      "registry": "startup_issue",
+      "origin": {
+        "path": ".github/scripts/z2m-log-analyzer.mjs",
+        "marker": "id:\"issue-config-mismatch\"",
+        "context": "Start-/Verbindungsprobleme (Issue-Liste, id:…)"
+      },
+      "integration_scope": "reference_only",
+      "upstream_severity": "critical",
+      "title": {
+        "de": "Konfiguration passt nicht zum Adapterstand",
+        "en": "Configuration differs from adapter state"
+      },
+      "explanation": {
+        "de": "Das Log meldet, dass Konfiguration, Adapterzustand oder Backup nicht übereinstimmen.",
+        "en": "The log reports a configuration/adapter-state/backup mismatch."
+      },
+      "parameters": {
+        "patterns": [
+          "Configuration is not consistent with adapter (?:state/)?backup",
+          "startup failed - configuration-adapter mismatch"
+        ]
+      },
+      "related_status_codes": [],
+      "azd_refs": [],
+      "sources": [
+        {
+          "path": ".github/scripts/z2m-log-analyzer.mjs",
+          "line": 10,
+          "anchor": "id:\"issue-config-mismatch\"",
+          "offset": 157238
+        }
+      ]
+    },
+    {
+      "id": "heuristic.startup_issue.issue-pan-conflict",
+      "classification": "heuristic",
+      "upstream_id": "issue-pan-conflict",
+      "registry": "startup_issue",
+      "origin": {
+        "path": ".github/scripts/z2m-log-analyzer.mjs",
+        "marker": "id:\"issue-pan-conflict\"",
+        "context": "Start-/Verbindungsprobleme (Issue-Liste, id:…)"
+      },
+      "integration_scope": "reference_only",
+      "upstream_severity": "critical",
+      "title": {
+        "de": "Gemeldeter PAN-Konflikt",
+        "en": "Reported PAN conflict"
+      },
+      "explanation": {
+        "de": "Das Log meldet eine bereits belegte PAN-ID oder eine Zeitüberschreitung beim Netzaufbau, weil PAN-ID oder erweiterte PAN-ID schon vorhanden sind.",
+        "en": "The log reports an occupied PAN ID or commissioning timeout with an existing PAN/extended PAN ID."
+      },
+      "parameters": {
+        "patterns": [
+          "panID is already in use",
+          "network commissioning timed out.*panId or extendedPanId already exists nearby"
+        ]
+      },
+      "related_status_codes": [],
+      "azd_refs": [],
+      "sources": [
+        {
+          "path": ".github/scripts/z2m-log-analyzer.mjs",
+          "line": 10,
+          "anchor": "id:\"issue-pan-conflict\"",
+          "offset": 158621
+        }
+      ]
+    },
+    {
+      "id": "heuristic.startup_issue.issue-ember-ash",
+      "classification": "heuristic",
+      "upstream_id": "issue-ember-ash",
+      "registry": "startup_issue",
+      "origin": {
+        "path": ".github/scripts/z2m-log-analyzer.mjs",
+        "marker": "id:\"issue-ember-ash\"",
+        "context": "Start-/Verbindungsprobleme (Issue-Liste, id:…)"
+      },
+      "integration_scope": "planned_passive",
+      "upstream_severity": "critical",
+      "title": {
+        "de": "Verbindungsfehler bei EmberZNet (ASH/EZSP)",
+        "en": "Ember ASH/EZSP connection failure"
+      },
+      "explanation": {
+        "de": "Das Log enthält einen der vom Analyzer erfassten schweren ASH- oder EZSP-Fehler, etwa zu Warteschlange, Neustart oder Verbindung.",
+        "en": "The log contains one of the analyzer's ASH/EZSP fatal, queue, reset, or connection errors."
+      },
+      "parameters": {
+        "patterns": [
+          "ERROR_EXCEEDED_MAXIMUM_ACK_TIMEOUT_COUNT",
+          "ASH_NCP_FATAL_ERROR",
+          "HOST_FATAL_ERROR",
+          "ASH_ERROR_(?:RESET_FAIL|TIMEOUTS|VERSION|NCP_RESET)",
+          "NCP entered failed state",
+          "EZSP_ERROR_OVERFLOW",
+          "EZSP_ERROR_QUEUE_FULL",
+          "Failed to start EZSP layer",
+          "ASH disconnected",
+          "Received unexpected reset from adapter",
+          "Received ERROR from adapter"
+        ]
+      },
+      "related_status_codes": [],
+      "azd_refs": [],
+      "sources": [
+        {
+          "path": ".github/scripts/z2m-log-analyzer.mjs",
+          "line": 10,
+          "anchor": "id:\"issue-ember-ash\"",
+          "offset": 160049
+        }
+      ]
+    },
+    {
+      "id": "heuristic.startup_issue.issue-ezsp-version",
+      "classification": "heuristic",
+      "upstream_id": "issue-ezsp-version",
+      "registry": "startup_issue",
+      "origin": {
+        "path": ".github/scripts/z2m-log-analyzer.mjs",
+        "marker": "id:\"issue-ezsp-version\"",
+        "context": "Start-/Verbindungsprobleme (Issue-Liste, id:…)"
+      },
+      "integration_scope": "planned_passive",
+      "upstream_severity": "critical",
+      "title": {
+        "de": "EZSP-Versionskonflikt",
+        "en": "EZSP version mismatch"
+      },
+      "explanation": {
+        "de": "Das Log meldet eine nicht passende oder nicht unterstützte Version des EZSP-Protokolls.",
+        "en": "The log reports a mismatched or unsupported EZSP protocol version."
+      },
+      "parameters": {
+        "patterns": [
+          "NCP EZSP protocol version of \\d+ does not match Host version",
+          "Adapter EZSP protocol version \\(\\d+\\) is not supported by Host",
+          "NCP has old-style version number"
+        ]
+      },
+      "related_status_codes": [],
+      "azd_refs": [],
+      "sources": [
+        {
+          "path": ".github/scripts/z2m-log-analyzer.mjs",
+          "line": 10,
+          "anchor": "id:\"issue-ezsp-version\"",
+          "offset": 161423
+        }
+      ]
+    },
+    {
+      "id": "heuristic.startup_issue.issue-eacces-crash",
+      "classification": "heuristic",
+      "upstream_id": "issue-eacces-crash",
+      "registry": "startup_issue",
+      "origin": {
+        "path": ".github/scripts/z2m-log-analyzer.mjs",
+        "marker": "id:\"issue-eacces-crash\"",
+        "context": "Start-/Verbindungsprobleme (Issue-Liste, id:…)"
+      },
+      "integration_scope": "reference_only",
+      "upstream_severity": "critical",
+      "title": {
+        "de": "Dateizugriff verweigert",
+        "en": "File access denied"
+      },
+      "explanation": {
+        "de": "Die Meldung EACCES wird als verweigerter Dateizugriff gewertet. Dabei können auch andere Zusammenhänge mit EACCES erfasst werden.",
+        "en": "EACCES permission denied or code EACCES is counted as a file-access failure; the analyzer can therefore also classify other EACCES contexts."
+      },
+      "parameters": {
+        "patterns": [
+          "EACCES: permission denied",
+          "code: 'EACCES'"
+        ],
+        "code_only_requires_no_previous_crash": true
+      },
+      "related_status_codes": [],
+      "azd_refs": [],
+      "sources": [
+        {
+          "path": ".github/scripts/z2m-log-analyzer.mjs",
+          "line": 10,
+          "anchor": "id:\"issue-eacces-crash\"",
+          "offset": 162585
+        }
+      ]
+    },
+    {
+      "id": "heuristic.startup_issue.issue-serial-busy",
+      "classification": "heuristic",
+      "upstream_id": "issue-serial-busy",
+      "registry": "startup_issue",
+      "origin": {
+        "path": ".github/scripts/z2m-log-analyzer.mjs",
+        "marker": "id:\"issue-serial-busy\"",
+        "context": "Start-/Verbindungsprobleme (Issue-Liste, id:…)"
+      },
+      "integration_scope": "reference_only",
+      "upstream_severity": "critical",
+      "title": {
+        "de": "Serieller Port belegt",
+        "en": "Serial port busy"
+      },
+      "explanation": {
+        "de": "Das Log meldet beim Öffnen eines seriellen Geräts eine Sperre oder ein belegtes Gerät (EBUSY).",
+        "en": "The log reports a port lock, EBUSY, or resource-busy failure while opening a serial device."
+      },
+      "parameters": {
+        "patterns": [
+          "Cannot lock port",
+          "Resource temporarily unavailable.*cannot.*open",
+          "EBUSY.*tty",
+          "Device or resource busy.*open.*/dev"
+        ]
+      },
+      "related_status_codes": [],
+      "azd_refs": [],
+      "sources": [
+        {
+          "path": ".github/scripts/z2m-log-analyzer.mjs",
+          "line": 10,
+          "anchor": "id:\"issue-serial-busy\"",
+          "offset": 163780
+        }
+      ]
+    },
+    {
+      "id": "heuristic.startup_issue.issue-serial-permission",
+      "classification": "heuristic",
+      "upstream_id": "issue-serial-permission",
+      "registry": "startup_issue",
+      "origin": {
+        "path": ".github/scripts/z2m-log-analyzer.mjs",
+        "marker": "id:\"issue-serial-permission\"",
+        "context": "Start-/Verbindungsprobleme (Issue-Liste, id:…)"
+      },
+      "integration_scope": "reference_only",
+      "upstream_severity": "critical",
+      "title": {
+        "de": "Zugriff auf seriellen Port verweigert",
+        "en": "Serial port access denied"
+      },
+      "explanation": {
+        "de": "Das Log meldet beim Öffnen eines Geräts unter /dev eine verweigerte Berechtigung.",
+        "en": "The log reports permission denied while opening a /dev path."
+      },
+      "parameters": {
+        "patterns": [
+          "Permission denied, cannot open /dev",
+          "EACCES: permission denied, open '/dev"
+        ]
+      },
+      "related_status_codes": [],
+      "azd_refs": [],
+      "sources": [
+        {
+          "path": ".github/scripts/z2m-log-analyzer.mjs",
+          "line": 10,
+          "anchor": "id:\"issue-serial-permission\"",
+          "offset": 164769
+        }
+      ]
+    },
+    {
+      "id": "heuristic.startup_issue.issue-serial-enoent",
+      "classification": "heuristic",
+      "upstream_id": "issue-serial-enoent",
+      "registry": "startup_issue",
+      "origin": {
+        "path": ".github/scripts/z2m-log-analyzer.mjs",
+        "marker": "id:\"issue-serial-enoent\"",
+        "context": "Start-/Verbindungsprobleme (Issue-Liste, id:…)"
+      },
+      "integration_scope": "reference_only",
+      "upstream_severity": "critical",
+      "title": {
+        "de": "Serielles Gerät nicht gefunden",
+        "en": "Serial device not found"
+      },
+      "explanation": {
+        "de": "Das Log meldet ENOENT für einen Pfad unter /dev/tty; das Gerät ist nicht vorhanden.",
+        "en": "ENOENT affects a /dev/tty path in the captured pattern."
+      },
+      "parameters": {
+        "patterns": [
+          "ENOENT: no such file or directory.*/dev/tty"
+        ]
+      },
+      "related_status_codes": [],
+      "azd_refs": [],
+      "sources": [
+        {
+          "path": ".github/scripts/z2m-log-analyzer.mjs",
+          "line": 10,
+          "anchor": "id:\"issue-serial-enoent\"",
+          "offset": 165580
+        }
+      ]
+    },
+    {
+      "id": "heuristic.startup_issue.issue-zstack-srsp",
+      "classification": "heuristic",
+      "upstream_id": "issue-zstack-srsp",
+      "registry": "startup_issue",
+      "origin": {
+        "path": ".github/scripts/z2m-log-analyzer.mjs",
+        "marker": "id:\"issue-zstack-srsp\"",
+        "context": "Start-/Verbindungsprobleme (Issue-Liste, id:…)"
+      },
+      "integration_scope": "planned_passive",
+      "upstream_severity": "critical",
+      "title": {
+        "de": "SYS-Antwort des Z-Stack-Coordinators fehlt",
+        "en": "Z-Stack coordinator SYS response missing"
+      },
+      "explanation": {
+        "de": "Die synchrone Antwort auf SYS-Ping oder SYS-Version fehlt, oder ein Neustart des Adapters läuft in eine Zeitüberschreitung. Das Muster akzeptiert jede im Log genannte Wartezeit.",
+        "en": "A SYS ping/version SRSP is missing or an adapter reset times out; the regex accepts arbitrary logged millisecond durations."
+      },
+      "parameters": {
+        "patterns": [
+          "SRSP - SYS - (?:ping|version) after \\d+ms",
+          "SRSP not received for SYS\\.Ping\\.Req",
+          "Reset command to adapter timed out"
+        ],
+        "nominal_timeout_ms_in_label": 6000
+      },
+      "related_status_codes": [],
+      "azd_refs": [
+        "Z-056",
+        "Z-057"
+      ],
+      "sources": [
+        {
+          "path": ".github/scripts/z2m-log-analyzer.mjs",
+          "line": 10,
+          "anchor": "id:\"issue-zstack-srsp\"",
+          "offset": 166584
+        }
+      ]
+    },
+    {
+      "id": "heuristic.startup_issue.issue-znp-srsp-timeout",
+      "classification": "heuristic",
+      "upstream_id": "issue-znp-srsp-timeout",
+      "registry": "startup_issue",
+      "origin": {
+        "path": ".github/scripts/z2m-log-analyzer.mjs",
+        "marker": "id:\"issue-znp-srsp-timeout\"",
+        "context": "Start-/Verbindungsprobleme (Issue-Liste, id:…)"
+      },
+      "integration_scope": "planned_passive",
+      "upstream_severity": "critical",
+      "title": {
+        "de": "Synchroner ZNP-Aufruf ohne Antwort",
+        "en": "Synchronous ZNP request without response"
+      },
+      "explanation": {
+        "de": "Zeitüberschreitung einer synchronen Antwort, die nicht SYS-Ping oder SYS-Version betrifft, erkennbar an „after 6000ms“ oder „SRSP not received“. Der Zähler kann sich überschneidende Formen doppelt erfassen.",
+        "en": "A non-SYS-ping/version SRSP timeout together with after 6000ms or SRSP not received; the counter may include overlapping timeout forms."
+      },
+      "parameters": {
+        "nominal_timeout_ms": 6000,
+        "missing_srsp_without_duration_accepted": true,
+        "excludes_sys_ping_version_regex_branch": true
+      },
+      "related_status_codes": [],
+      "azd_refs": [
+        "Z-057"
+      ],
+      "sources": [
+        {
+          "path": ".github/scripts/z2m-log-analyzer.mjs",
+          "line": 10,
+          "anchor": "id:\"issue-znp-srsp-timeout\"",
+          "offset": 167974
+        }
+      ]
+    },
+    {
+      "id": "heuristic.startup_issue.issue-sys-reset-ind",
+      "classification": "heuristic",
+      "upstream_id": "issue-sys-reset-ind",
+      "registry": "startup_issue",
+      "origin": {
+        "path": ".github/scripts/z2m-log-analyzer.mjs",
+        "marker": "id:\"issue-sys-reset-ind\"",
+        "context": "Start-/Verbindungsprobleme (Issue-Liste, id:…)"
+      },
+      "integration_scope": "planned_passive",
+      "upstream_severity": "critical",
+      "title": {
+        "de": "Gemeldeter Coordinator-Neustart",
+        "en": "Reported coordinator reset"
+      },
+      "explanation": {
+        "de": "Das Log enthält SYS_RESET_IND, eine passende AREQ-Zeile zu resetInd oder den entsprechenden ZHA-Callback. Diese Regel ist weiter gefasst als die Erkennung unerwarteter Neustarts im Protokollverkehr.",
+        "en": "SYS_RESET_IND, a corresponding AREQ resetInd line, or a ZHA callback; the general issue rule is broader than the unexpected-wire-reset filter."
+      },
+      "parameters": {
+        "patterns": [
+          "\\bSYS_RESET_IND\\b",
+          "AREQ[: -]+\\s*SYS\\s*-\\s*resetInd",
+          "SYS\\.ResetInd\\.Callback"
+        ],
+        "clears_pending_request_tracking": true
+      },
+      "related_status_codes": [],
+      "azd_refs": [
+        "Z-055"
+      ],
+      "sources": [
+        {
+          "path": ".github/scripts/z2m-log-analyzer.mjs",
+          "line": 10,
+          "anchor": "id:\"issue-sys-reset-ind\"",
+          "offset": 168905
+        }
+      ]
+    },
+    {
+      "id": "heuristic.startup_issue.issue-otbr-spinel",
+      "classification": "heuristic",
+      "upstream_id": "issue-otbr-spinel",
+      "registry": "startup_issue",
+      "origin": {
+        "path": ".github/scripts/z2m-log-analyzer.mjs",
+        "marker": "id:\"issue-otbr-spinel\"",
+        "context": "Start-/Verbindungsprobleme (Issue-Liste, id:…)"
+      },
+      "integration_scope": "reference_only",
+      "upstream_severity": "critical",
+      "title": {
+        "de": "Verbindungsfehler bei OTBR und Spinel",
+        "en": "OTBR/Spinel connection failure"
+      },
+      "explanation": {
+        "de": "Das Log enthält eine Zeitüberschreitung beim Lesen oder Schreiben über Spinel, einen Watchdog- oder Fehlerneustart des RCP oder eine gescheiterte Kommunikation mit dem RCP.",
+        "en": "The log contains a Spinel response/write timeout, RCP watchdog/fault reset, or failed RCP communication."
+      },
+      "parameters": {
+        "patterns": [
+          "WaitForWritable\\(\\)\\s*(?:timed\\s*out|failed)",
+          "RadioSpinel::HandleResponse\\(\\)\\s*Timeout",
+          "Wait\\s+response\\s+timeout",
+          "SPINEL_STATUS_FAILURE",
+          "RCP\\s+reset:\\s*RESET_(?:WATCHDOG|FAULT)",
+          "Failed\\s+to\\s+communicate\\s+with\\s+RCP"
+        ]
+      },
+      "related_status_codes": [],
+      "azd_refs": [],
+      "sources": [
+        {
+          "path": ".github/scripts/z2m-log-analyzer.mjs",
+          "line": 10,
+          "anchor": "id:\"issue-otbr-spinel\"",
+          "offset": 169952
+        }
+      ]
+    },
+    {
+      "id": "heuristic.startup_issue.issue-adapter-timeout",
+      "classification": "heuristic",
+      "upstream_id": "issue-adapter-timeout",
+      "registry": "startup_issue",
+      "origin": {
+        "path": ".github/scripts/z2m-log-analyzer.mjs",
+        "marker": "id:\"issue-adapter-timeout\"",
+        "context": "Start-/Verbindungsprobleme (Issue-Liste, id:…)"
+      },
+      "integration_scope": "planned_passive",
+      "upstream_severity": "critical",
+      "title": {
+        "de": "Adapterverbindung fehlgeschlagen",
+        "en": "Adapter connection failed"
+      },
+      "explanation": {
+        "de": "„Failed to connect to the adapter“ wird erfasst, solange noch kein genauerer Befund zur Zeitüberschreitung des Adapters vorliegt.",
+        "en": "Failed to connect to the adapter is recorded if no more specific adapter_timeout issue exists yet."
+      },
+      "parameters": {
+        "patterns": [
+          "Failed to connect to the adapter"
+        ],
+        "requires_no_existing_adapter_timeout_issue": true
+      },
+      "related_status_codes": [],
+      "azd_refs": [],
+      "sources": [
+        {
+          "path": ".github/scripts/z2m-log-analyzer.mjs",
+          "line": 10,
+          "anchor": "id:\"issue-adapter-timeout\"",
+          "offset": 170762
+        }
+      ]
+    },
+    {
+      "id": "heuristic.startup_issue.issue-mqtt-unreachable",
+      "classification": "heuristic",
+      "upstream_id": "issue-mqtt-unreachable",
+      "registry": "startup_issue",
+      "origin": {
+        "path": ".github/scripts/z2m-log-analyzer.mjs",
+        "marker": "id:\"issue-mqtt-unreachable\"",
+        "context": "Start-/Verbindungsprobleme (Issue-Liste, id:…)"
+      },
+      "integration_scope": "planned_passive",
+      "upstream_severity": "critical",
+      "title": {
+        "de": "MQTT-Verbindung fehlgeschlagen",
+        "en": "MQTT connection failed"
+      },
+      "explanation": {
+        "de": "Das Log meldet ECONNREFUSED, ein MQTT-bezogenes ENOTFOUND oder eine fehlende Verbindung zum MQTT-Server.",
+        "en": "The log reports ECONNREFUSED, MQTT-related ENOTFOUND, or no MQTT server connection."
+      },
+      "parameters": {
+        "patterns": [
+          "connect ECONNREFUSED",
+          "getaddrinfo ENOTFOUND.*mqtt",
+          "Not connected to MQTT server!"
+        ]
+      },
+      "related_status_codes": [],
+      "azd_refs": [],
+      "sources": [
+        {
+          "path": ".github/scripts/z2m-log-analyzer.mjs",
+          "line": 10,
+          "anchor": "id:\"issue-mqtt-unreachable\"",
+          "offset": 171640
+        }
+      ]
+    },
+    {
+      "id": "heuristic.startup_issue.issue-port-conflict",
+      "classification": "heuristic",
+      "upstream_id": "issue-port-conflict",
+      "registry": "startup_issue",
+      "origin": {
+        "path": ".github/scripts/z2m-log-analyzer.mjs",
+        "marker": "id:\"issue-port-conflict\"",
+        "context": "Start-/Verbindungsprobleme (Issue-Liste, id:…)"
+      },
+      "integration_scope": "reference_only",
+      "upstream_severity": "critical",
+      "title": {
+        "de": "Webfrontend-Port bereits belegt",
+        "en": "Web frontend port already in use"
+      },
+      "explanation": {
+        "de": "Das Log meldet EADDRINUSE beim Öffnen eines Ports und nennt die Portnummer.",
+        "en": "listen EADDRINUSE contains a port number."
+      },
+      "parameters": {
+        "patterns": [
+          "listen EADDRINUSE: address already in use [^:]*:(\\d+)"
+        ]
+      },
+      "related_status_codes": [],
+      "azd_refs": [],
+      "sources": [
+        {
+          "path": ".github/scripts/z2m-log-analyzer.mjs",
+          "line": 10,
+          "anchor": "id:\"issue-port-conflict\"",
+          "offset": 172303
+        }
+      ]
+    },
+    {
+      "id": "heuristic.remediation.flood",
+      "classification": "heuristic",
+      "upstream_id": "flood",
+      "registry": "remediation",
+      "origin": {
+        "path": ".github/scripts/z2m-log-analyzer.mjs",
+        "marker": "id:`flood-${r.friendlyName}`",
+        "context": "Abhilfe-Empfehlungen (id:…)"
+      },
+      "integration_scope": "reference_only",
+      "upstream_severity": "critical",
+      "title": {
+        "de": "Hohe beobachtete Meldeaktivität",
+        "en": "High observed reporting activity"
+      },
+      "explanation": {
+        "de": "Ein Gerät sendet mindestens 0,5 Nachrichten pro Sekunde, hat mindestens 15 Prozent Anteil am Geräteverkehr oder ist bei mindestens 0,2 Nachrichten pro Sekunde in mindestens 40 Prozent der Zeitabschnitte aktiv. Die kritische Einstufung der Quelle ist eine Heuristik.",
+        "en": "Per device, at least 0.5 messages/s, or at least 15 percent of device traffic, or at least 40 percent active time with at least 0.2 messages/s. The upstream critical classification is a heuristic."
+      },
+      "parameters": {
+        "rate_per_second_minimum": 0.5,
+        "traffic_share_percent_minimum": 15,
+        "alternative_active_time_percent_minimum": 40,
+        "alternative_rate_per_second_minimum": 0.2,
+        "combination": "rate OR share OR (active_time AND alternative_rate)"
+      },
+      "related_status_codes": [],
+      "azd_refs": [],
+      "sources": [
+        {
+          "path": ".github/scripts/z2m-log-analyzer.mjs",
+          "line": 10,
+          "anchor": "id:`flood-${r.friendlyName}`",
+          "offset": 201599
+        }
+      ],
+      "id_template": "flood-${device}"
+    },
+    {
+      "id": "heuristic.remediation.delta-zero",
+      "classification": "heuristic",
+      "upstream_id": "delta-zero",
+      "registry": "remediation",
+      "origin": {
+        "path": ".github/scripts/z2m-log-analyzer.mjs",
+        "marker": "id:`delta-zero-${r.device}`",
+        "context": "Abhilfe-Empfehlungen (id:…)"
+      },
+      "integration_scope": "reference_only",
+      "upstream_severity": "conditional",
+      "title": {
+        "de": "Viele unveränderte Meldungen",
+        "en": "Many unchanged reports"
+      },
+      "explanation": {
+        "de": "Betrachtet wird nur das Gerät mit den meisten unveränderten Meldungen: mindestens 20 solche Meldungen und mindestens 40 Prozent Anteil. Ab 80 Prozent stuft die Quelle das als kritisch ein.",
+        "en": "Only the device ranked first by unchanged-report count is considered: at least 20 unchanged reports and at least 40 percent share; critical upstream from 80 percent."
+      },
+      "parameters": {
+        "minimum_unchanged_reports": 20,
+        "minimum_unchanged_percent": 40,
+        "critical_percent_minimum": 80,
+        "selection": "first_device_sorted_by_unchanged_count"
+      },
+      "related_status_codes": [],
+      "azd_refs": [],
+      "sources": [
+        {
+          "path": ".github/scripts/z2m-log-analyzer.mjs",
+          "line": 10,
+          "anchor": "id:`delta-zero-${r.device}`",
+          "offset": 203074
+        }
+      ],
+      "id_template": "delta-zero-${device}"
+    },
+    {
+      "id": "heuristic.remediation.mac-collisions",
+      "classification": "heuristic",
+      "upstream_id": "mac-collisions",
+      "registry": "remediation",
+      "origin": {
+        "path": ".github/scripts/z2m-log-analyzer.mjs",
+        "marker": "id:\"mac-collisions\"",
+        "context": "Abhilfe-Empfehlungen (id:…)"
+      },
+      "integration_scope": "planned_passive",
+      "upstream_severity": "conditional",
+      "title": {
+        "de": "MAC-Sendefehler",
+        "en": "MAC transmission failures"
+      },
+      "explanation": {
+        "de": "Mindestens ein Ereignis MAC_NO_ACK, MAC_CHANNEL_ACCESS_FAILURE oder ein Zustellfehler von EmberZNet. Kritisch ab fünf Ereignissen oder sobald ein Kanalzugriffsfehler dabei ist. Eine bestimmte Ursache ist damit nicht belegt.",
+        "en": "At least one MAC_NO_ACK, MAC_CHANNEL_ACCESS_FAILURE, or Ember delivery-failed event. Critical from five events or whenever a channel-access failure exists; this does not prove a particular cause."
+      },
+      "parameters": {
+        "minimum_total_events": 1,
+        "critical_total_events_minimum": 5,
+        "critical_with_channel_access_failure": true
+      },
+      "related_status_codes": [
+        "status.zstack_mac.0xE9",
+        "status.zstack_mac.0xE1",
+        "status.ember.0x66"
+      ],
+      "azd_refs": [],
+      "sources": [
+        {
+          "path": ".github/scripts/z2m-log-analyzer.mjs",
+          "line": 10,
+          "anchor": "id:\"mac-collisions\"",
+          "offset": 204508
+        }
+      ]
+    },
+    {
+      "id": "heuristic.remediation.coordinator-buffer-overflow",
+      "classification": "heuristic",
+      "upstream_id": "coordinator-buffer-overflow",
+      "registry": "remediation",
+      "origin": {
+        "path": ".github/scripts/z2m-log-analyzer.mjs",
+        "marker": "id:\"coordinator-buffer-overflow\"",
+        "context": "Abhilfe-Empfehlungen (id:…)"
+      },
+      "integration_scope": "planned_passive",
+      "upstream_severity": "critical",
+      "title": {
+        "de": "Coordinator-Ressourcen- und Transaktionsfehler",
+        "en": "Coordinator resource and transaction failures"
+      },
+      "explanation": {
+        "de": "Die Summe aus Speicher- und Tabellenfehlern, abgelaufenen oder übergelaufenen MAC-Transaktionen und Limitfehlern von EmberZNet ist größer als null. Der Analyzer fasst dabei unterschiedliche Fehlerursachen zusammen.",
+        "en": "The sum of memory/table failures, expired or overflowing MAC transactions, and Ember limit failures is greater than zero. The analyzer groups distinct failure causes together."
+      },
+      "parameters": {
+        "minimum_total_events": 1,
+        "transaction_expired_and_overflow_combined_upstream": true
+      },
+      "related_status_codes": [
+        "status.zstack_general.0x10",
+        "status.zstack_general.0x11",
+        "status.zstack_aps.0xB2",
+        "status.zstack_nwk.0xC7",
+        "status.zstack_mac.0xF0",
+        "status.zstack_mac.0xF1",
+        "status.ember.0x72",
+        "status.ember.0xA1"
+      ],
+      "azd_refs": [],
+      "sources": [
+        {
+          "path": ".github/scripts/z2m-log-analyzer.mjs",
+          "line": 13,
+          "anchor": "id:\"coordinator-buffer-overflow\"",
+          "offset": 206291
+        }
+      ]
+    },
+    {
+      "id": "heuristic.remediation.ash-uart-link",
+      "classification": "heuristic",
+      "upstream_id": "ash-uart-link",
+      "registry": "remediation",
+      "origin": {
+        "path": ".github/scripts/z2m-log-analyzer.mjs",
+        "marker": "id:\"ash-uart-link\"",
+        "context": "Abhilfe-Empfehlungen (id:…)"
+      },
+      "integration_scope": "planned_passive",
+      "upstream_severity": "critical",
+      "title": {
+        "de": "Fehler in der seriellen ASH-Verbindung",
+        "en": "ASH/UART link errors"
+      },
+      "explanation": {
+        "de": "Mindestens ein gezählter ASH-Prüfsummenfehler, Kommunikationsfehler oder Verbindungsabbruch.",
+        "en": "At least one counted ASH CRC error, communication error, or disconnect."
+      },
+      "parameters": {
+        "minimum_crc_or_communication_or_disconnect_events": 1
+      },
+      "related_status_codes": [],
+      "azd_refs": [],
+      "sources": [
+        {
+          "path": ".github/scripts/z2m-log-analyzer.mjs",
+          "line": 21,
+          "anchor": "id:\"ash-uart-link\"",
+          "offset": 207632
+        }
+      ]
+    },
+    {
+      "id": "heuristic.remediation.gentime-floods",
+      "classification": "heuristic",
+      "upstream_id": "gentime-floods",
+      "registry": "remediation",
+      "origin": {
+        "path": ".github/scripts/z2m-log-analyzer.mjs",
+        "marker": "id:\"gentime-floods\"",
+        "context": "Abhilfe-Empfehlungen (id:…)"
+      },
+      "integration_scope": "reference_only",
+      "upstream_severity": "warning",
+      "title": {
+        "de": "Wiederholte genTime-Meldungen",
+        "en": "Repeated genTime messages"
+      },
+      "explanation": {
+        "de": "Mindestens drei Vorkommen von genTime im Log, ohne festes Zeitfenster.",
+        "en": "At least three genTime occurrences in the input log, without an additional fixed time window."
+      },
+      "parameters": {
+        "minimum_occurrences": 3,
+        "window": "entire_input_log"
+      },
+      "related_status_codes": [],
+      "azd_refs": [],
+      "sources": [
+        {
+          "path": ".github/scripts/z2m-log-analyzer.mjs",
+          "line": 24,
+          "anchor": "id:\"gentime-floods\"",
+          "offset": 208614
+        }
+      ]
+    },
+    {
+      "id": "heuristic.remediation.aodv-storms",
+      "classification": "heuristic",
+      "upstream_id": "aodv-storms",
+      "registry": "remediation",
+      "origin": {
+        "path": ".github/scripts/z2m-log-analyzer.mjs",
+        "marker": "id:\"aodv-storms\"",
+        "context": "Abhilfe-Empfehlungen (id:…)"
+      },
+      "integration_scope": "reference_only",
+      "upstream_severity": "critical",
+      "title": {
+        "de": "Geschätzte Routenreparaturbelastung",
+        "en": "Estimated route-repair load"
+      },
+      "explanation": {
+        "de": "Für mindestens einen Fehler ergibt die Schätzung aus Routerzahl und Fehlertyp eine Belastung durch Routensuchen. Tatsächlich beobachtete Routenanfragen werden nicht gezählt.",
+        "en": "At least one failure has a positive mesh-flooding estimate computed from router count and error type. This pattern does not count actually observed route requests."
+      },
+      "parameters": {
+        "minimum_events_with_positive_estimate": 1,
+        "router_count_floor": 1,
+        "nwk_no_route_router_multipliers": [
+          1,
+          3
+        ],
+        "mac_no_ack_or_command_timeout_router_multipliers": [
+          1,
+          2
+        ],
+        "measurement_kind": "estimated"
+      },
+      "related_status_codes": [
+        "status.zstack_nwk.0xCD",
+        "status.zstack_mac.0xE9"
+      ],
+      "azd_refs": [],
+      "sources": [
+        {
+          "path": ".github/scripts/z2m-log-analyzer.mjs",
+          "line": 26,
+          "anchor": "id:\"aodv-storms\"",
+          "offset": 209611
+        }
+      ]
+    },
+    {
+      "id": "heuristic.remediation.zha-same-tsn-duplicate-filter",
+      "classification": "heuristic",
+      "upstream_id": "zha-same-tsn-duplicate-filter",
+      "registry": "remediation",
+      "origin": {
+        "path": ".github/scripts/z2m-log-analyzer.mjs",
+        "marker": "id:\"zha-same-tsn-duplicate-filter\"",
+        "context": "Abhilfe-Empfehlungen (id:…)"
+      },
+      "integration_scope": "reference_only",
+      "upstream_severity": "critical",
+      "title": {
+        "de": "Auffälligkeit bei ZHA-Transaktionsnummern und Duplikaten",
+        "en": "ZHA TSN and duplicate-filter anomaly"
+      },
+      "explanation": {
+        "de": "ZHA-Log und zusätzlich entweder verworfene Duplikate zusammen mit Wiederholungen oder APS-Duplikaten, gleiche Transaktionsnummern bei verschiedenen Geräten oder eine fehlgeschlagene Bestätigung, obwohl die Antwort schon empfangen war.",
+        "en": "A ZHA log plus either filtered duplicates together with retries/APS duplicates, cross-device TSN collisions, or a failed confirmation after a reply was already received."
+      },
+      "parameters": {
+        "required_log_format": "zha",
+        "condition": "(duplicate_filter_count > 0 AND (retry_attempts > 0 OR aps_duplicate_entries > 0)) OR tsn_collisions > 0 OR late_failed_confirms_after_reply > 0"
+      },
+      "related_status_codes": [
+        "status.zstack_aps.0xB8"
+      ],
+      "azd_refs": [],
+      "sources": [
+        {
+          "path": ".github/scripts/z2m-log-analyzer.mjs",
+          "line": 38,
+          "anchor": "id:\"zha-same-tsn-duplicate-filter\"",
+          "offset": 222227
+        }
+      ]
+    },
+    {
+      "id": "heuristic.remediation.aps-duplicate-entry",
+      "classification": "heuristic",
+      "upstream_id": "aps-duplicate-entry",
+      "registry": "remediation",
+      "origin": {
+        "path": ".github/scripts/z2m-log-analyzer.mjs",
+        "marker": "id:\"aps-duplicate-entry\"",
+        "context": "Abhilfe-Empfehlungen (id:…)"
+      },
+      "integration_scope": "planned_passive",
+      "upstream_severity": "critical",
+      "title": {
+        "de": "APS-Anfrage als Dublette abgewiesen",
+        "en": "APS request rejected as a duplicate"
+      },
+      "explanation": {
+        "de": "Mindestens eine Ablehnung von AF_DATA_REQUEST mit APS_DUPLICATE_ENTRY. Die Ablehnung erfolgt vor dem Senden über Funk.",
+        "en": "At least one AF_DATA_REQUEST rejection with APS_DUPLICATE_ENTRY; the rejection occurs before radio transmission."
+      },
+      "parameters": {
+        "minimum_rejections": 1,
+        "response_type": "SRSP"
+      },
+      "related_status_codes": [
+        "status.zstack_aps.0xB8"
+      ],
+      "azd_refs": [],
+      "sources": [
+        {
+          "path": ".github/scripts/z2m-log-analyzer.mjs",
+          "line": 45,
+          "anchor": "id:\"aps-duplicate-entry\"",
+          "offset": 224439
+        }
+      ]
+    },
+    {
+      "id": "heuristic.wire_fault.z3-tclk-timeout-leave",
+      "classification": "heuristic",
+      "upstream_id": "z3-tclk-timeout-leave",
+      "registry": "wire_fault",
+      "origin": {
+        "path": ".github/scripts/z2m-log-analyzer.mjs",
+        "marker": "kind:\"z3-tclk-timeout-leave\"",
+        "context": "Wire-Fehlerklassen (kind:…)"
+      },
+      "integration_scope": "planned_passive",
+      "upstream_severity": "unspecified",
+      "title": {
+        "de": "Zeitlich passender früher Beitrittsaustritt",
+        "en": "Temporally matching early post-join leave"
+      },
+      "explanation": {
+        "de": "Ein Paar aus Beitritt und Austritt im Protokollverkehr erfüllt die zeitliche TCLK-Heuristik. Fehlende Angaben zu request oder rejoin schließen den Treffer nicht aus.",
+        "en": "A wire/event join-and-leave pair satisfies the TCLK timing heuristic. Missing request/rejoin flags do not exclude the match."
+      },
+      "parameters": {
+        "minimum_delay_ms": 12000,
+        "maximum_delay_ms": 20000,
+        "bounds_inclusive": true,
+        "exclude_request_value": 1,
+        "exclude_rejoin_value": 1,
+        "missing_flags_accepted": true
+      },
+      "related_status_codes": [],
+      "azd_refs": [
+        "Z-060"
+      ],
+      "sources": [
+        {
+          "path": ".github/scripts/z2m-log-analyzer.mjs",
+          "line": 139,
+          "anchor": "kind:\"z3-tclk-timeout-leave\"",
+          "offset": 263769
+        }
+      ]
+    },
+    {
+      "id": "heuristic.wire_fault.post-join-leave",
+      "classification": "heuristic",
+      "upstream_id": "post-join-leave",
+      "registry": "wire_fault",
+      "origin": {
+        "path": ".github/scripts/z2m-log-analyzer.mjs",
+        "marker": "kind:\"post-join-leave\"",
+        "context": "Wire-Fehlerklassen (kind:…)"
+      },
+      "integration_scope": "reference_only",
+      "upstream_severity": "unspecified",
+      "title": {
+        "de": "Austritt kurz nach Beitritt",
+        "en": "Leave shortly after joining"
+      },
+      "explanation": {
+        "de": "Ohne passenden TCLK-Befund: derselbe Gerätezyklus mit 0 bis 120000 ms zwischen Beitritt und Austritt, request und rejoin ungleich 1.",
+        "en": "Without an already matching TCLK finding: the same device cycle has a delay from 0 to 120000 ms and request/rejoin not equal to 1."
+      },
+      "parameters": {
+        "minimum_delay_ms": 0,
+        "maximum_delay_ms": 120000,
+        "bounds_inclusive": true,
+        "exclude_request_value": 1,
+        "exclude_rejoin_value": 1,
+        "excludes_tclk_timeout_cycles": true
+      },
+      "related_status_codes": [],
+      "azd_refs": [],
+      "sources": [
+        {
+          "path": ".github/scripts/z2m-log-analyzer.mjs",
+          "line": 139,
+          "anchor": "kind:\"post-join-leave\"",
+          "offset": 264138
+        }
+      ]
+    },
+    {
+      "id": "heuristic.wire_fault.sed-rejoin-loop",
+      "classification": "heuristic",
+      "upstream_id": "sed-rejoin-loop",
+      "registry": "wire_fault",
+      "origin": {
+        "path": ".github/scripts/z2m-log-analyzer.mjs",
+        "marker": "kind:\"sed-rejoin-loop\"",
+        "context": "Wire-Fehlerklassen (kind:…)"
+      },
+      "integration_scope": "reference_only",
+      "upstream_severity": "unspecified",
+      "title": {
+        "de": "Wiederholte Rejoin-Zyklen",
+        "en": "Repeated rejoin cycles"
+      },
+      "explanation": {
+        "de": "Im ganzen Log mindestens zwei erfasste Zyklen aus Austritt und Wiederbeitritt mit rejoin=1 je Geräteadresse. Dass es sich um ein Batteriegerät handelt, folgt daraus allein nicht.",
+        "en": "At least two recorded leave/rejoin cycles with rejoin=1 per device address across the log; this condition alone does not establish that the device is battery powered."
+      },
+      "parameters": {
+        "minimum_cycles": 2,
+        "required_rejoin_value": 1,
+        "window": "entire_input_log"
+      },
+      "related_status_codes": [],
+      "azd_refs": [],
+      "sources": [
+        {
+          "path": ".github/scripts/z2m-log-analyzer.mjs",
+          "line": 139,
+          "anchor": "kind:\"sed-rejoin-loop\"",
+          "offset": 265414
+        }
+      ]
+    },
+    {
+      "id": "heuristic.wire_fault.route-churn-burst",
+      "classification": "heuristic",
+      "upstream_id": "route-churn-burst",
+      "registry": "wire_fault",
+      "origin": {
+        "path": ".github/scripts/z2m-log-analyzer.mjs",
+        "marker": "kind:\"route-churn-burst\"",
+        "context": "Wire-Fehlerklassen (kind:…)"
+      },
+      "integration_scope": "reference_only",
+      "upstream_severity": "unspecified",
+      "title": {
+        "de": "Häufung von Route Records",
+        "en": "Route-record burst"
+      },
+      "explanation": {
+        "de": "Mindestens zehn ZDO.srcRtgInd innerhalb von 5 s; ohne Zeitstempel ersatzweise höchstens fünf Zeilen Abstand zwischen aufeinanderfolgenden Treffern. Die Menge der Route Records ist kein Maß für Verkehr oder Stabilität.",
+        "en": "At least ten ZDO.srcRtgInd frames within 5 s; with timestamps absent, a fallback allows at most five lines between consecutive matches. Route-record volume is not a traffic or stability measure."
+      },
+      "parameters": {
+        "minimum_frames": 10,
+        "maximum_window_ms": 5000,
+        "timestamp_missing_maximum_line_gap": 5,
+        "mixed_known_and_missing_timestamps_split_groups": true
+      },
+      "related_status_codes": [],
+      "azd_refs": [
+        "Z-059"
+      ],
+      "sources": [
+        {
+          "path": ".github/scripts/z2m-log-analyzer.mjs",
+          "line": 139,
+          "anchor": "kind:\"route-churn-burst\"",
+          "offset": 266138
+        }
+      ]
+    },
+    {
+      "id": "heuristic.wire_fault.global-invalid-param",
+      "classification": "heuristic",
+      "upstream_id": "global-invalid-param",
+      "registry": "wire_fault",
+      "origin": {
+        "path": ".github/scripts/z2m-log-analyzer.mjs",
+        "marker": "kind:\"global-invalid-param\"",
+        "context": "Wire-Fehlerklassen (kind:…)"
+      },
+      "integration_scope": "planned_passive",
+      "upstream_severity": "unspecified",
+      "title": {
+        "de": "Gehäufte AF-Parameterablehnungen",
+        "en": "Repeated AF parameter rejections"
+      },
+      "explanation": {
+        "de": "Eine Folge synchroner AF-Antworten mit status=0x02 mit mindestens fünf Ablehnungen oder mindestens drei Zieladressen; eine erfolgreiche Antwort beendet die Folge. Neustart oder fehlende Endpunkte sind nur Deutungen.",
+        "en": "An AF SRSP status=0x02 run with at least five rejections or at least three destination addresses; a successful AF SRSP ends the run. A reset or missing endpoints are causal interpretations."
+      },
+      "parameters": {
+        "minimum_consecutive_rejections": 5,
+        "alternative_minimum_destinations": 3,
+        "success_ends_run": true,
+        "no_time_window": true
+      },
+      "related_status_codes": [
+        "status.zstack_general.0x02"
+      ],
+      "azd_refs": [
+        "Z-054",
+        "Z-056"
+      ],
+      "sources": [
+        {
+          "path": ".github/scripts/z2m-log-analyzer.mjs",
+          "line": 139,
+          "anchor": "kind:\"global-invalid-param\"",
+          "offset": 266471
+        }
+      ]
+    },
+    {
+      "id": "heuristic.wire_fault.gp-security-failed",
+      "classification": "heuristic",
+      "upstream_id": "gp-security-failed",
+      "registry": "wire_fault",
+      "origin": {
+        "path": ".github/scripts/z2m-log-analyzer.mjs",
+        "marker": "kind:\"gp-security-failed\"",
+        "context": "Wire-Fehlerklassen (kind:…)"
+      },
+      "integration_scope": "excluded_by_decision",
+      "upstream_severity": "unspecified",
+      "title": {
+        "de": "Green-Power-Sicherheitsverarbeitung meldet Fehler",
+        "en": "Green Power security processing reports failure"
+      },
+      "explanation": {
+        "de": "Green-Power-Commissioning-Benachrichtigung auf Endpunkt 242, Cluster 0x0021, mit gesetztem Bit für fehlgeschlagene Sicherheitsverarbeitung.",
+        "en": "A GP commissioning notification on endpoint 242/cluster0x0021 has the SecurityProcessingFailed bit set."
+      },
+      "parameters": {
+        "endpoint": 242,
+        "cluster_hex": "0x0021",
+        "command_hex": "0x04",
+        "options_mask_hex": "0x0200"
+      },
+      "related_status_codes": [],
+      "azd_refs": [],
+      "sources": [
+        {
+          "path": ".github/scripts/z2m-log-analyzer.mjs",
+          "line": 139,
+          "anchor": "kind:\"gp-security-failed\"",
+          "offset": 267311
+        }
+      ],
+      "exclusion_reason": {
+        "de": "Reine Log-Regel zu Green Power; laut Nutzerentscheidung vom 2026-12-22 (T-011) nicht für AZD übernommen. Nur als Referenz enthalten.",
+        "en": "Log-only rule about Green Power; not adopted for AZD per user decision of 2026-12-22 (T-011). Kept for reference only."
+      }
+    },
+    {
+      "id": "heuristic.wire_fault.gp-pairing-mismatch",
+      "classification": "heuristic",
+      "upstream_id": "gp-pairing-mismatch",
+      "registry": "wire_fault",
+      "origin": {
+        "path": ".github/scripts/z2m-log-analyzer.mjs",
+        "marker": "kind:\"gp-pairing-mismatch\"",
+        "context": "Wire-Fehlerklassen (kind:…)"
+      },
+      "integration_scope": "excluded_by_decision",
+      "upstream_severity": "unspecified",
+      "title": {
+        "de": "Abweichender Green-Power-Sicherheitslevel",
+        "en": "Green Power security-level mismatch"
+      },
+      "explanation": {
+        "de": "Die Sicherheitsstufe einer ausgehenden Green-Power-Pairing-Nachricht weicht von der zuvor beim Commissioning erfassten ab.",
+        "en": "An outgoing GP pairing security level differs from the previously observed commissioning value."
+      },
+      "parameters": {
+        "endpoint": 242,
+        "cluster_hex": "0x0021",
+        "pairing_command_hex": "0x01",
+        "outgoing_security_level_shift": 9,
+        "outgoing_security_level_mask": 3
+      },
+      "related_status_codes": [],
+      "azd_refs": [],
+      "sources": [
+        {
+          "path": ".github/scripts/z2m-log-analyzer.mjs",
+          "line": 139,
+          "anchor": "kind:\"gp-pairing-mismatch\"",
+          "offset": 268211
+        }
+      ],
+      "exclusion_reason": {
+        "de": "Reine Log-Regel zu Green Power; laut Nutzerentscheidung vom 2026-12-22 (T-011) nicht für AZD übernommen. Nur als Referenz enthalten.",
+        "en": "Log-only rule about Green Power; not adopted for AZD per user decision of 2026-12-22 (T-011). Kept for reference only."
+      }
+    },
+    {
+      "id": "heuristic.wire_fault.srsp-status",
+      "classification": "heuristic",
+      "upstream_id": "srsp-status",
+      "registry": "wire_fault",
+      "origin": {
+        "path": ".github/scripts/z2m-log-analyzer.mjs",
+        "marker": "kind:\"srsp-status\"",
+        "context": "Wire-Fehlerklassen (kind:…)"
+      },
+      "integration_scope": "planned_passive",
+      "upstream_severity": "unspecified",
+      "title": {
+        "de": "Nicht erfolgreicher synchroner Status",
+        "en": "Unsuccessful synchronous status"
+      },
+      "explanation": {
+        "de": "Synchrone Antwort mit einem Status ungleich null für AF, ZDO oder erfasste SYS-NV-Befehle. Ausgenommen sind die erwartete NV-Initialisierung und das Ende eines NV-Durchlaufs.",
+        "en": "A nonzero SRSP for AF/ZDO or recognized SYS NV commands, with exceptions for expected NV initialization and the end of NV iteration."
+      },
+      "parameters": {
+        "ignored_success_status": 0,
+        "osal_nv_item_init_ignored_status": 9,
+        "nv_not_found_status": 10,
+        "nv_not_found_kept_only_if_next_request_continues_same_extended_item_at_higher_subid": true
+      },
+      "related_status_codes": [],
+      "azd_refs": [
+        "Z-054"
+      ],
+      "sources": [
+        {
+          "path": ".github/scripts/z2m-log-analyzer.mjs",
+          "line": 139,
+          "anchor": "kind:\"srsp-status\"",
+          "offset": 269246
+        }
+      ]
+    },
+    {
+      "id": "heuristic.wire_fault.confirm-status",
+      "classification": "heuristic",
+      "upstream_id": "confirm-status",
+      "registry": "wire_fault",
+      "origin": {
+        "path": ".github/scripts/z2m-log-analyzer.mjs",
+        "marker": "kind:\"confirm-status\"",
+        "context": "Wire-Fehlerklassen (kind:…)"
+      },
+      "integration_scope": "planned_passive",
+      "upstream_severity": "unspecified",
+      "title": {
+        "de": "Nicht erfolgreiche AF-Bestätigung",
+        "en": "Unsuccessful AF confirmation"
+      },
+      "explanation": {
+        "de": "Eine AF-Datenbestätigung (AF.dataConfirm) trägt einen der sechs ausdrücklich überwachten Statuswerte. Andere Werte fallen nicht unter diese Fehlerklasse.",
+        "en": "AREQ AF.dataConfirm has one of the six explicitly monitored status values; other statuses are outside this particular wire class."
+      },
+      "parameters": {
+        "response_type": "AREQ",
+        "subsystem": "AF",
+        "command": "dataConfirm",
+        "monitored_status_values": [
+          183,
+          205,
+          225,
+          233,
+          240,
+          241
+        ]
+      },
+      "related_status_codes": [
+        "status.zstack_aps.0xB7",
+        "status.zstack_nwk.0xCD",
+        "status.zstack_mac.0xE1",
+        "status.zstack_mac.0xE9",
+        "status.zstack_mac.0xF0",
+        "status.zstack_mac.0xF1"
+      ],
+      "azd_refs": [
+        "Z-054"
+      ],
+      "sources": [
+        {
+          "path": ".github/scripts/z2m-log-analyzer.mjs",
+          "line": 139,
+          "anchor": "kind:\"confirm-status\"",
+          "offset": 269550
+        }
+      ]
+    },
+    {
+      "id": "heuristic.wire_fault.unexpected-reset",
+      "classification": "heuristic",
+      "upstream_id": "unexpected-reset",
+      "registry": "wire_fault",
+      "origin": {
+        "path": ".github/scripts/z2m-log-analyzer.mjs",
+        "marker": "kind:\"unexpected-reset\"",
+        "context": "Wire-Fehlerklassen (kind:…)"
+      },
+      "integration_scope": "planned_passive",
+      "upstream_severity": "unspecified",
+      "title": {
+        "de": "Neustart ohne vorherigen Host-Reset",
+        "en": "Reset without a preceding host reset"
+      },
+      "explanation": {
+        "de": "SYS.resetInd nach bereits beobachteter Host- oder AF-Aktivität, ohne vorher erfasste Neustart-Anforderung des Hosts. Der erste Start und angeforderte Neustarts zählen hier nicht.",
+        "en": "SYS.resetInd after previously observed host/AF activity without a preceding observed host reset request. Initial and requested resets are omitted here."
+      },
+      "parameters": {
+        "requires_prior_host_or_af_activity": true,
+        "suppress_next_reset_after_host_reset_request": true,
+        "reason_values": {
+          "0": "Power-up",
+          "1": "External",
+          "2": "Watchdog"
+        },
+        "zerostack_watchdog_reason_mask_hex": "0xF0",
+        "zerostack_watchdog_reason_match_hex": "0x70"
+      },
+      "related_status_codes": [],
+      "azd_refs": [
+        "Z-055"
+      ],
+      "sources": [
+        {
+          "path": ".github/scripts/z2m-log-analyzer.mjs",
+          "line": 139,
+          "anchor": "kind:\"unexpected-reset\"",
+          "offset": 269872
+        }
+      ]
+    },
+    {
+      "id": "heuristic.wire_fault.crash-dump",
+      "classification": "heuristic",
+      "upstream_id": "crash-dump",
+      "registry": "wire_fault",
+      "origin": {
+        "path": ".github/scripts/z2m-log-analyzer.mjs",
+        "marker": "kind:\"crash-dump\"",
+        "context": "Wire-Fehlerklassen (kind:…)"
+      },
+      "integration_scope": "planned_passive",
+      "upstream_severity": "unspecified",
+      "title": {
+        "de": "Rahmen mit Absturzprotokoll",
+        "en": "Crash-dump frame"
+      },
+      "explanation": {
+        "de": "Ein erfasster MT-Befehl enthält „crashdump“ oder „crash_dump“ im Namen.",
+        "en": "A parsed MT command contains crashdump or crash_dump in its name."
+      },
+      "parameters": {
+        "command_pattern": "crashdump|crash_dump",
+        "regex_flags": "i"
+      },
+      "related_status_codes": [],
+      "azd_refs": [],
+      "sources": [
+        {
+          "path": ".github/scripts/z2m-log-analyzer.mjs",
+          "line": 139,
+          "anchor": "kind:\"crash-dump\"",
+          "offset": 270118
+        }
+      ]
+    },
+    {
+      "id": "heuristic.wire_fault.gp-commissioning-only",
+      "classification": "heuristic",
+      "upstream_id": "gp-commissioning-only",
+      "registry": "wire_fault",
+      "origin": {
+        "path": ".github/scripts/z2m-log-analyzer.mjs",
+        "marker": "kind:\"gp-commissioning-only\"",
+        "context": "Wire-Fehlerklassen (kind:…)"
+      },
+      "integration_scope": "excluded_by_decision",
+      "upstream_severity": "unspecified",
+      "title": {
+        "de": "Green Power nur während Commissioning beobachtet",
+        "en": "Green Power observed only during commissioning"
+      },
+      "explanation": {
+        "de": "Green-Power-Commissioning-Nachrichten bei geöffnetem Beitrittsfenster; danach ist das Fenster geschlossen und im erfassten Ablauf folgen keine Betriebsbenachrichtigungen.",
+        "en": "GP commissioning notifications occur while permit join is enabled, followed by a closed window and no operational GP notifications in the recorded sequence."
+      },
+      "parameters": {
+        "minimum_commissioning_messages": 1,
+        "permit_join_closed_required": true,
+        "operational_notification_count": 0,
+        "endpoint": 242,
+        "cluster_hex": "0x0021"
+      },
+      "related_status_codes": [],
+      "azd_refs": [],
+      "sources": [
+        {
+          "path": ".github/scripts/z2m-log-analyzer.mjs",
+          "line": 139,
+          "anchor": "kind:\"gp-commissioning-only\"",
+          "offset": 270297
+        }
+      ],
+      "exclusion_reason": {
+        "de": "Reine Log-Regel zu Green Power; laut Nutzerentscheidung vom 2026-12-22 (T-011) nicht für AZD übernommen. Nur als Referenz enthalten.",
+        "en": "Log-only rule about Green Power; not adopted for AZD per user decision of 2026-12-22 (T-011). Kept for reference only."
+      }
+    },
+    {
+      "id": "heuristic.wire_fault.congestion-burst",
+      "classification": "heuristic",
+      "upstream_id": "congestion-burst",
+      "registry": "wire_fault",
+      "origin": {
+        "path": ".github/scripts/z2m-log-analyzer.mjs",
+        "marker": "kind:\"congestion-burst\"",
+        "context": "Wire-Fehlerklassen (kind:…)"
+      },
+      "integration_scope": "reference_only",
+      "upstream_severity": "unspecified",
+      "title": {
+        "de": "Kurze Folge vieler Gerätemeldungen",
+        "en": "Short burst of device messages"
+      },
+      "explanation": {
+        "de": "Mindestens zwölf AF.incomingMsg oder AF.incomingMsgExt desselben gültigen Geräts innerhalb von 5 s. Das ist eine Zählheuristik, keine gemessene Kanalauslastung.",
+        "en": "At least twelve AF.incomingMsg/Ext frames from the same valid device within 5 s. This is a count heuristic, not measured channel occupancy."
+      },
+      "parameters": {
+        "minimum_frames": 12,
+        "maximum_window_ms": 5000,
+        "minimum_source_address": 1,
+        "maximum_source_address": 65527
+      },
+      "related_status_codes": [],
+      "azd_refs": [],
+      "sources": [
+        {
+          "path": ".github/scripts/z2m-log-analyzer.mjs",
+          "line": 139,
+          "anchor": "kind:\"congestion-burst\"",
+          "offset": 271075
+        }
+      ]
+    },
+    {
+      "id": "heuristic.wire_fault.zigpy-duplicate-filter",
+      "classification": "heuristic",
+      "upstream_id": "zigpy-duplicate-filter",
+      "registry": "wire_fault",
+      "origin": {
+        "path": ".github/scripts/z2m-log-analyzer.mjs",
+        "marker": "kind:\"zigpy-duplicate-filter\"",
+        "context": "Wire-Fehlerklassen (kind:…)"
+      },
+      "integration_scope": "reference_only",
+      "upstream_severity": "unspecified",
+      "title": {
+        "de": "zigpy verwirft ein Duplikat",
+        "en": "Zigpy filters a duplicate"
+      },
+      "explanation": {
+        "de": "Eine Logzeile, die nicht schon als MT-Rahmen erfasst ist, meldet ein verworfenes doppeltes Paket mit erkennbarer Geräteadresse.",
+        "en": "A log line not already parsed as an MT frame contains Filtering duplicate packet and an identifiable device address."
+      },
+      "parameters": {
+        "message_pattern": "Filtering duplicate packet",
+        "requires_device_address": true
+      },
+      "related_status_codes": [],
+      "azd_refs": [],
+      "sources": [
+        {
+          "path": ".github/scripts/z2m-log-analyzer.mjs",
+          "line": 139,
+          "anchor": "kind:\"zigpy-duplicate-filter\"",
+          "offset": 271350
+        }
+      ]
+    },
+    {
+      "id": "heuristic.wire_fault.zigpy-retry",
+      "classification": "heuristic",
+      "upstream_id": "zigpy-retry",
+      "registry": "wire_fault",
+      "origin": {
+        "path": ".github/scripts/z2m-log-analyzer.mjs",
+        "marker": "kind:\"zigpy-retry\"",
+        "context": "Wire-Fehlerklassen (kind:…)"
+      },
+      "integration_scope": "reference_only",
+      "upstream_severity": "unspecified",
+      "title": {
+        "de": "zigpy wiederholt oder Gerät antwortet nicht",
+        "en": "Zigpy retry or missing device response"
+      },
+      "explanation": {
+        "de": "Eine Logzeile zu einer gescheiterten Anfrage, die nicht schon als MT-Rahmen erfasst ist, enthält eine Wiederholung ohne Status oder die Meldung, dass das Gerät nicht geantwortet hat.",
+        "en": "A Failed-to-send-request line not already parsed as an MT frame contains a retry without status or device did not respond."
+      },
+      "parameters": {
+        "patterns": [
+          "Failed to send request, attempt (\\d+) of (\\d+)",
+          "Failed to send request: device did not respond"
+        ],
+        "statusless_retry_only": true
+      },
+      "related_status_codes": [],
+      "azd_refs": [],
+      "sources": [
+        {
+          "path": ".github/scripts/z2m-log-analyzer.mjs",
+          "line": 139,
+          "anchor": "kind:\"zigpy-retry\"",
+          "offset": 271607
+        }
+      ]
+    },
+    {
+      "id": "heuristic.wire_fault.adapter-not-commissioned",
+      "classification": "heuristic",
+      "upstream_id": "adapter-not-commissioned",
+      "registry": "wire_fault",
+      "origin": {
+        "path": ".github/scripts/z2m-log-analyzer.mjs",
+        "marker": "kind:\"adapter-not-commissioned\"",
+        "context": "Wire-Fehlerklassen (kind:…)"
+      },
+      "integration_scope": "reference_only",
+      "upstream_severity": "unspecified",
+      "title": {
+        "de": "Backup ohne eingerichteten Adapter",
+        "en": "Backup while the adapter is not commissioned"
+      },
+      "explanation": {
+        "de": "Das Log meldet, dass ein Backup nicht möglich ist, weil der Adapter nicht eingerichtet ist.",
+        "en": "A log line reports Cannot backup - adapter not commissioned."
+      },
+      "parameters": {
+        "message_pattern": "Cannot backup\\s*-\\s*adapter not commissioned",
+        "regex_flags": "i"
+      },
+      "related_status_codes": [],
+      "azd_refs": [],
+      "sources": [
+        {
+          "path": ".github/scripts/z2m-log-analyzer.mjs",
+          "line": 139,
+          "anchor": "kind:\"adapter-not-commissioned\"",
+          "offset": 271841
+        }
+      ]
+    },
+    {
+      "id": "heuristic.wire_fault.channel-mask-mismatch",
+      "classification": "heuristic",
+      "upstream_id": "channel-mask-mismatch",
+      "registry": "wire_fault",
+      "origin": {
+        "path": ".github/scripts/z2m-log-analyzer.mjs",
+        "marker": "kind:\"channel-mask-mismatch\"",
+        "context": "Wire-Fehlerklassen (kind:…)"
+      },
+      "integration_scope": "excluded_by_decision",
+      "upstream_severity": "unspecified",
+      "title": {
+        "de": "Auffällige Kanalmaske bei Wiederherstellung",
+        "en": "Suspicious channel mask during restore"
+      },
+      "explanation": {
+        "de": "channel_mask mit Hinweis auf mehrere Kanäle oder eine Abweichung, oder ein Coordinator-Backup bzw. eine Wiederherstellung zusammen mit channel_mask. Das Muster ist weiter gefasst als eine bestätigte Unstimmigkeit.",
+        "en": "channel_mask with a multi-channel/mismatch indication, or coordinator_backup/restore together with channel_mask. The pattern is broader than a confirmed inconsistency."
+      },
+      "parameters": {
+        "patterns": [
+          "channel_mask[^\\n]*(?:\\[\\s*11\\s*,\\s*12|11\\s*,\\s*12\\s*,\\s*13|mismatch|does not match|inconsistent)",
+          "(?:coordinator_backup|restore).*channel_mask"
+        ],
+        "regex_flags": "i"
+      },
+      "related_status_codes": [],
+      "azd_refs": [],
+      "sources": [
+        {
+          "path": ".github/scripts/z2m-log-analyzer.mjs",
+          "line": 139,
+          "anchor": "kind:\"channel-mask-mismatch\"",
+          "offset": 272244
+        }
+      ],
+      "exclusion_reason": {
+        "de": "Reine Log-Regel zu Backup/NVRAM-Wiederherstellung; laut Nutzerentscheidung vom 2026-12-22 (T-011) nicht für AZD übernommen. Nur als Referenz enthalten.",
+        "en": "Log-only rule about backup/NVRAM restore; not adopted for AZD per user decision of 2026-12-22 (T-011). Kept for reference only."
+      }
+    },
+    {
+      "id": "heuristic.wire_fault.timeout",
+      "classification": "heuristic",
+      "upstream_id": "timeout",
+      "registry": "wire_fault",
+      "origin": {
+        "path": ".github/scripts/z2m-log-analyzer.mjs",
+        "marker": "kind:\"timeout\"",
+        "context": "Wire-Fehlerklassen (kind:…)"
+      },
+      "integration_scope": "planned_passive",
+      "upstream_severity": "unspecified",
+      "title": {
+        "de": "Zeitüberschreitung bei Protokoll oder Wiederholung",
+        "en": "Protocol or retry timeout"
+      },
+      "explanation": {
+        "de": "Die Logzeile entspricht einer Zeitüberschreitung bei SRSP oder AREQ, einer allgemeinen Zeitüberschreitung eines Subsystems, einer fehlenden synchronen Antwort oder ausgeschöpften Wiederholungen. Die Wartezeit wird aus dem Logtext übernommen.",
+        "en": "A log line matches an SRSP/AREQ timeout, generic subsystem timeout, missing SRSP, or exhausted retries. Any duration is taken from the log text."
+      },
+      "parameters": {
+        "patterns": [
+          "(?:SRSP|AREQ)\\s*-\\s*([A-Z_]+)\\s*-\\s*(\\w+)\\s+after\\s+(\\d+)\\s*ms",
+          "Timeout\\s*-\\s*([A-Z_]+)\\s*-\\s*(\\w+)(?:\\s*-\\s*\\d+)?\\s+after\\s+(\\d+)\\s*ms",
+          "SRSP not received for ([\\w.]+)",
+          "retr(?:y|ies) exhausted"
+        ],
+        "fixed_timeout_threshold": false
+      },
+      "related_status_codes": [],
+      "azd_refs": [
+        "Z-057"
+      ],
+      "sources": [
+        {
+          "path": ".github/scripts/z2m-log-analyzer.mjs",
+          "line": 139,
+          "anchor": "kind:\"timeout\"",
+          "offset": 272704
+        }
+      ]
+    },
+    {
+      "id": "heuristic.wire_fault.exception",
+      "classification": "heuristic",
+      "upstream_id": "exception",
+      "registry": "wire_fault",
+      "origin": {
+        "path": ".github/scripts/z2m-log-analyzer.mjs",
+        "marker": "kind:\"exception\"",
+        "context": "Wire-Fehlerklassen (kind:…)"
+      },
+      "integration_scope": "reference_only",
+      "upstream_severity": "unspecified",
+      "title": {
+        "de": "Erkannte Ausnahme im Log",
+        "en": "Recognized log exception"
+      },
+      "explanation": {
+        "de": "Python-Traceback oder eine nicht als Debug markierte Zeile mit Error oder Exception, gegebenenfalls mit Stack. Bekannte fachfremde Ausnahmen aus HA oder HTTP werden nur entfernt, wenn andere passende Befunde bleiben.",
+        "en": "A Python traceback or a non-debug Error/Exception line with an optional stack. Recognized unrelated HA/HTTP exceptions are removed only if other matching findings remain."
+      },
+      "parameters": {
+        "maximum_python_traceback_scan_lines": 60,
+        "maximum_javascript_stack_scan_lines": 40,
+        "generic_fallback": true,
+        "unrelated_exception_suppression_keeps_originals_if_no_findings_remain": true
+      },
+      "related_status_codes": [],
+      "azd_refs": [],
+      "sources": [
+        {
+          "path": ".github/scripts/z2m-log-analyzer.mjs",
+          "line": 139,
+          "anchor": "kind:\"exception\"",
+          "offset": 273043
+        }
+      ]
+    },
+    {
+      "id": "heuristic.wire_fault.security-fault",
+      "classification": "heuristic",
+      "upstream_id": "security-fault",
+      "registry": "wire_fault",
+      "origin": {
+        "path": ".github/scripts/z2m-log-analyzer.mjs",
+        "marker": "kind:\"security-fault\"",
+        "context": "Wire-Fehlerklassen (kind:…)"
+      },
+      "integration_scope": "reference_only",
+      "upstream_severity": "unspecified",
+      "title": {
+        "de": "Auffälligkeit bei der Sicherheitsverarbeitung im Log",
+        "en": "Logged security-processing anomaly"
+      },
+      "explanation": {
+        "de": "Fehler- oder Warnkennzeichnung in den ersten 48 Zeichen und eines der Schlüsselwörter TransportKey, APS_UpdateDevice, SEC_FAILURE, Entschlüsselungsfehler, MIC oder Frame- bzw. Replay-Zähler.",
+        "en": "An error/warning marker in the first 48 characters plus a TransportKey, APS_UpdateDevice, SEC_FAILURE, decryption-failure, MIC, or frame/replay-counter keyword."
+      },
+      "parameters": {
+        "severity_prefix_characters": 48,
+        "keyword_pattern": "\\b(?:TransportKey|APS_UpdateDevice|SEC_FAILURE|decrypt(?:ion)?\\s+fail|MIC\\s+(?:error|fail|mismatch)|frame.?counter|replay.?counter)\\b",
+        "regex_flags": "i"
+      },
+      "related_status_codes": [],
+      "azd_refs": [],
+      "sources": [
+        {
+          "path": ".github/scripts/z2m-log-analyzer.mjs",
+          "line": 139,
+          "anchor": "kind:\"security-fault\"",
+          "offset": 273390
+        }
+      ]
+    },
+    {
+      "id": "heuristic.wire_fault.ota-fault",
+      "classification": "heuristic",
+      "upstream_id": "ota-fault",
+      "registry": "wire_fault",
+      "origin": {
+        "path": ".github/scripts/z2m-log-analyzer.mjs",
+        "marker": "kind:\"ota-fault\"",
+        "context": "Wire-Fehlerklassen (kind:…)"
+      },
+      "integration_scope": "excluded_by_decision",
+      "upstream_severity": "unspecified",
+      "title": {
+        "de": "Protokollierter OTA-Fehler",
+        "en": "Logged OTA failure"
+      },
+      "explanation": {
+        "de": "Fehler- oder Warnkennzeichnung in den ersten 48 Zeichen, ein OTA-Befehl und eines der Fehlerwörter ABORT, INVALID_IMAGE, timeout, failed oder error.",
+        "en": "An error/warning marker in the first 48 characters, an OTA command, and one of ABORT, INVALID_IMAGE, timeout, failed, or error."
+      },
+      "parameters": {
+        "severity_prefix_characters": 48,
+        "command_pattern": "\\b(?:genOta|imageBlockRequest|upgradeEndRequest|queryNextImage)\\b",
+        "error_pattern": "\\b(?:ABORT|INVALID_IMAGE|timeout|failed|error)\\b",
+        "regex_flags": "i"
+      },
+      "related_status_codes": [],
+      "azd_refs": [],
+      "sources": [
+        {
+          "path": ".github/scripts/z2m-log-analyzer.mjs",
+          "line": 139,
+          "anchor": "kind:\"ota-fault\"",
+          "offset": 273657
+        }
+      ],
+      "exclusion_reason": {
+        "de": "Reine Log-Regel zu OTA; laut Nutzerentscheidung vom 2026-12-22 (T-011) nicht für AZD übernommen. Nur als Referenz enthalten.",
+        "en": "Log-only rule about OTA; not adopted for AZD per user decision of 2026-12-22 (T-011). Kept for reference only."
+      }
+    },
+    {
+      "id": "heuristic.firmware_fingerprint.zerostack-version-hints",
+      "upstream_id": "zerostack-version-hints",
+      "integration_scope": "planned_passive",
+      "title": {
+        "de": "Hinweise auf ZeroStack in den Versionsdaten",
+        "en": "Hints of ZeroStack in version data"
+      },
+      "explanation": {
+        "de": "Der Analyzer wertet majorrel 0 in den SYS-Versionsdaten oder einen Typtext mit „zerostack“ als Zeichen für ZeroStack. Für AZD taugen beide nur als mögliche Hinweise für den Stand „vermutet“, nicht als Bestätigung. Der Funktionsname ist minimiert und nicht stabil.",
+        "en": "The analyzer treats majorrel 0 in the SYS version data or a type text containing “zerostack” as a sign of ZeroStack. For AZD both are only possible hints for the state “suspected”, not a confirmation. The function name is minified and not stable."
+      },
+      "parameters": {
+        "majorrel_zero_indicates_zerostack": true,
+        "type_text_pattern": "zerostack",
+        "type_text_flags": "i"
+      },
+      "classification": "heuristic",
+      "registry": "firmware_fingerprint",
+      "origin": {
+        "path": ".github/scripts/z2m-log-analyzer.mjs",
+        "marker": "function No(e,t)",
+        "context": "Firmware-Erkennung aus SYS-Versionsdaten"
+      },
+      "upstream_severity": "unspecified",
+      "related_status_codes": [],
+      "azd_refs": [
+        "Z-058"
+      ],
+      "sources": [
+        {
+          "path": ".github/scripts/z2m-log-analyzer.mjs",
+          "line": 10,
+          "anchor": "function No(e,t)",
+          "offset": 146063
+        }
+      ]
+    },
+    {
+      "id": "heuristic.firmware_fingerprint.zerostack-revision-date",
+      "upstream_id": "zerostack-revision-date",
+      "integration_scope": "excluded_by_decision",
+      "exclusion_reason": {
+        "de": "Datumsbasierte Firmware-Erkennung; laut Nutzerentscheidung (Z-058) verwendet AZD keine Datumsheuristik. Nur als Referenz enthalten.",
+        "en": "Date-based firmware detection; per user decision (Z-058) AZD uses no date heuristic. Kept for reference only."
+      },
+      "title": {
+        "de": "ZeroStack aus dem Revisionsdatum vermutet",
+        "en": "ZeroStack inferred from revision date"
+      },
+      "explanation": {
+        "de": "Der Analyzer hält die Firmware auch dann für ZeroStack, wenn die Revision als Datum zwischen 20261101 und 20261231 liegt. Nur dieser Datumsteil fällt unter Z-058.",
+        "en": "The analyzer also assumes ZeroStack if the revision as a date lies between 20261101 and 20261231. Only this date part falls under Z-058."
+      },
+      "parameters": {
+        "revision_date_range": [
+          20261101,
+          20261231
+        ]
+      },
+      "classification": "heuristic",
+      "registry": "firmware_fingerprint",
+      "origin": {
+        "path": ".github/scripts/z2m-log-analyzer.mjs",
+        "marker": "function No(e,t)",
+        "context": "Firmware-Erkennung aus SYS-Versionsdaten"
+      },
+      "upstream_severity": "unspecified",
+      "related_status_codes": [],
+      "azd_refs": [
+        "Z-058"
+      ],
+      "sources": [
+        {
+          "path": ".github/scripts/z2m-log-analyzer.mjs",
+          "line": 10,
+          "anchor": "function No(e,t)",
+          "offset": 146063
+        }
+      ]
+    }
+  ]
+}

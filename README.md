@@ -1,0 +1,167 @@
+# Advanced Zigbee Diagnostics (AZD)
+
+[![Validate](https://github.com/pascalschmiederer/AZD/actions/workflows/validate.yml/badge.svg)](https://github.com/pascalschmiederer/AZD/actions/workflows/validate.yml) [![Tests](https://github.com/pascalschmiederer/AZD/actions/workflows/tests.yml/badge.svg)](https://github.com/pascalschmiederer/AZD/actions/workflows/tests.yml) [![HACS Custom](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](https://hacs.xyz/docs/faq/custom_repositories)
+
+**English** | [Deutsch](README.de.md)
+
+**Know what is going on in your Zigbee network.** AZD is an integration for Home Assistant and Zigbee2MQTT. It shows which devices really have problems, why, and whether the cause lies with the device, a router or the coordinator. Instead of a flood of warnings you get a clear rating with the reason in one sentence.
+
+![Overview](docs/bilder/uebersicht-en.png)
+
+## At a glance
+
+- **Route to the coordinator:** For every device the whole route via parent and relays to the coordinator, with the signal strength on every hop (LQI, with ZeroStack also RSSI) and where each value comes from. Plus the history: which routes the device took in the period, how often it switched, how long a route held, and whether the last hop at the coordinator matches the stored route.
+- **Overview:** Is collection running, and how many devices are offline, critical or worth a look. Plus key metrics such as response time, unanswered requests and "network stable since", and the state of MQTT, Zigbee2MQTT and the coordinator.
+- **Diagnosis per device:** Critical, warning, worth a look or fine, always with a reason, for example "Not answering · 9 of 12 unanswered". Battery devices, sleeping devices and plugs are rated by their own profiles.
+- **Routers and bottlenecks:** Which routers the devices send through, which routers carry too many devices, and which devices hang on a single router.
+- **Network map:** A moving map with coordinator, routers and end devices, observed routes, weak links and earlier routes.
+- **Radio analysis:** Energy scan of all 16 Zigbee channels with Wi-Fi overlap and stored measurements to compare.
+- **Tests at the push of a button:** Query one device, all routers, or a battery device when it wakes up, with response time and error code.
+- **Home Assistant:** Diagnostic entities, actions for automations, events, logbook entries and summarised notifications with quiet times.
+- **Export and full recording:** A pseudonymized export of the diagnostic data for a bug report or as a test dataset, with a preview before the download. A full recording keeps the raw data of a period, so that a fault can be replayed later exactly as it happened.
+- **On phones:** A layout of its own with a bar at the bottom; all other pages sit behind "More".
+
+In normal operation AZD sends nothing into the Zigbee network. Tests and scans only run when you start them. AZD does not store your sensor readings.
+
+## Pictures
+
+### Route to the coordinator
+
+The whole route of a device with the signal per hop, plus the route history with switches and deviations.
+
+![Route to the coordinator](docs/bilder/weg-en.png)
+
+### Diagnosis
+
+All devices sorted by what needs attention, with the reason in one line.
+
+![Diagnosis](docs/bilder/diagnose-en.png)
+
+### Device
+
+Rating, key metrics and response times of one device in the chosen period.
+
+![Device](docs/bilder/geraet-en.png)
+
+### Routers
+
+Usage, bottlenecks and dependencies. With ZeroStack coordinators the RSSI stands next to the LQI.
+
+![Routers](docs/bilder/router-en.png)
+
+### Network map
+
+Coordinator, routers and end devices with their links. Tap a device for details and its route.
+
+![Network map](docs/bilder/karte-en.png)
+
+### Radio analysis
+
+How busy the Zigbee channels are, where Wi-Fi overlaps and which channel is quietest.
+
+![Radio analysis](docs/bilder/funkanalyse-en.png)
+
+### Tests
+
+Targeted queries with the result per device or router.
+
+![Tests](docs/bilder/tests-en.png)
+
+### On phones
+
+<img src="docs/bilder/handy-en.png" alt="Overview on a phone" width="300">
+
+## Getting started
+
+### Before you start
+
+- Home Assistant 2026.11 or newer (tested with 2026.11 and 2026.12), with HACS 2.x
+- Zigbee2MQTT 2.x, connected to the same MQTT broker as the MQTT integration in Home Assistant
+- External extensions allowed in Zigbee2MQTT (`advanced.enable_external_js`, on by default). Only needed for the collector.
+- A fresh backup of Home Assistant and Zigbee2MQTT. Installing the collector changes a running Zigbee2MQTT.
+
+### 1. Install
+
+1. In HACS open **⋮ → Custom repositories**, add `https://github.com/pascalschmiederer/AZD` as type **Integration** and download **Advanced Zigbee Diagnostics**.
+2. Restart Home Assistant.
+
+Without HACS: unpack `azd.zip` from the [releases](https://github.com/pascalschmiederer/AZD/releases) into `config/custom_components/azd/` and restart.
+
+### 2. Set up
+
+**Settings → Devices & services → Add integration → Advanced Zigbee Diagnostics.** AZD finds your Zigbee2MQTT instances by itself and uses the MQTT connection of Home Assistant, no extra login. If Home Assistant runs from an SD card or USB stick, AZD asks how long to keep raw data; 24 hours is a good choice there.
+
+### 3. Install the collector
+
+Open **Zigbee Diagnostics** in the sidebar. The overview shows "Collector not installed"; click **Install collector** and confirm. It is done when the card says **Confirmed**. Without the collector you only get response times and LQI, no routes and no last router. If it fails, AZD names the reason; see [docs/SAMMLER_INSTALLATION.md](docs/SAMMLER_INSTALLATION.md) (German).
+
+### 4. Give it a day
+
+Right after the start many devices show **Too little data**. A rating needs at least 5 measurements per device, and battery devices that rarely report take longer. After about a day the picture is reliable. Threshold proposals need 7 days of history.
+
+### 5. First look
+
+- **Settings → About:** which values your coordinator and collector deliver.
+- **Overview:** anything critical or offline?
+- **Diagnosis:** the devices that need attention, each with a reason.
+- **A device → Path to the coordinator:** how it reaches the coordinator and where the signal is weak.
+
+### Optional: set up the energy scan
+
+The energy scan measures how busy the 16 Zigbee channels are, for example from Wi-Fi. To do that AZD has to stop Zigbee2MQTT for about 30 seconds and start it again; that is why the button says **disruptive**. Without the setup the scan is simply off, everything else keeps working. Only works with a Z-Stack coordinator.
+
+**Radio analysis → Set up** (admins only):
+
+| Field | What to choose | Why |
+| --- | --- | --- |
+| Way | **Home Assistant Supervisor (add-on)** | AZD stops and starts Zigbee2MQTT through the Supervisor. Only there with Home Assistant OS or Supervised. |
+| Zigbee2MQTT add-on | your Zigbee2MQTT add-on | So AZD stops the right one. With several instances, pick the matching add-on for each. |
+| Address of the coordinator | leave empty for a network coordinator (`tcp://…`) | AZD then reads it from Zigbee2MQTT. A USB stick usually cannot be opened by AZD under Home Assistant OS, because it belongs to the add-on. |
+| Scans for a recommendation, time windows | keep the defaults (3 scans in 2 of 4 six-hour windows) | Wi-Fi load changes over the day. A channel recommendation from a single scan would be a guess. |
+| Saved scans at most | keep the default (50) | Older unnamed scans are removed first, named ones never. |
+
+AZD never changes the channel; it only shows the measurements and, once there are enough, a recommendation.
+
+### Good to know
+
+- Tests send to your network. Background checks are off by default. Run an energy scan when nobody needs the lights.
+- Updates come through HACS. When a newer collector ships with an update, the overview offers to update it.
+- Backup, update, removal and all settings: [docs/INSTALLATION_HA.md](docs/INSTALLATION_HA.md) (German).
+
+## Reporting a problem
+
+If AZD rates something wrong or shows a fault, a pseudonymized export helps most. You find both tools under **Settings → Export and recording**.
+
+1. **Start a full recording** (1 to 168 hours, default 24) before or right when the problem shows up. It protects the raw data of that period from clean-up.
+2. **Create the export** with the source **Full recording**. Only this export contains the raw messages of Zigbee2MQTT and the collector, so the fault can be replayed step by step. An export of the **stored data** carries measurements and statistics, but a replay of it only rebuilds the devices, not the ratings.
+3. **Check the preview** and download exactly that file. Names, IEEE and network addresses, areas, host names and credentials are replaced or left out; motion, presence and switching times are left out by default. Device models, network structure and timing can still allow conclusions, so look through the file before you share it.
+4. **Open an issue** at https://github.com/pascalschmiederer/AZD/issues, describe what you expected and what happened, and attach the file.
+
+## Known limitations
+
+AZD is a beta. Some things appear in the interface but depend on the coordinator or could not yet be checked on real hardware. Which values your setup delivers is listed under **Settings → About** as capabilities per instance.
+
+- **Tested hardware:** So far AZD has only run on real hardware with a Z-Stack coordinator with ZeroStack firmware (Home Assistant 2026.12, Zigbee2MQTT 2.14). Everything else is covered by automated tests only. With Z-Stack, the last router and hop count only appear if the firmware sends them.
+- **EmberZNet (e.g. Sonoff ZBDongle-E, SkyConnect):** Supported by the collector (RSSI per message, send status, errors of the serial link), but only tested against the Ember code of Zigbee2MQTT (zigbee-herdsman), not with a real Ember coordinator. EmberZNet reports no last router and no hop count, so "Path to the coordinator" and "Routers" show these parts as "not supported". The order of the relays in routes reported by an Ember coordinator is assumed from the Zigbee specification and not confirmed. The diagnostic export does not yet contain the Ember-specific events.
+- **Other adapters (deCONZ, ZiGate, ZBOSS, …):** Only response times and LQI. Route, router usage, send status and RSSI are shown as "not supported". Not tested on hardware.
+- **Devices without a readable value (e.g. pure repeaters):** Device and router tests reach them with a basic read of the Zigbee version, the same check Zigbee2MQTT uses for availability. The answer is only visible through the collector, so these devices can only be tested with the collector installed. Not yet tried on real hardware.
+- **ZeroStack telemetry:** Counters of dropped duplicates need ZeroStack firmware 1.1 or newer.
+- **Radio analysis (energy scan):** Only with Z-Stack coordinators and only with the Zigbee2MQTT add-on under the Home Assistant Supervisor (Home Assistant OS or Supervised). Zigbee2MQTT stops for about 30 s during a scan. Tried once on a real installation; with a coordinator attached by USB, AZD usually cannot open the stick under Home Assistant OS, and this case is untested.
+
+Details per adapter: [docs/SAMMLER_INSTALLATION.md](docs/SAMMLER_INSTALLATION.md) (German).
+
+## More
+
+- [All features in detail](docs/FUNKTIONEN.md)
+- [Installation and setup](docs/INSTALLATION_HA.md) (German)
+- [Installing the collector by hand](docs/SAMMLER_INSTALLATION.md) (German)
+- [Moving from `z2m_ha`](docs/MIGRATION_ALTPROJEKT.md) (German)
+
+## Acknowledgements
+
+- **[z2m_ha](https://github.com/nphil/z2m_ha)** by Nitin Philip (MIT). AZD is a rebuild of this integration. The collector's exchange with ZeroStack coordinators and the thresholds of the ZeroStack hints are derived from it.
+- **[ZeroStack](https://github.com/smlight-tech/zerostack)** by SMLIGHT (Apache-2.0). The explanations of coordinator status codes and fault patterns are based on its diagnostic catalog, and the optional coordinator telemetry uses the extensions of the ZeroStack firmware. AZD contains no ZeroStack firmware.
+
+## License
+
+MIT, see [LICENSE](LICENSE). AZD is a rebuild of the integration `z2m_ha` (MIT, © 2026 Nitin Philip). Third-party notices: [NOTICE](NOTICE). For developers: [docs/ENTWICKLUNG.md](docs/ENTWICKLUNG.md) (German).

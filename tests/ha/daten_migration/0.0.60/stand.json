@@ -1,0 +1,15 @@
+{
+  "version": "0.0.60",
+  "time_ms": 1797935375020,
+  "entry": {
+    "base_topic": "zigbee2mqtt",
+    "instance_id": "00000000-0000-4000-8000-0000000000a1"
+  },
+  "state_files": [
+    "azd-energy-scan.json",
+    "azd-infrastructure.json",
+    "azd-networkmap.json",
+    "azd-operations.json",
+    "azd-routing.json"
+  ]
+}
