@@ -153,3 +153,11 @@ def test_release_content_listing(tmp_path: Path) -> None:
     top = {n.split("/")[0] for n in names if "/" in n}
     assert top == {"azd_core", "brand", "frontend", "translations"}
     print("\n".join(names))
+
+
+def test_license_is_the_plain_mit_text() -> None:
+    """GitHub and the HACS check identify the license only from the unchanged MIT text."""
+    text = (ROOT / "LICENSE").read_text(encoding="utf-8")
+    assert text.startswith("MIT License\n\nCopyright (c) ")
+    assert text.endswith("OTHER DEALINGS IN THE\nSOFTWARE.\n")
+    assert "---" not in text

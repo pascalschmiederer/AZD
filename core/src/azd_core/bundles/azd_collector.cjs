@@ -780,7 +780,7 @@ var EmberTap = class {
 };
 
 // src/version.ts
-var VERSION = "1.0.0-beta.1";
+var VERSION = "1.0.0-beta.2";
 
 // src/zerostack.ts
 var SYS_SREQ = 33;
