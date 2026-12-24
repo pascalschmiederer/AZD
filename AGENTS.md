@@ -17,6 +17,7 @@ These rules apply to everyone who changes this repository, people and AI coding 
 ## Documentation and version
 
 - Change the documentation together with the code it describes (README, `docs/`).
+- Add every change users notice (new feature, changed behaviour or text, fixed bug) to `CHANGELOG.md` and `CHANGELOG.de.md` under "Unreleased" / "Unveröffentlicht". Leave out tests, CI and tooling. The release process moves these entries into the section of the new version, which becomes the text of the GitHub release.
 - Do not change the version. `VERSION` and all version fields derived from it (manifest, Python packages, frontend) are set only by the release process.
 
 ## Structure

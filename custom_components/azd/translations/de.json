@@ -204,7 +204,7 @@
         "step": {
           "init": {
             "title": "Daten von {name} behalten oder löschen?",
-            "description": "Verlauf und gespeicherter Zustand der entfernten Instanz {name} ({instance_id}) sind noch gespeichert. Die Daten der anderen Instanzen sind nicht betroffen.\n\nStandard ist Behalten: Ignorierst du den Hinweis oder startest Home Assistant neu, wird nichts gelöscht. Fügst du die Instanz wieder hinzu, macht sie mit den behaltenen Daten weiter.",
+            "description": "Verlauf und gespeicherter Zustand der entfernten Instanz {name} ({instance_id}) sind noch gespeichert. Die Daten der anderen Instanzen sind nicht betroffen.\n\nStandard ist Behalten: Ignorierst du den Hinweis oder startest Home Assistant neu, wird nichts gelöscht. Wählst du Behalten, kommt der Hinweis auch nach einem Neustart nicht wieder. Fügst du die Instanz mit demselben Basis-Topic wieder hinzu, macht sie mit den behaltenen Daten weiter.",
             "menu_options": {
               "keep": "Daten behalten",
               "delete": "Daten dieser Instanz löschen …"

@@ -5,7 +5,7 @@ etwas, wer die Aufgaben- und Anforderungslisten der Entwicklung kennt. Doku und 
 sollen das Warum selbst erklären.
 
 Geprüft werden:
-- Doku in ``USER_DOCS`` (ganzer Text): README und alle Dateien unter ``docs/``.
+- Doku in ``USER_DOCS`` (ganzer Text): README, CHANGELOG und alle Dateien unter ``docs/``.
 - Code-Kommentare und Python-Docstrings in versionierten ``.py``-, ``.ts``-, ``.mjs``-,
   ``.js``-, ``.cjs``- und ``.sh``-Dateien. Strings bleiben außen vor: Testtitel tragen
   Kennungen als Nachweis, und einzelne API-Texte sind Teil des Vertrags mit der Oberfläche.
@@ -31,6 +31,8 @@ ROOT = Path(__file__).resolve().parents[1]
 USER_DOCS = (
     "README.md",
     "README.de.md",
+    "CHANGELOG.md",
+    "CHANGELOG.de.md",
     "docs/FUNKTIONEN.md",
     "docs/FUNKTIONEN.de.md",
     "docs/INSTALLATION_HA.md",

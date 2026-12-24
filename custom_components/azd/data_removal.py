@@ -5,7 +5,8 @@ keeps everything; a Repairs issue (:mod:`.repairs`) then offers to delete it, sh
 size and content first. Deleted are only files AZD creates itself, by a fixed list of
 names or patterns, in the fixed folder ``<config>/azd`` (from ``hass.config.path``,
 never from an input) and its ``exports`` subfolder, plus the stores
-``.storage/azd.settings`` and ``.storage/azd.notifications`` through HA's store API.
+``.storage/azd.settings``, ``.storage/azd.notifications`` and ``.storage/azd.instances_left``
+through HA's store API.
 
 Every target is checked before it is removed: the path is absolute and has no ``..``;
 it is not a symlink; its canonical path is a real child of the canonical base (the
@@ -42,7 +43,13 @@ from .azd_core.networkmap.state import STATE_FILE as NETWORK_MAP_FILE
 from .azd_core.operations.journal import JOURNAL_FILE
 from .azd_core.routing.state import STATE_FILE as ROUTING_FILE
 from .azd_core.zerostack.service import STATE_FILE as ZEROSTACK_FILE
-from .const import DATABASE_PATH, DOMAIN, EXPORT_FOLDER, SETTINGS_STORE_KEY
+from .const import (
+    DATABASE_PATH,
+    DOMAIN,
+    EXPORT_FOLDER,
+    INSTANCES_LEFT_STORE_KEY,
+    SETTINGS_STORE_KEY,
+)
 from .notification_store import STORE_KEY as NOTIFICATIONS_STORE_KEY
 
 _LOGGER = logging.getLogger(__name__)
@@ -68,7 +75,7 @@ STATE_FILES = frozenset(
     }
 )
 #: Stores in ``.storage`` (removed through :class:`Store`, never as a path).
-STORE_KEYS = (SETTINGS_STORE_KEY, NOTIFICATIONS_STORE_KEY)
+STORE_KEYS = (SETTINGS_STORE_KEY, NOTIFICATIONS_STORE_KEY, INSTANCES_LEFT_STORE_KEY)
 
 _DATABASE_FILES = frozenset({DATABASE_NAME, f"{DATABASE_NAME}-wal", f"{DATABASE_NAME}-shm"})
 #: A damaged database set aside by the storage (``azd.db.corrupt-<UTC stamp>[-n]``).
@@ -327,6 +334,8 @@ async def async_inventory(hass: HomeAssistant) -> DataInventory:
     config_dir = Path(hass.config.config_dir)
     inventory = await hass.async_add_executor_job(scan, data_base(hass), config_dir)
     for key in STORE_KEYS:
+        if key == INSTANCES_LEFT_STORE_KEY:
+            continue  # only a note on removed instances, no data of its own; deleted anyway
         try:
             exists = await Store[Any](hass, 1, key).async_load() is not None
         except Exception:  # an unreadable store still exists and may be removed

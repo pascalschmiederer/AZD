@@ -107,6 +107,24 @@ async def test_manual_with_name(hass: HomeAssistant, mqtt: Any) -> None:
     assert result["data"][CONF_BASE_TOPIC] == "lab/z2m"
 
 
+async def test_manual_reuses_the_id_of_a_removed_instance(hass: HomeAssistant, mqtt: Any) -> None:
+    """The same base topic again carries on under the removed instance's id."""
+    from custom_components.azd.instance_removal import async_note_removed
+
+    removed = "00000000-0000-4000-8000-0000000000e1"
+    await async_note_removed(hass, removed, "lab/z2m")
+    result = await _start(hass)
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"next_step_id": "manual"}
+    )
+    with _discover(FOUND), patch("custom_components.azd.async_setup_entry", return_value=True):
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {CONF_BASE_TOPIC: "lab/z2m"}
+        )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["data"][CONF_INSTANCE_ID] == removed
+
+
 async def test_manual_topic_without_answer_needs_a_second_submit(
     hass: HomeAssistant, mqtt: Any
 ) -> None:

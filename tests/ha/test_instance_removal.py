@@ -226,29 +226,60 @@ async def test_deleting_all_data_withdraws_the_instance_issue(
     assert result["reason"] == "gone"
 
 
-async def test_offered_again_after_a_restart(hass: HomeAssistant, mqtt: Any) -> None:
-    """The issue is not persistent; the next start of the hub offers the data again.
-
-    "Keep" withdraws it until then (documented)."""
-    _first, second = await _two_entries_remove_first(hass)
-    _manager, result = await _flow(hass, "keep")
-    assert result["type"] == "create_entry"
-    assert _issue(hass) is None
-    # A restart: the hub stops and starts with the remaining entry.
-    assert await hass.config_entries.async_unload(second.entry_id)
+async def _restart(hass: HomeAssistant, entry: Any) -> None:
+    """A restart: the hub stops and starts with the remaining entry."""
+    assert await hass.config_entries.async_unload(entry.entry_id)
     await async_stop_hub(hass)
-    assert await hass.config_entries.async_setup(second.entry_id)
+    assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
     offer = hass.data[HUB_KEY].offer_left
     assert offer is not None
     await offer
+
+
+async def test_offered_again_after_a_restart_until_kept(hass: HomeAssistant, mqtt: Any) -> None:
+    """The issue is not persistent: without an answer the next start offers the data
+    again. "Keep" is remembered, so later starts (after an update, say) do not."""
+    _first, second = await _two_entries_remove_first(hass)
+    ir.async_delete_issue(hass, DOMAIN, issue_id(GONE))  # no answer, gone with a restart
+    await _restart(hass, second)
     issue = _issue(hass)
     assert issue is not None
     placeholders = issue.translation_placeholders or {}
     assert placeholders["name"] == GONE  # the entry and its name are gone
     assert placeholders["devices"] == "1"
     assert _issue(hass, STAYS) is None
+    _manager, result = await _flow(hass, "keep")
+    assert result["type"] == "create_entry"
+    assert _issue(hass) is None
+    for _ in range(2):
+        await _restart(hass, second)
+        assert _issue(hass) is None
+    assert (await _counts(hass, GONE))["devices"] == 1  # kept, not deleted
     await _settle(hass)
+
+
+async def test_adding_the_base_topic_again_carries_on(hass: HomeAssistant, mqtt: Any) -> None:
+    """A removed instance is remembered with its base topic: setting the same base topic
+    up again reuses its instance id (and its data); another base topic gets a new one."""
+    await _two_entries_remove_first(hass)
+    await _flow(hass, "keep")
+    assert await instance_removal.async_reusable_instance(hass, "zigbee2mqtt") == GONE
+    assert await instance_removal.async_reusable_instance(hass, "other") is None
+    await _setup(hass, "zigbee2mqtt", GONE)
+    # In use again: nothing to remember, a later removal asks anew.
+    assert await instance_removal.async_reusable_instance(hass, "zigbee2mqtt") is None
+    assert await instance_removal.async_kept_ids(hass) == set()
+    assert (await _counts(hass, GONE))["devices"] == 1
+    await _settle(hass)
+
+
+async def test_deleting_forgets_the_removed_instance(hass: HomeAssistant, mqtt: Any) -> None:
+    await _two_entries_remove_first(hass)
+    manager, result = await _flow(hass, "delete")
+    result = await manager.async_configure(result["flow_id"], {})
+    assert result["type"] == "create_entry"
+    assert await instance_removal.async_reusable_instance(hass, "zigbee2mqtt") is None
 
 
 async def test_unexpected_error_is_reported_as_failed(hass: HomeAssistant, mqtt: Any) -> None:

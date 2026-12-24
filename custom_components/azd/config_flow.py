@@ -68,6 +68,7 @@ from .const import (
 from .coordinator_entities import assignment, device_entities, to_registry_ids
 from .former import async_former_exists, async_read_former, former_base_topic
 from .hub import HUB_KEY
+from .instance_removal import async_reusable_instance
 from .notifications import CONF_PERSISTENT, core_settings, notification_options
 from .panel import show_in_sidebar
 from .transport import discover_instances
@@ -243,8 +244,17 @@ class AzdConfigFlow(ConfigFlow, domain=DOMAIN):
         if question is not None:
             self._pending, self._retention = (base, title), question
             return await self.async_step_storage()
-        data = {CONF_BASE_TOPIC: base, CONF_INSTANCE_ID: str(uuid.uuid4())}
+        data = {CONF_BASE_TOPIC: base, CONF_INSTANCE_ID: await self._instance_id(base)}
         return self.async_create_entry(title=title, data=data)
+
+    async def _instance_id(self, base: str) -> str:
+        """The id a removed instance with this base topic left its data under, so the
+        instance carries on with it; otherwise a new one."""
+        try:
+            kept = await async_reusable_instance(self.hass, base)
+        except Exception:  # only a note; a new instance is always possible
+            kept = None
+        return kept or str(uuid.uuid4())
 
     async def _retention_question(self) -> dict[str, Any] | None:
         """Retention question of the very first setup on an SD card or unsure medium.
@@ -277,7 +287,7 @@ class AzdConfigFlow(ConfigFlow, domain=DOMAIN):
             storage["raw_retention_hours"] = hours
             await store.async_save({**stored, "storage": storage})
             base, title = self._pending
-            data = {CONF_BASE_TOPIC: base, CONF_INSTANCE_ID: str(uuid.uuid4())}
+            data = {CONF_BASE_TOPIC: base, CONF_INSTANCE_ID: await self._instance_id(base)}
             return self.async_create_entry(title=title, data=data)
         schema = vol.Schema(
             {

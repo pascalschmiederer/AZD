@@ -33,6 +33,7 @@ from .const import (
 from .data_removal import ISSUE_DATA_LEFT, DataRemovalError, async_inventory, format_size
 from .entity import OwnDevices
 from .hub import HUB_KEY, async_get_hub, instance_name
+from .instance_removal import async_forget_left, async_remember_removed
 from .instance_removal import async_offer_removed as async_offer_instance_data_removal
 from .instance_removal import async_withdraw as async_withdraw_instance_data_removal
 from .notifications import REPAIR_KINDS, EntryNotifications
@@ -79,6 +80,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: AzdConfigEntry) -> bool:
     # The data is in use again: no more offer to delete it.
     ir.async_delete_issue(hass, DOMAIN, ISSUE_DATA_LEFT)
     async_withdraw_instance_data_removal(hass, instance.id)
+    try:
+        await async_forget_left(hass, instance.id)
+    except Exception as err:  # only a note; never blocks the setup
+        _LOGGER.warning("the note on instance %s could not be cleared: %s", instance.id, err)
     # Before the update listener exists: storing by registry id reloads nothing.
     coordinator_entities.migrate(hass, entry)
     hub.attach(entry)
@@ -241,6 +246,8 @@ async def async_remove_entry(hass: HomeAssistant, entry: AzdConfigEntry) -> None
         hub.cooldowns.forget(entry.entry_id)
     if hub is not None:
         hub.core.active_tests.background.remove(entry.data[CONF_INSTANCE_ID])
+    # Adding the base topic again carries on with the data; "keep" is asked anew.
+    await async_remember_removed(hass, entry)
     # Ignored discoveries hold no data.
     if not hass.config_entries.async_entries(DOMAIN, include_ignore=False):
         await _async_offer_data_removal(hass)

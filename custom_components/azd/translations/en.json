@@ -204,7 +204,7 @@
         "step": {
           "init": {
             "title": "Keep or delete the data of {name}?",
-            "description": "The history and the saved state of the removed instance {name} ({instance_id}) are still stored. The data of the other instances is not affected.\n\nKeeping is the default: if you ignore this notice or restart Home Assistant, nothing is deleted. If you add the instance again, it carries on with the kept data.",
+            "description": "The history and the saved state of the removed instance {name} ({instance_id}) are still stored. The data of the other instances is not affected.\n\nKeeping is the default: if you ignore this notice or restart Home Assistant, nothing is deleted. Once you choose Keep, this notice no longer comes back after a restart. If you add the instance again with the same base topic, it carries on with the kept data.",
             "menu_options": {
               "keep": "Keep the data",
               "delete": "Delete the data of this instance…"

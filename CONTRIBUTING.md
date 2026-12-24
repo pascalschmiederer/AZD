@@ -12,7 +12,7 @@ Thank you for helping. Please read [AGENTS.md](AGENTS.md) first; its rules apply
 
 1. Open an issue first for larger changes, and always for changes to the collector contract.
 2. Keep a pull request to one topic and describe what changes and why.
-3. Update the documentation with the code; keep `README.md` and `README.de.md` in step.
+3. Update the documentation with the code; keep `README.md` and `README.de.md` in step. Add changes users notice to `CHANGELOG.md` and `CHANGELOG.de.md` under "Unreleased".
 4. Do not change `VERSION` or other version fields.
 5. Run the checks and state the result in the pull request:
 

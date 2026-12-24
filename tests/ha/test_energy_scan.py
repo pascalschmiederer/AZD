@@ -170,6 +170,10 @@ async def test_restart_of_home_assistant_during_a_scan_brings_the_add_on_back(
         await _setup(hass)
         core = hass.data[HUB_KEY].core
         core.energy_scan.time_scale = 0.05
+        # The recovery starts during setup and may fire "online" before AZD has
+        # subscribed. Zigbee2MQTT publishes bridge/state retained, so the broker
+        # delivers it again after subscribing; repeat it here like the broker would.
+        async_fire_mqtt_message(hass, "zigbee2mqtt/bridge/state", '{"state":"online"}', retain=True)
         await core.energy_scan.settle()
         await hass.async_block_till_done()
         assert f"start {SLUG}" in addons.calls

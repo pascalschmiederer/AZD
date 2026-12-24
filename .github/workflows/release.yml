@@ -9,6 +9,8 @@ name: Release
 # see hacs.json) and SHA256SUMS. A beta is marked as pre-release only once a stable release
 # exists: HACS installs only releases that are not pre-releases and would otherwise offer a
 # commit, which cannot be installed (only the ZIP carries the core and the collector).
+# The release text is the section "## [<VERSION>]" of CHANGELOG.md; without it there is no
+# release (the release script refuses to tag without it, too).
 on:
   push:
     tags: ["v*"]
@@ -83,6 +85,22 @@ jobs:
           fi
           printf '%s  azd.zip\n' "$actual" > tmp/release/SHA256SUMS
           cat tmp/release/SHA256SUMS
+      - name: Release notes from CHANGELOG.md
+        env:
+          VERSION: ${{ steps.tag.outputs.version }}
+        run: |
+          awk -v heading="## [$VERSION]" '
+            index($0, heading) == 1 { found = 1; next }
+            found && /^## / { exit }
+            found { print }
+          ' CHANGELOG.md | sed '/./,$!d' > tmp/release/notes.md
+          if ! grep -q '[^[:space:]]' tmp/release/notes.md; then
+            echo "::error file=CHANGELOG.md::no section '## [$VERSION]' with content"
+            exit 1
+          fi
+          printf '\n---\n\nDeutsch: [CHANGELOG.de.md](%s/%s/blob/%s/CHANGELOG.de.md)\n' \
+            "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_REF_NAME" >> tmp/release/notes.md
+          cat tmp/release/notes.md
       - name: Create the GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -97,4 +115,4 @@ jobs:
             prerelease=(--prerelease)
           fi
           gh release create "$GITHUB_REF_NAME" tmp/release/azd.zip tmp/release/SHA256SUMS \
-            --verify-tag --title "AZD $VERSION" --notes "AZD $VERSION" "${prerelease[@]}"
+            --verify-tag --title "AZD $VERSION" --notes-file tmp/release/notes.md "${prerelease[@]}"

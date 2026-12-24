@@ -6,7 +6,8 @@ follows the removal of one of several entries (the data of that instance only).
 Home Assistant has no dialog of its own when an entry is deleted, so the question
 "delete the data, too?" comes as a Repairs issue. Keeping is the default: choosing
 "keep", ignoring the issue or restarting Home Assistant (the issue is not persistent)
-deletes nothing. Deleting needs a second step that shows size and content first.
+deletes nothing. "Keep" for one instance is remembered, so later starts do not ask
+again. Deleting needs a second step that shows size and content first.
 """
 
 from __future__ import annotations
@@ -36,6 +37,7 @@ from .instance_removal import (
     InstanceRemovalError,
     Summary,
     async_delete,
+    async_note_kept,
     async_withdraw,
     instance_in_use,
 )
@@ -121,6 +123,8 @@ class InstanceDataLeftFlow(RepairsFlow):
         )
 
     async def async_step_keep(self, user_input: dict[str, Any] | None = None) -> RepairsFlowResult:
+        # Remembered: a restart (an update, say) does not offer the data again.
+        await async_note_kept(self.hass, self.instance_id)
         return self.async_create_entry(data={})
 
     async def async_step_delete(

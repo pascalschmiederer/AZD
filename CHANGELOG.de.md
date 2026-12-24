@@ -1,0 +1,80 @@
+# Änderungen
+
+[English](CHANGELOG.md) | **Deutsch**
+
+Alle wichtigen Änderungen an AZD für Nutzer. Das Format folgt [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), die Versionen folgen [Semantic Versioning](https://semver.org/lang/de/). Jedes GitHub-Release zeigt den englischen Abschnitt seiner Version.
+
+## [Unveröffentlicht]
+
+## [1.0.0-beta.5] - 2026-12-24
+
+### Neu
+
+- Dieser Changelog, auf Englisch und Deutsch. Jedes GitHub-Release zeigt die Änderungen seiner Version.
+
+### Behoben
+
+- Nach jedem Neustart von Home Assistant, also auch nach jedem Update, bot AZD erneut an, die Daten einer früher entfernten Instanz zu löschen, auch wenn du „Daten behalten“ gewählt hattest. AZD merkt sich diese Wahl jetzt. Bestätigst du sie einmal, kommt der Hinweis nicht wieder.
+- Eine mit demselben Basis-Topic wieder hinzugefügte Instanz macht jetzt mit ihren behaltenen Daten weiter, wie im Hinweis angekündigt. Vorher bekam sie eine neue Kennung, und die alten Daten blieben ungenutzt.
+
+## [1.0.0-beta.4] - 2026-12-24
+
+Dieses Release enthält alle Änderungen von 1.0.0-beta.3. Diese Version wurde getaggt, aber nie als Release veröffentlicht, weil die automatischen Prüfungen auf GitHub fehlschlugen.
+
+### Behoben
+
+- Die Reparaturen-Hinweise zu übrig gebliebenen Daten („Daten von AZD übrig“) bestanden die Prüfung von Home Assistant (hassfest) nicht. Der Satz „Standard ist Behalten“ steht jetzt im ersten Schritt des Dialogs.
+
+## [1.0.0-beta.3] - 2026-12-24
+
+Nur getaggt, nicht als Release veröffentlicht. Alle Änderungen sind in 1.0.0-beta.4 enthalten.
+
+### Neu
+
+- **Geräteverlauf:** Der neue Reiter „Verlauf“ auf der Geräteseite zeigt die Ereignisse des Geräts im gewählten Zeitraum: Bewertungswechsel, Weg- und Parent-Wechsel, Neuanmeldungen, beendete Tests und die letzte Verfügbarkeitsmeldung. Ein Status-Chip im Kopf springt zum Grund.
+- **Firmware-Vergleich:** Wechselt die Firmware des Coordinators, hält AZD das als Ereignis mit alter und neuer Version fest und vergleicht gleich lange Zeiträume vor und nach dem Update (Antwortzeit, unbeantwortete Anfragen, Wiederholungen, Neuanmeldungen, Wegwechsel und mehr). Zu finden unter „Coordinator bis HA“, mit Markierung in den Verlaufsdiagrammen und optionaler Benachrichtigung.
+- **AZD sauber entfernen:** Nach dem Entfernen des letzten AZD-Eintrags bietet ein Reparaturen-Hinweis an, die gespeicherten Daten zu löschen (Standard ist Behalten, Löschen nur mit Bestätigung). Nach dem Entfernen eines von mehreren Einträgen lassen sich die Daten genau dieser Installation ebenso löschen.
+- **ZeroStack-Verlauf:** Die Telemetrie von ZeroStack-Coordinatoren (MAC/APS-Wiederholungen, ACK-RSSI, fehlende ACKs, Duplikate) wird 14 Tage gespeichert und unter Einstellungen → System angezeigt.
+- **Gerätetests über den Sammler:** Geräte- und Router-Tests laufen über einen Abfragekanal des Sammlers mit Anfrage-ID; so zählt nur die echte Antwort des Geräts. Ohne Sammler oder mit älterem Sammler nutzt AZD den bisherigen Weg und sagt das.
+- **Kartenscan je Router:** Mit Sammler fragt der Kartenscan jeden Router nach seinen Tabellen und zählt „Router x von y“. Er sendet nicht mehr Funkverkehr als die Netzwerkkarte von Zigbee2MQTT.
+- Die Karte „Stabil seit“ nennt die offene Störung, zum Beispiel „2 Geräte mit Warnung, 1 kritisch · seit 13:52“, und verlinkt dorthin.
+- Exporte der gespeicherten Daten lassen sich mit Messreihen und Statistik wieder abspielen.
+
+### Geändert
+
+- Verständlichere Texte im Panel, in den Einrichtungsdialogen und in den Benachrichtigungen. „Vollaufzeichnung“ heißt jetzt **Mitschnitt**, „Schutz aufheben“ jetzt **Freigeben**, „Netzwerk stabil seit“ jetzt **Stabil seit**. Gründe in der Diagnose enthalten keine Zahlen mehr; die Grenzwerte stehen unter „Details und Grenzwerte“.
+- Ein Neustart nur des Sammlers löst keine Einschwingzeit mehr aus. Nach einem echten Neustart von Zigbee2MQTT oder dem Coordinator zeigen Geräte ohne neuen Grund ihre Bewertung von vor dem Neustart, entsprechend gekennzeichnet und ohne Benachrichtigungen.
+- Neuladen eines AZD-Eintrags behält Wege, Netzwerkkarte, Firmware-Verlauf und Diagnose. Nur ein anderes Basis-Topic verwirft Wege, Karte und Firmware.
+- Schlägt die Topologie- oder Duplikatabfrage von ZeroStack fehl, pausiert der Sammler und versucht es später erneut, statt bis zum nächsten Neustart abzuschalten. Die Systemzeile nennt den Grund.
+- Ohne Home-Assistant-Supervisor zeigt der Energy Scan „nicht unterstützt“ und der Verschleiß des Datenträgers „keine Angabe“, statt „nicht eingerichtet“ oder einer fehlenden Zeile.
+- Die Dokumentation in `docs/` gibt es jetzt auf Englisch und Deutsch.
+- Das README stellt klar, dass `advanced.enable_external_js: true` nur für den Sammler nötig ist. Neuinstallationen von Zigbee2MQTT ab 2.11.0 haben es standardmäßig aus.
+
+### Behoben
+
+- Diagnosezustände und offene Infrastrukturprobleme überstanden keinen Neustart von Home Assistant. Sie bleiben jetzt erhalten, und die Zeit, in der AZD nicht lief, wird als Lücke erfasst.
+- Die Geräteseite zeigte nur den Hauptgrund einer Bewertung, etwa „Zu wenig Daten“, und verschwieg weitere Hinweise wie ein schwaches Signal. Liste, Seitenleiste und Geräteseite zeigen jetzt dieselben Hinweise.
+- Seitenleisten und das „Mehr“-Blatt schließen jetzt per Klick daneben.
+- Der Export enthält den letzten Hop (LQI, RSSI) von Route Records bei jedem Coordinator, nicht nur bei EmberZNet.
+
+## [1.0.0-beta.2] - 2026-12-24
+
+### Behoben
+
+- Die Lizenzdatei ist reiner MIT-Text, damit GitHub und HACS sie erkennen.
+
+## [1.0.0-beta.1] - 2026-12-24
+
+Erste öffentliche Beta.
+
+### Neu
+
+- Diagnose jedes Zigbee2MQTT-Geräts mit Bewertung (kritisch, Warnung, beobachten, unauffällig) und dem Grund in einem Satz, mit eigenen Profilen für Batteriegeräte, schlafende Geräte und Steckdosen.
+- Weg jedes Geräts zum Coordinator mit dem Signal auf jedem Hop und dem Wegverlauf.
+- Übersicht, Router-Last und Engpässe, interaktive Netzwerkkarte.
+- Funkanalyse mit Energy Scan aller 16 Zigbee-Kanäle (Home Assistant OS / Supervisor).
+- Geräte-, Router- und Aufwachtests auf Knopfdruck.
+- Home-Assistant-Entitäten, Aktionen, Ereignisse, Logbucheinträge und zusammengefasste Benachrichtigungen mit Ruhezeiten.
+- Pseudonymisierter Export und Mitschnitt für Fehlerberichte und Wiedergabe.
+- Optionaler Sammler `azd_collector` als externe Zigbee2MQTT-Erweiterung für Coordinator-Diagnose (ZeroStack, EmberZNet) und genauere Messungen.
+- Ansicht für das Handy.

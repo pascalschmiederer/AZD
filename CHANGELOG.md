@@ -1,0 +1,80 @@
+# Changelog
+
+**English** | [Deutsch](CHANGELOG.de.md)
+
+All notable changes to AZD for users. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/). Each GitHub release shows the section of its version.
+
+## [Unreleased]
+
+## [1.0.0-beta.5] - 2026-12-24
+
+### Added
+
+- This changelog, in English and German. Every GitHub release shows the changes of its version.
+
+### Fixed
+
+- After every restart of Home Assistant, and so after every update, AZD offered again to delete the data of an instance removed earlier, even after you had chosen "Keep the data". AZD now remembers that choice. Once you confirm it, the notice stays away.
+- An instance added again with the same base topic now carries on with its kept data, as the notice promised. Before, it started with a new ID and the old data stayed unused.
+
+## [1.0.0-beta.4] - 2026-12-24
+
+This release contains every change of 1.0.0-beta.3. That version was tagged but never published as a release, because the automatic checks on GitHub failed.
+
+### Fixed
+
+- The repair notices about leftover data failed Home Assistant's integration check (hassfest). The note "Keeping is the default" now sits in the first step of the dialog.
+
+## [1.0.0-beta.3] - 2026-12-24
+
+Tagged only, not published as a release. All changes are part of 1.0.0-beta.4.
+
+### Added
+
+- **Device history:** A new "History" tab on the device page lists the events of the device in the chosen period: rating changes, route and parent changes, rejoins, finished tests and the last availability message. A status chip in the header jumps to the reason.
+- **Firmware comparison:** When the coordinator firmware changes, AZD records one event with the old and the new version and compares equally long periods before and after the update (response time, unanswered requests, retries, rejoins, route changes and more). You find it under "Coordinator to HA", with a marker in the history charts and an optional notification.
+- **Removing AZD cleanly:** After you remove the last AZD entry, a repair hint offers to delete the stored data (keep is the default, deletion needs a confirmation). After removing one of several entries, the data of just that installation can be deleted the same way.
+- **ZeroStack history:** Telemetry of ZeroStack coordinators (MAC/APS retries, ACK RSSI, missing ACKs, duplicates) is stored for 14 days and shown under Settings → System.
+- **Device tests over the collector:** Device and router tests run over a request channel of the collector with a request ID, so that only the real answer of the device counts. Without the collector, or with an older one, AZD uses the previous way and says so.
+- **Network map scan per router:** With the collector, the map scan asks each router for its tables and counts "Router x of y". It sends no more radio traffic than the network map of Zigbee2MQTT.
+- The "Stable since" card names the open disturbance, for example "2 devices with warning, 1 critical · since 13:52", and links to it.
+- Exports of stored data can be replayed with their measurements and statistics.
+
+### Changed
+
+- Clearer wording throughout the panel, the setup dialogs and the notifications. "Full recording" is now called **capture**, "remove protection" is now **release**, "Network stable since" is now **Stable since**. Reasons in the diagnosis carry no numbers any more; the limits are under "Details and limits".
+- A restart of only the collector no longer starts a settling period. After a real restart of Zigbee2MQTT or the coordinator, devices without a new reason show their rating from before the restart, marked as such, and send no notifications.
+- Reloading an AZD entry keeps routes, network map, firmware history and diagnosis. Only a different base topic discards routes, map and firmware.
+- If the ZeroStack topology or duplicate query fails, the collector pauses and retries later instead of switching off until the next restart. The system line shows the reason.
+- Without the Home Assistant Supervisor, the energy scan says "not supported" and disk wear "not reported", instead of "not set up" or a missing line.
+- The documentation in `docs/` is now available in English and German.
+- The README says that `advanced.enable_external_js: true` is needed only for the collector. New installations of Zigbee2MQTT 2.11.0 or later have it off by default.
+
+### Fixed
+
+- Diagnosis states and open infrastructure problems survived no Home Assistant restart. They are kept now, and the downtime of AZD is recorded as a gap.
+- The device page showed only the main reason of a rating, for example "Too little data", and hid further hints such as a weak signal. List, side panel and device page now show the same hints.
+- Side panels and the "More" sheet now close when you click next to them.
+- The export contains the last hop (LQI, RSSI) of route records on every coordinator, not only on EmberZNet.
+
+## [1.0.0-beta.2] - 2026-12-24
+
+### Fixed
+
+- The license file is plain MIT text, so that GitHub and HACS recognise it.
+
+## [1.0.0-beta.1] - 2026-12-24
+
+First public beta.
+
+### Added
+
+- Diagnosis of every Zigbee2MQTT device with a rating (critical, warning, worth a look, fine) and the reason in one sentence, with own profiles for battery devices, sleeping devices and plugs.
+- Route of every device to the coordinator with the signal on every hop and the route history.
+- Overview, router load and bottlenecks, interactive network map.
+- Radio analysis with an energy scan of all 16 Zigbee channels (Home Assistant OS / Supervisor).
+- Device, router and wake-up tests at the push of a button.
+- Home Assistant entities, actions, events, logbook entries and summarised notifications with quiet times.
+- Pseudonymized export and capture for bug reports and replays.
+- Optional collector `azd_collector` as an external Zigbee2MQTT extension for coordinator diagnostics (ZeroStack, EmberZNet) and more precise measurements.
+- Layout for phones.

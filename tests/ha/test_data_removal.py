@@ -264,6 +264,7 @@ async def test_keep_is_the_default(hass: HomeAssistant, mqtt: Any, hass_storage:
 
 async def test_delete_after_confirmation(hass: HomeAssistant, mqtt: Any, hass_storage: Any) -> None:
     folder = await _remove_last(hass, mqtt, hass_storage)
+    assert "azd.instances_left" in hass_storage  # the removed instance is noted
     foreign = _write(folder / "notes.txt")
     manager, result = await _flow(hass, "delete")
     assert result["type"] == "form"
@@ -279,6 +280,7 @@ async def test_delete_after_confirmation(hass: HomeAssistant, mqtt: Any, hass_st
     assert foreign.exists()
     assert "azd.settings" not in hass_storage
     assert "azd.notifications" not in hass_storage
+    assert "azd.instances_left" not in hass_storage
     assert _issue(hass) is None
     # A new entry starts from scratch.
     await _setup(hass, "zigbee2mqtt", "00000000-0000-4000-8000-0000000000b3")

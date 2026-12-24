@@ -19,6 +19,8 @@ COLLECTOR_CHECK_INTERVAL_S = 5 * 60
 DATABASE_PATH = ("azd", "azd.db")
 #: Storage settings (retention, size) in ``.storage/``.
 SETTINGS_STORE_KEY = "azd.settings"
+#: Removed instances whose data stays: base topic and the "keep" choice, in ``.storage/``.
+INSTANCES_LEFT_STORE_KEY = "azd.instances_left"
 ISSUE_STORAGE_UNAVAILABLE = "storage_unavailable"
 ISSUE_STORAGE_SET_ASIDE = "storage_set_aside"
 #: A backup pause ends by itself after this time (end of backup never reported).

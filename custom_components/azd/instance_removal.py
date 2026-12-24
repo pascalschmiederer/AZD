@@ -7,6 +7,10 @@ delete them; its fix flow (:mod:`.repairs`) shows what goes first. Nothing is de
 while a backup runs or while an entry with the same instance id exists; the deletion
 runs under the same lock as creating and stopping the shared core. The issue is not
 persistent and disappears when the instance is set up again.
+
+``.storage/azd.instances_left`` remembers each removed instance with its base topic and
+whether the user chose "keep": a kept instance is not offered again at the next start,
+and adding the same base topic again carries on under the old instance id.
 """
 
 from __future__ import annotations
@@ -14,14 +18,16 @@ from __future__ import annotations
 import asyncio
 import logging
 from dataclasses import dataclass
+from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import issue_registry as ir
+from homeassistant.helpers.storage import Store
 
 from .azd_core.instance_data import InstanceData, InstanceInUseError
 from .azd_core.storage import StorageError
-from .const import CONF_INSTANCE_ID, DOMAIN
+from .const import CONF_BASE_TOPIC, CONF_INSTANCE_ID, DOMAIN, INSTANCES_LEFT_STORE_KEY
 from .data_removal import REASON_BACKUP, REASON_IN_USE, backup_running
 
 _LOGGER = logging.getLogger(__name__)
@@ -43,6 +49,68 @@ class InstanceRemovalError(Exception):
         super().__init__(message)
         self.reason = reason
         self.names = names or []
+
+
+_LEFT_LOCK_KEY = "azd_instances_left_lock"
+
+
+def _left_lock(hass: HomeAssistant) -> asyncio.Lock:
+    lock: asyncio.Lock = hass.data.setdefault(_LEFT_LOCK_KEY, asyncio.Lock())
+    return lock
+
+
+async def _load_left(hass: HomeAssistant) -> dict[str, dict[str, Any]]:
+    data = await Store[dict[str, Any]](hass, 1, INSTANCES_LEFT_STORE_KEY).async_load() or {}
+    instances = data.get("instances")
+    if not isinstance(instances, dict):
+        return {}
+    return {str(k): dict(v) for k, v in instances.items() if isinstance(v, dict)}
+
+
+async def _save_left(hass: HomeAssistant, instances: dict[str, dict[str, Any]]) -> None:
+    store = Store[dict[str, Any]](hass, 1, INSTANCES_LEFT_STORE_KEY)
+    if instances:
+        await store.async_save({"instances": instances})
+    else:
+        await store.async_remove()
+
+
+async def async_note_removed(hass: HomeAssistant, instance_id: str, base_topic: str) -> None:
+    """An entry went: remember its base topic; an earlier "keep" no longer applies."""
+    async with _left_lock(hass):
+        instances = await _load_left(hass)
+        instances[instance_id] = {"base_topic": base_topic}
+        await _save_left(hass, instances)
+
+
+async def async_note_kept(hass: HomeAssistant, instance_id: str) -> None:
+    """The user chose "keep": the next start does not offer the data again."""
+    async with _left_lock(hass):
+        instances = await _load_left(hass)
+        instances[instance_id] = {**instances.get(instance_id, {}), "kept": True}
+        await _save_left(hass, instances)
+
+
+async def async_forget_left(hass: HomeAssistant, instance_id: str) -> None:
+    """Deleted or set up again: nothing to remember for the instance."""
+    async with _left_lock(hass):
+        instances = await _load_left(hass)
+        if instances.pop(instance_id, None) is not None:
+            await _save_left(hass, instances)
+
+
+async def async_kept_ids(hass: HomeAssistant) -> set[str]:
+    """Removed instances whose data the user chose to keep."""
+    return {i for i, info in (await _load_left(hass)).items() if info.get("kept")}
+
+
+async def async_reusable_instance(hass: HomeAssistant, base_topic: str) -> str | None:
+    """Instance id a removed instance with this base topic left its data under, so that
+    adding it again carries on with that data; ``None`` for a new instance."""
+    for instance_id, info in sorted((await _load_left(hass)).items()):
+        if info.get("base_topic") == base_topic and not instance_in_use(hass, instance_id):
+            return instance_id
+    return None
 
 
 def issue_id(instance_id: str) -> str:
@@ -145,6 +213,16 @@ def async_offer_removed(hass: HomeAssistant, entry: ConfigEntry, name: str) -> N
     hass.async_create_task(async_offer(hass, instance_id, name), f"azd offer data of {instance_id}")
 
 
+async def async_remember_removed(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Note the removed entry's instance; a failure never breaks removing the entry."""
+    try:
+        await async_note_removed(
+            hass, str(entry.data[CONF_INSTANCE_ID]), str(entry.data[CONF_BASE_TOPIC])
+        )
+    except Exception as err:
+        _LOGGER.warning("the removed instance could not be noted: %s", err)
+
+
 async def async_offer_left(hass: HomeAssistant) -> None:
     """At the start of the hub: offer again every instance that left data and has no
     entry (the issues are not persistent; ignored discoveries are no entries)."""
@@ -156,10 +234,11 @@ async def async_offer_left(hass: HomeAssistant) -> None:
     try:
         await hub.core.storage_ready()
         found = await hub.core.instance_ids_with_data()
+        kept = await async_kept_ids(hass)
     except Exception as err:
         _LOGGER.warning("instances that left data cannot be listed: %s", err)
         return
-    for instance_id in sorted(found):
+    for instance_id in sorted(found - kept):
         if not instance_in_use(hass, instance_id):
             # The entry and its name are gone; the id names the instance.
             await async_offer(hass, instance_id, instance_id)
@@ -208,4 +287,5 @@ async def async_delete(hass: HomeAssistant, instance_id: str) -> InstanceData:
             raise InstanceRemovalError(str(err), REASON_FAILED) from err
     if result.failed:
         raise InstanceRemovalError("some entries remain", REASON_PARTIAL, result.failed)
+    await async_forget_left(hass, instance_id)
     return result
