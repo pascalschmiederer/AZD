@@ -6,6 +6,18 @@ All notable changes to AZD for users. The format follows [Keep a Changelog](http
 
 ## [Unreleased]
 
+## [1.0.0-beta.7] - 2026-12-24
+
+### Added
+
+- **Devices outside Zigbee2MQTT:** the device list marks devices that Zigbee2MQTT does not know as "Not in Zigbee2MQTT" instead of showing them as unavailable. It says when the collector last saw a new address of the device and explains above the list what these devices usually are (removed devices that still try to join). A new "origin" filter shows or hides them.
+
+### Fixed
+
+- **Wake-up test of battery sensors without a readable value** (e.g. Aqara door and window contacts): it now asks over the collector's read channel like the device test, instead of refusing with "nothing readable".
+- **Phone layout:** the System settings no longer squeeze values into a column one letter wide; labels stand above their values on narrow screens. The collector notice on the overview, the "More checks" on the Tests page, the rating chips beside long names and the device tabs fit the screen too. A browser test now checks every view at 360 px.
+- The "Coordinator device" field under Configure → General now says which device fits (a network coordinator with its own integration, e.g. SMLIGHT SLZB) and that it stays empty for a USB stick.
+
 ## [1.0.0-beta.6] - 2026-12-24
 
 ### Added

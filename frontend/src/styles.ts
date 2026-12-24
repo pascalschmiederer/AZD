@@ -287,18 +287,30 @@ export const shared = css`
     .banner a {
         color: var(--primary-color, #03a9f4);
     }
+    /* Label beside value; a long label wraps instead of squeezing the value (the value
+       keeps at least 10em). On phones the label stands above its value. */
     dl.facts {
         display: grid;
-        grid-template-columns: minmax(0, auto) minmax(0, 1fr);
+        grid-template-columns: minmax(0, max-content) minmax(min(100%, 10em), 1fr);
         gap: 6px 16px;
         margin: 0;
     }
     dl.facts dt {
         color: var(--secondary-text-color, #616161);
+        overflow-wrap: break-word;
     }
     dl.facts dd {
         margin: 0;
         overflow-wrap: anywhere;
+    }
+    @media (max-width: 600px) {
+        dl.facts {
+            grid-template-columns: minmax(0, 1fr);
+            gap: 2px;
+        }
+        dl.facts dd {
+            margin-bottom: 8px;
+        }
     }
     label.field {
         display: flex;
@@ -407,6 +419,14 @@ export const shared = css`
         border-bottom: 2px solid transparent;
         white-space: nowrap;
         --azd-icon-size: 18px;
+    }
+    /* Phones: three tabs with icons fit without scrolling. */
+    @media (max-width: 480px) {
+        nav.subtabs a {
+            padding: 10px 8px;
+            gap: 6px;
+            --azd-icon-size: 16px;
+        }
     }
     nav.subtabs a[aria-current="page"] {
         color: var(--primary-color, #03a9f4);

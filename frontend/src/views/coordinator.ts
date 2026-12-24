@@ -118,18 +118,8 @@ export class AzdCoordinator extends SafeElement {
                 font-variant-numeric: tabular-nums;
                 white-space: nowrap;
             }
-            dl.facts {
-                display: grid;
-                grid-template-columns: minmax(120px, max-content) minmax(0, 1fr);
-                gap: 6px 16px;
-                margin: 0;
-            }
             dl.facts dt {
                 color: var(--secondary-text-color, #727272);
-            }
-            dl.facts dd {
-                margin: 0;
-                overflow-wrap: anywhere;
             }
             .head {
                 display: flex;

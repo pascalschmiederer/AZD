@@ -257,6 +257,17 @@ export class AzdOverview extends SafeElement {
             .banner azd-icon {
                 margin-top: 1px;
             }
+            /* A band with an action: on narrow screens the action moves below the text
+               instead of squeezing it into a column. */
+            .banner.with-action {
+                flex-wrap: wrap;
+            }
+            .banner.with-action .grow {
+                flex: 1 1 16em;
+            }
+            .banner.with-action > azd-collector-install {
+                margin-left: auto;
+            }
         `,
     ];
 
@@ -388,6 +399,7 @@ export class AzdOverview extends SafeElement {
                         })}
                         · ${appLink(this.ctx, { view: "settings", section: "collector" }, i18n.t("banner.collector.settings"))}`,
                     {
+                        cls: "with-action",
                         end: html`<azd-collector-install
                             compact
                             .ctx=${this.ctx}

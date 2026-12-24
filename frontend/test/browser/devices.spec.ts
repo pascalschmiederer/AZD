@@ -426,3 +426,41 @@ test("the coordinator page points to its own diagnosis instead of failing device
     await page.getByRole("link", { name: "Zu „Coordinator bis HA“" }).click();
     await expect(page).toHaveURL(/\/azd\/diagnosis\/coordinator/);
 });
+
+test("devices only the collector saw: labelled, explained and filterable (T-086)", async ({ page }) => {
+    await page.goto("/azd/?mode=ha");
+    await page.evaluate(() => {
+        const api = (window as unknown as { azdTest: TestApi }).azdTest;
+        Object.assign(api.server.deviceList[4] ?? {}, {
+            in_inventory: false,
+            name: null,
+            type: null,
+            availability: null,
+            model: null,
+            vendor: null,
+            manufacturer: null,
+            model_id: null,
+        });
+    });
+    await page.getByRole("link", { name: "Geräte" }).first().click();
+    await expect(rows(page)).toHaveCount(24);
+    const note = page.locator("[data-outside-note]");
+    await expect(note).toContainText("1 Gerät kennt Zigbee2MQTT nicht");
+    const ghost = rows(page).filter({ hasText: "Nicht in Zigbee2MQTT" });
+    await expect(ghost).toHaveCount(1);
+    await expect(ghost).toContainText(/neue Adresse vor/);
+    await page.getByLabel("Herkunft filtern").selectOption("other");
+    await expect(rows(page)).toHaveCount(1);
+    await page.getByLabel("Herkunft filtern").selectOption("z2m");
+    await expect(rows(page)).toHaveCount(23);
+    await page.getByLabel("Herkunft filtern").selectOption("");
+    await ghost.getByRole("link").click();
+    await expect(page.locator("azd-device [data-outside]")).toContainText("Zigbee2MQTT kennt dieses Gerät nicht");
+});
+
+test("without devices outside Zigbee2MQTT there is no origin filter and no note (T-086)", async ({ page }) => {
+    await page.goto("/azd/devices?mode=ha");
+    await expect(rows(page)).toHaveCount(24);
+    await expect(page.getByLabel("Herkunft filtern")).toHaveCount(0);
+    await expect(page.locator("[data-outside-note]")).toHaveCount(0);
+});

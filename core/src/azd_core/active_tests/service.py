@@ -683,9 +683,15 @@ class ActiveTests:
             raise ApiInputError(
                 "mains_device: a mains powered device has the device test (test/device/start)"
             )
-        attribute = probe_attribute(mirror.readable_of(ieee))
-        if attribute is None:
-            raise ApiInputError("not_readable: Zigbee2MQTT knows nothing readable on this device")
+        # Same choice as the device test: the collector's read channel (genBasic, which
+        # every device has), else a readable property, else the basic read. Many battery
+        # sensors (e.g. Aqara) have no readable property at all (user report 2026-12-24).
+        probe = self.probe_for(instance_id, mirror, ieee)
+        if probe is None:
+            raise ApiInputError(
+                "needs_collector: nothing readable on this device; "
+                "it can only be tested with the collector"
+            )
         self._live(instance_id)
         running = self.wake_tests(instance_id).get((instance_id, ieee))
         if running is not None:
@@ -695,13 +701,13 @@ class ActiveTests:
         if self.wake_slots_used() >= limit:
             return Refusal("wake_limit").to_dict()
         s = self.settings
-        bound = s.wake_test_max_s + RADIO_WAIT_S + s.test_answer_timeout_s + LATE_DRAIN_S + 60
+        bound = s.wake_test_max_s + RADIO_WAIT_S + self.query_timeout_s(probe) + LATE_DRAIN_S + 60
         plan = TaskPlan(
             type=TYPE_WAKE_TEST,
             instance_id=instance_id,
             impact=Impact.ACTIVE.value,
-            target={"ieee": ieee, "attribute": attribute, "samples": s.wake_test_samples},
-            run=lambda ctx: self._run_wake(ctx, mirror, ieee, Probe(PROPERTY, attribute)),
+            target={"ieee": ieee, **probe.to_dict(), "samples": s.wake_test_samples},
+            run=lambda ctx: self._run_wake(ctx, mirror, ieee, probe),
             key=f"{TYPE_WAKE_TEST}:{instance_id}:{ieee}",
             max_duration_s=bound * self.time_scale,
         )
@@ -761,6 +767,11 @@ class ActiveTests:
                 quiet = 0.0
                 continue
             answers.append(answer)
+            if _channel_silent(answer):
+                # The read channel stays silent: the next wake-ups ask without it.
+                fallback = self._fallback_probe(instance_id, mirror, ieee)
+                if fallback is not None:
+                    probe = fallback
             samples.append(
                 {
                     **answer.to_dict(),

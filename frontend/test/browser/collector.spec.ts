@@ -376,3 +376,32 @@ for (const width of [360, 390, 768, 1440]) {
         }
     });
 }
+
+for (const width of [360, 390, 768]) {
+    test(`update notice on the overview at ${width} px`, async ({ page }) => {
+        await page.setViewportSize({ width, height: 800 });
+        await page.goto("/azd/?mode=ha&collector=update_available");
+        const band = page.locator(".banner", { hasText: "Neuer Sammler verfügbar" }).first();
+        await expect(band).toBeVisible();
+        const overflow = await page.evaluate(
+            () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        );
+        expect(overflow).toBeLessThanOrEqual(0);
+        const button = band.getByRole("button", { name: /^Auf 0\.0\.55 aktualisieren/ });
+        await expect(button).toBeInViewport({ ratio: 1 });
+        // The button must not cover the text (it did at 360 px before the action wrapped).
+        const text = await band.locator(".grow").boundingBox();
+        const box = await button.boundingBox();
+        expect(text && box).toBeTruthy();
+        if (text && box) {
+            const apart =
+                box.x >= text.x + text.width ||
+                box.x + box.width <= text.x ||
+                box.y >= text.y + text.height ||
+                box.y + box.height <= text.y;
+            expect(apart).toBe(true);
+            expect(text.width).toBeGreaterThan(200);
+        }
+        await band.screenshot({ path: `${SHOTS}/sammler-hinweis-${width}.png` });
+    });
+}

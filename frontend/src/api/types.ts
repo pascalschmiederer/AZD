@@ -232,6 +232,8 @@ export interface DeviceEntry {
     name: string | null;
     nwk: number | null;
     address_changes: number;
+    /** UTC ms of the last new address the collector reported (join, rejoin). */
+    address_since: number | null;
     in_inventory: boolean;
     type: DeviceType | null;
     power_source: string | null;

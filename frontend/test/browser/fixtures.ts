@@ -218,6 +218,7 @@ export function devices(count: number, now: number = NOW): DeviceEntry[] {
             name,
             nwk: 1000 + i,
             address_changes: i === 2 ? 1 : 0,
+            address_since: now - 2 * 86400_000,
             in_inventory: true,
             type: router ? "Router" : "EndDevice",
             power_source: router ? "Mains (single phase)" : "Battery",

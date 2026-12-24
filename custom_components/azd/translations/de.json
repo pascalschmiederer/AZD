@@ -76,7 +76,7 @@
         },
         "data_description": {
           "show_in_sidebar": "Es gibt ein Panel für alle Zigbee2MQTT-Instanzen; die Einstellung gilt für alle. Ausgeblendet bleibt AZD unter der Adresse /azd deines Home Assistant erreichbar.",
-          "coordinator_device": "Das HA-Gerät des Coordinator-Boards, etwa aus seiner eigenen Integration. AZD schlägt dann dessen Diagnose-Entitäten für die Coordinator-Ansicht vor. Leer lassen, wenn du diese Karte nicht willst."
+          "coordinator_device": "Nur für einen Netzwerk-Coordinator mit eigener HA-Integration, z. B. ein SMLIGHT SLZB über die SMLIGHT-Integration: dann dieses Gerät wählen. AZD zeigt dessen Sensoren und Updates (z. B. Verbindung, Laufzeit, Firmware) als Karte „Coordinator-Board“ an. Für einen USB-Stick gibt es meist kein solches Gerät: leer lassen."
         }
       },
       "coordinator": {

@@ -304,8 +304,9 @@ export class AzdTests extends SafeElement {
                 align-items: center;
                 flex-wrap: wrap;
             }
+            /* Text keeps at least 16em; a button that does not fit moves below it (phones). */
             .row .grow {
-                flex: 1;
+                flex: 1 1 16em;
                 min-width: 0;
                 overflow-wrap: anywhere;
             }

@@ -6,6 +6,18 @@ Alle wichtigen Änderungen an AZD für Nutzer. Das Format folgt [Keep a Changelo
 
 ## [Unveröffentlicht]
 
+## [1.0.0-beta.7] - 2026-12-24
+
+### Neu
+
+- **Geräte außerhalb von Zigbee2MQTT:** Die Geräteliste kennzeichnet Geräte, die Zigbee2MQTT nicht kennt, als „Nicht in Zigbee2MQTT“, statt sie als nicht verfügbar zu zeigen. Sie nennt, wann der Sammler zuletzt eine neue Adresse des Geräts gesehen hat, und erklärt über der Liste, was solche Geräte meist sind (entfernte Geräte, die sich weiter anmelden wollen). Ein neuer Filter „Herkunft“ blendet sie ein oder aus.
+
+### Behoben
+
+- **Wake-up-Test von Batteriesensoren ohne lesbaren Wert** (etwa Aqara-Tür- und Fensterkontakte): Er fragt jetzt wie der Gerätetest über den Abfragekanal des Sammlers, statt mit „nichts abrufbar“ abzulehnen.
+- **Handy-Ansicht:** Die System-Einstellungen quetschen Werte nicht mehr in eine buchstabenbreite Spalte; auf schmalen Bildschirmen stehen Bezeichnungen über ihren Werten. Auch der Sammler-Hinweis in der Übersicht, „Weitere Prüfungen“ auf der Testseite, die Bewertungs-Chips neben langen Namen und die Reiter des Geräts passen jetzt auf den Bildschirm. Ein Browser-Test prüft jede Ansicht bei 360 px.
+- Das Feld „Coordinator-Gerät“ unter Konfigurieren → Allgemein sagt jetzt, welches Gerät passt (Netzwerk-Coordinator mit eigener Integration, z. B. SMLIGHT SLZB), und dass es bei einem USB-Stick leer bleibt.
+
 ## [1.0.0-beta.6] - 2026-12-24
 
 ### Neu

@@ -388,6 +388,7 @@ export class AzdDevice extends SafeElement {
             <div>
                 <h2>${name}</h2>
                 <p class="sub muted small">${sub ? `${sub} · ` : ""}${d.ieee}${instance ? ` · ${instance.name}` : ""}</p>
+                ${d.in_inventory ? nothing : html`<p class="sub muted small" data-outside>${i18n.t("devices.outside_title")}</p>`}
                 ${
                     // The map shows the devices of the inventory only (the way back too).
                     d.in_inventory

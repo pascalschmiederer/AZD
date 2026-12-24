@@ -82,6 +82,10 @@ Gezielte Abfragen mit dem Ergebnis je Gerät oder Router.
 
 ### 1. Installieren
 
+[![AZD in HACS in deinem Home Assistant öffnen](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=pascalschmiederer&repository=AZD&category=integration)
+
+Der Knopf öffnet AZD in HACS in deinem eigenen Home Assistant (über my.home-assistant.io); dort **Advanced Zigbee Diagnostics** herunterladen und mit Schritt 2 weitermachen. Oder von Hand:
+
 1. In HACS **⋮ → Benutzerdefinierte Repositories** öffnen, `https://github.com/pascalschmiederer/AZD` als Typ **Integration** hinzufügen und **Advanced Zigbee Diagnostics** herunterladen.
 2. Home Assistant neu starten.
 

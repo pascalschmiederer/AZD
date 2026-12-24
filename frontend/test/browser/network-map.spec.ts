@@ -368,7 +368,17 @@ test("over the collector's table queries the counter moves per router, on the ma
     await expect(bar.getByText(/Router [1-3] von 4/)).toBeVisible();
     await expect(bar.locator("[data-no-progress]")).toHaveCount(0);
     await expect(chip(page)).toContainText(/[1-3]\/4/);
-    await expect(bar.getByText(/Router 3 von 4/)).toBeVisible();
+    // The counter moves on; under load the scan can pass a step between two looks, so
+    // the highest router seen counts, not one exact step.
+    let highest = 0;
+    await expect
+        .poll(async () => {
+            const text = (await bar.textContent()) ?? "";
+            const seen = Number(/Router (\d) von 4/.exec(text)?.[1] ?? 0);
+            highest = Math.max(highest, seen);
+            return highest;
+        })
+        .toBeGreaterThanOrEqual(3);
 });
 
 test("a scan through Zigbee2MQTT says it reports no progress per router, on the map and in the tasks", async ({

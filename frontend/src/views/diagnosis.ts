@@ -80,6 +80,8 @@ export function categoryChip(ctx: AppContext, category: Category): TemplateResul
 export const diagStyles = css`
     .chip.cat {
         white-space: nowrap;
+        /* Beside a long name that wraps, the chip keeps its own height. */
+        align-self: start;
     }
     .chip.cat svg {
         width: 16px;

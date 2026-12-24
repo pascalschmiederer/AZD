@@ -64,18 +64,8 @@ export class AzdSystemStatus extends SafeElement {
                 flex-direction: column;
                 gap: 16px;
             }
-            dl.facts {
-                display: grid;
-                grid-template-columns: minmax(140px, max-content) minmax(0, 1fr);
-                gap: 6px 16px;
-                margin: 0;
-            }
             dl.facts dt {
                 color: var(--secondary-text-color, #727272);
-            }
-            dl.facts dd {
-                margin: 0;
-                overflow-wrap: anywhere;
             }
             .bg-controls {
                 display: flex;

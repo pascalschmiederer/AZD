@@ -1649,3 +1649,40 @@ def test_unknown_device_and_lost_read_are_no_device_failure() -> None:
         assert row["offline_suspected"] is None
 
     _run(body)
+
+
+def test_wake_test_of_a_sensor_without_readable_value_uses_the_read_channel() -> None:
+    """Aqara-like battery sensor without any readable property (user report 2026-12-24):
+    refused without the collector, tested over the read channel with it."""
+    aqara = "0x00124b0000000009"
+    silent = {
+        "ieee_address": aqara,
+        "friendly_name": "Testkontakt Nord",
+        "type": "EndDevice",
+        "power_source": "Battery",
+        "definition": {
+            "model": "M",
+            "vendor": "V",
+            "exposes": [
+                {"type": "binary", "property": "contact", "access": 1},
+            ],
+        },
+    }
+
+    async def body(h: H) -> None:
+        await h.z2m.send("bridge/devices", [*_inventory(), silent], retained=True)
+        _result, code = await h.call("test/wake/start", ieee=aqara)
+        assert code == "invalid_request"  # nothing readable, no collector
+        await _channel_on(h)
+        h.z2m.read_answer = lambda req: [("bridge/azd/response", _response(req))]
+        task_id = await h.start("test/wake/start", ieee=aqara)
+        assert (h.last(task_id)["target"]["query"]) == "collector_read"
+        await h.until(partial(_asleep_now, h, task_id, 1))
+        h.core.services.clock.advance(10)  # type: ignore[attr-defined]
+        await h.z2m.send("Testkontakt Nord", {"contact": True})  # the device wakes up
+        await h.until(partial(_samples, h, task_id, 1))
+        assert [r["ieee"] for r in h.z2m.reads] == [aqara]
+        assert h.z2m.gets == []
+        await h.ok("test/wake/cancel", ieee=aqara)
+
+    _run(body)

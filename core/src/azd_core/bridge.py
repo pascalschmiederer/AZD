@@ -648,6 +648,10 @@ class BridgeMirror:
             "name": device["name"] if device else extras.registry_name,
             "nwk": nwk,
             "address_changes": extras.address_changes,
+            # When the collector last reported a new address (join or rejoin); stored,
+            # so the list reads the same after a restart. Explains devices that
+            # Zigbee2MQTT does not know.
+            "address_since": extras.addresses[-1]["from"] if extras.addresses else None,
             "in_inventory": device is not None,
             "type": inv("type"),
             "power_source": inv("power_source"),

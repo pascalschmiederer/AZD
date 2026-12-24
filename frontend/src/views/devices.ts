@@ -44,6 +44,8 @@ interface ListState {
     availability: string;
     type: string;
     area: string;
+    /** Origin: "" all, "z2m" in the Zigbee2MQTT inventory, "other" seen by the collector only. */
+    origin: string;
     /** Category of the diagnosis (REQUIREMENTS Z. 232). */
     diagnosis: string;
     sort: SortKey;
@@ -56,6 +58,7 @@ const listState: ListState = {
     availability: "",
     type: "",
     area: "",
+    origin: "",
     diagnosis: "",
     sort: "diagnosis",
     descending: false,
@@ -160,6 +163,13 @@ export class AzdDevices extends SafeElement {
             .name-cell a {
                 font-weight: 500;
             }
+            .outside {
+                color: var(--warning-color, #ffa600);
+            }
+            .outside-note {
+                margin: 0 0 8px;
+            }
+            td .sub,
             .name-cell .sub {
                 display: block;
                 font-size: 0.8rem;
@@ -295,6 +305,7 @@ export class AzdDevices extends SafeElement {
             a.localeCompare(b, i18n.language),
         );
         const hasArea = areas.length > 0;
+        const outside = rows.filter((r) => !r.in_inventory).length;
         const shown = this.filterAndSort(rows, rated, (k) => this.sortable(k, hasArea));
         const many = instances.length > 1;
         const s = listState;
@@ -349,6 +360,15 @@ export class AzdDevices extends SafeElement {
                           ])
                         : nothing
                 }
+                ${
+                    outside
+                        ? this.select("origin", s.origin, [
+                              ["", i18n.t("devices.filter.origin_all")],
+                              ["z2m", i18n.t("devices.filter.origin_z2m")],
+                              ["other", i18n.t("devices.filter.origin_other")],
+                          ])
+                        : nothing
+                }
                 ${this.select(
                     "sort",
                     this.sortable(s.sort, hasArea) ? s.sort : "diagnosis",
@@ -373,6 +393,14 @@ export class AzdDevices extends SafeElement {
             <p class="count muted small" aria-live="polite">
                 ${i18n.t("devices.count", { shown: i18n.number(shown.length), total: i18n.number(rows.length) })}
             </p>
+            ${
+                // Devices only the collector saw look broken without a word why (user question 2026-12-24).
+                outside
+                    ? html`<p class="outside-note muted small" data-outside-note>
+                          ${outside === 1 ? i18n.t("devices.outside_note_one") : i18n.t("devices.outside_note", { count: i18n.number(outside) })}
+                      </p>`
+                    : nothing
+            }
             <azd-card>
                 ${
                     shown.length === 0 && rows.length > 0
@@ -411,7 +439,16 @@ export class AzdDevices extends SafeElement {
             },
             many && col("instance", (row) => row.instance.name),
             hasArea && col("area", (row) => row.area ?? missing(i18n)),
-            col("type", (row) => typeText(i18n, row.type)),
+            col("type", (row) =>
+                row.in_inventory
+                    ? typeText(i18n, row.type)
+                    : html`<span class="outside" title=${i18n.t("devices.outside_title")}>${i18n.t("devices.outside")}</span>
+                          ${
+                              row.address_since !== null && row.address_since !== undefined
+                                  ? html`<span class="sub">${i18n.t("devices.outside_since", { time: i18n.ago(row.address_since) })}</span>`
+                                  : nothing
+                          }`,
+            ),
             col(
                 "availability",
                 (row) =>
@@ -504,7 +541,7 @@ export class AzdDevices extends SafeElement {
     }
 
     private clearFilters(): void {
-        Object.assign(listState, { availability: "", type: "", area: "", diagnosis: "" });
+        Object.assign(listState, { availability: "", type: "", area: "", origin: "", diagnosis: "" });
         this.clearSearch();
     }
 
@@ -524,6 +561,8 @@ export class AzdDevices extends SafeElement {
                 if (a !== s.availability) return false;
             }
             if (s.type && r.type !== s.type) return false;
+            if (s.origin === "z2m" && !r.in_inventory) return false;
+            if (s.origin === "other" && r.in_inventory) return false;
             // Without ratings (still loading or failed) the diagnosis filter hides nothing.
             if (rated && s.diagnosis && r.category !== s.diagnosis) return false;
             if (s.area === "\u0000" && r.area) return false;
