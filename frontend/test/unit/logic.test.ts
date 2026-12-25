@@ -150,6 +150,25 @@ test("a change pushed while a request is on its way is read once more, not lost"
     assert.equal(calls, 3);
 });
 
+test("data that changed while no view showed it is read again when shown", async () => {
+    let calls = 0;
+    const source = new Source("list", async () => ++calls);
+    const stop = source.onChange(() => {});
+    await source.refresh();
+    stop();
+    // Nothing changed: showing it again costs no request.
+    source.onChange(() => {})();
+    assert.equal(calls, 1);
+    source.expire();
+    assert.equal(calls, 1);
+    const close = source.onChange(() => {});
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    assert.equal(source.state.data, 2);
+    close();
+    source.onChange(() => {})();
+    assert.equal(calls, 2);
+});
+
 test("the last known state is versioned, bounded and shown as outdated", () => {
     const kv = new MemoryKv();
     const status = { version: "x", instances: [], storage: {}, mode: "production", api_version: 1, started: true };

@@ -1165,6 +1165,8 @@ def test_removed_device_closes_its_disturbance_and_old_ones_block_stable(
     assert disturbed["stable"] is False
     # Beyond the reach of the events the device and its level still come from the track.
     assert disturbed["open"][0]["devices"] == {"warning": [], "critical": [ieee]}
+    # Whatever period a page shows, these ratings use the period of the engine.
+    assert disturbed["rating_period"] == "24h"
     assert [(e.details["from_level"], e.details["to_level"]) for e in events] == [
         ("normal", "critical"),
         ("critical", "normal"),

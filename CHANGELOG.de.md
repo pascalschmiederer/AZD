@@ -6,6 +6,27 @@ Alle wichtigen Änderungen an AZD für Nutzer. Das Format folgt [Keep a Changelo
 
 ## [Unveröffentlicht]
 
+## [1.0.0-beta.10] - 2026-12-25
+
+### Neu
+
+- **Geräte außerhalb von Zigbee2MQTT ausblenden:** Ein Schalter unter Einstellungen → Instanzen lässt sie in allen Listen und Zählungen weg. Aufgezeichnet werden sie weiter, und die Geräteliste nennt, wie viele ausgeblendet sind.
+
+### Geändert
+
+- **Seite „Tests“:** Alle drei Testarten nutzen dieselbe Geräteliste mit Suche, und „Test starten“ steht immer an derselben Stelle. Es ist kein Gerät mehr vorgewählt; Geräte ohne Namen stehen am Ende.
+- **„Firmware-Vergleich“:** Statt zweier Zeitpunkte genügt „Update am“. Das Feld ist immer ausgefüllt, und eine Fehlermeldung kommt erst nach „Vergleichen“.
+- Hilfetexte sind an 26 Stellen deutlich kürzer.
+- „MQTT verbunden seit“ und „offline seit“ nennen den Zeitpunkt statt „seit vor 3 Stunden“.
+
+### Behoben
+
+- Seiten zeigen beim erneuten Öffnen den aktuellen Stand, auch wenn sich etwas geändert hat, während sie geschlossen waren.
+- Nach dem Bestätigen eines Tests wechselt AZD zuverlässig zur Seite des Tests. Vorher sprang die Ansicht manchmal gleich wieder zurück.
+- **Übersicht, „Gerade gestört“:** Die Links („2 Geräte mit Warnung“) führen zu genau diesen Geräten. Vorher war die Liste oft leer, weil die Kachel die laufende Bewertung über 24 Stunden zählt, die Diagnose aber den oben gewählten Zeitraum.
+- Die Zeitachse der Antwortzeiten nennt bei gut einem Tag auch die Uhrzeit, statt mehrmals dasselbe Datum.
+- „Aktive Router“ sind nach der Zahl der Geräte sortiert, die auch die Balken zeigen.
+
 ## [1.0.0-beta.9] - 2026-12-25
 
 1.0.0-beta.8 wurde nicht veröffentlicht; alle Änderungen stehen hier.

@@ -554,7 +554,7 @@ export class AzdOverview extends SafeElement {
                     mdiMessageOutline,
                     i18n.t("infra.mqtt"),
                     html`${this.badge(mqttFact(instance))}
-                    ${note(connection?.connected && connection.since && instance.transport !== "replay" ? i18n.t("infra.since", { time: i18n.ago(connection.since, now) }) : connection?.message)}`,
+                    ${note(connection?.connected && connection.since && instance.transport !== "replay" ? i18n.t("infra.since", { time: i18n.dateTime(connection.since) }) : connection?.message)}`,
                 )}
                 ${row(
                     mdiLayersOutline,

@@ -143,6 +143,16 @@ class FakeServer {
         };
     }
 
+    /** Setting outside_devices: devices outside Zigbee2MQTT are left out. */
+    hideOutside = false;
+    private shownDevices() {
+        return this.hideOutside ? this.deviceList.filter((d) => d.in_inventory) : this.deviceList;
+    }
+    private engineSettings() {
+        const value = this.hideOutside ? "hide" : "show";
+        return { effective: { outside_devices: { value, source: this.hideOutside ? "configured" : "default" } } };
+    }
+
     async answer(command: string, params: Record<string, unknown>): Promise<unknown> {
         this.calls[command] = (this.calls[command] ?? 0) + 1;
         await new Promise((resolve) => setTimeout(resolve, 20));
@@ -186,10 +196,17 @@ class FakeServer {
                     i.collector_install = this.collector.statusFor(i.id, i.ingest.last_batch_at !== null);
                 if (query.get("infra") === "copy" && home?.collector_install)
                     home.collector_install.other_copies = ["azd_collector_alt.js"];
+                if (home && this.hideOutside) home.hidden_devices = this.deviceList.length - this.shownDevices().length;
                 return this.infra.decorate(result);
             }
             case "device/list":
-                return params.instance_id === HOME ? this.deviceList : [];
+                return params.instance_id === HOME ? this.shownDevices() : [];
+            case "diagnostics/engine/update":
+                this.sent.push({ command, params });
+                this.hideOutside = (params.settings as Record<string, unknown>).outside_devices === "hide";
+                return this.engineSettings();
+            case "diagnostics/engine":
+                return this.engineSettings();
             case "device/get": {
                 const entry =
                     this.deviceList.find((d) => d.ieee === params.ieee) ??
@@ -253,7 +270,7 @@ class FakeServer {
                 if (HISTORY_COMMANDS.has(command))
                     return deviceHistory(params, this.deviceList, Date.UTC(2026, 11, 22, 18, 30));
                 if (DIAGNOSIS_COMMANDS.has(command))
-                    return this.diagnosis.answer(command, params, this.deviceList, Date.UTC(2026, 11, 22, 18, 30));
+                    return this.diagnosis.answer(command, params, this.shownDevices(), Date.UTC(2026, 11, 22, 18, 30));
                 if (ROUTING_COMMANDS.has(command))
                     return this.routing.answer(command, params, this.deviceList, Date.UTC(2026, 11, 22, 18, 30));
                 if (METRICS_COMMANDS.has(command))

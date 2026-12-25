@@ -13,7 +13,7 @@ import {
     type Evaluation,
     type ProfileInfo,
 } from "../api/diagnosis-types.ts";
-import type { MetricPeriod } from "../api/metrics-types.ts";
+import type { MetricPeriod, OpenDisturbance, SummaryResult } from "../api/metrics-types.ts";
 import type { RoutersResult } from "../api/routing-types.ts";
 import type { InstanceStatus } from "../api/types.ts";
 import { backdropClose } from "../components/backdrop.ts";
@@ -59,6 +59,11 @@ import { zerostackDevice, zerostackNotes, zerostackNotesOf } from "./zerostack.t
 
 /** Rows shown per group before "Mehr anzeigen". */
 export const GROUP_LIMIT = 5;
+/** Filters of the devices held open by the running rating, with their level. */
+const OPEN_LEVELS: Partial<Record<string, "warning" | "critical">> = {
+    "open-warning": "warning",
+    "open-critical": "critical",
+};
 const GROUPS: Group[] = ["attention", "watch", "insufficient", "ok"];
 
 const CATEGORY_ICONS: Record<Category, string> = {
@@ -519,12 +524,55 @@ export class AzdDiagnosis extends SafeElement {
         </nav>`;
     }
 
+    /**
+     * Devices the running rating holds open at the level of the filter, the same source
+     * as "Gerade gestört" on the overview; ``null`` with a category or without filter.
+     */
+    private openDevices(rows: Row[]): { keys: Set<string>; period: MetricPeriod | null } | null {
+        const level = OPEN_LEVELS[this.route.filter ?? ""];
+        if (!level) return null;
+        const keys = new Set<string>();
+        let period: MetricPeriod | null = null;
+        for (const id of new Set(rows.map((r) => r.instance.id))) {
+            const stable = this.watch(
+                this.ctx.store.query<SummaryResult>("stats/summary", {
+                    instance_id: id,
+                    period: this.period,
+                    include_devices: false,
+                }),
+            ).data?.network?.stable_since;
+            period ??= (stable?.rating_period as MetricPeriod | null | undefined) ?? null;
+            for (const item of (stable?.open as OpenDisturbance[] | undefined) ?? [])
+                if (item.type === "device_rating") for (const ieee of item.devices[level]) keys.add(`${id}/${ieee}`);
+        }
+        return { keys, period };
+    }
+
+    private renderFilterNote(open: { period: MetricPeriod | null } | null): TemplateResult | typeof nothing {
+        const { i18n } = this.ctx;
+        const filter = this.route.filter;
+        if (!filter) return nothing;
+        const level = OPEN_LEVELS[filter];
+        const text = level
+            ? i18n.t("diag.filtered_open", {
+                  category: i18n.t(`diag.category.${level}`),
+                  period: i18n.t(`metrics.period.short.${open?.period ?? "24h"}`),
+              })
+            : i18n.t("diag.filtered", { category: i18n.t(`diag.category.${filter}`) });
+        return html`<p class="filter-note">
+            ${text} ${appLink(this.ctx, { view: "diagnosis", stop: "devices" }, i18n.t("diag.filter_clear"))}
+        </p>`;
+    }
+
     private renderList(rows: Row[], many: boolean): TemplateResult {
         const { i18n } = this.ctx;
         const filter = this.route.filter;
+        const open = this.openDevices(rows);
         const needle = ui.search.trim().toLowerCase();
         const visible = rows.filter((r) => {
-            if (filter && r.device.category !== filter) return false;
+            if (open) {
+                if (!open.keys.has(`${r.instance.id}/${r.device.ieee}`)) return false;
+            } else if (filter && r.device.category !== filter) return false;
             if (!needle) return true;
             const hay = [r.device.name, r.device.ieee, many ? r.instance.name : ""].join(" ").toLowerCase();
             return hay.includes(needle);
@@ -534,14 +582,7 @@ export class AzdDiagnosis extends SafeElement {
             rows: visible.filter((r) => groupOf(r.device.category) === group),
         })).filter((g) => g.rows.length > 0);
         return html`
-            ${
-                filter
-                    ? html`<p class="filter-note">
-                          ${i18n.t("diag.filtered", { category: i18n.t(`diag.category.${filter}`) })}
-                          ${appLink(this.ctx, { view: "diagnosis", stop: "devices" }, i18n.t("diag.filter_clear"))}
-                      </p>`
-                    : nothing
-            }
+            ${this.renderFilterNote(open)}
             <div class="search-wrap">
                 <azd-icon .path=${mdiMagnify}></azd-icon>
                 <input

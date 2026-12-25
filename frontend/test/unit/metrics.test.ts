@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import type { Metric, SeriesPoint } from "../../src/api/metrics-types.ts";
-import { segments, valueAxis } from "../../src/components/chart-scale.ts";
+import { segments, timeLabels, valueAxis } from "../../src/components/chart-scale.ts";
 import { Translator } from "../../src/i18n.ts";
 import { disturbanceParts, originText, reasonText, shortTime, showMetric } from "../../src/views/metric-format.ts";
 
@@ -118,8 +118,8 @@ test("while disturbed, stable since names what is open and leads there", () => {
     assert.deepEqual(
         shown.parts?.map((p) => [p.sep, p.text, p.route]),
         [
-            ["", "2 Geräte mit Warnung", { view: "diagnosis", stop: "devices", filter: "warning" }],
-            [", ", "1 kritisch", { view: "diagnosis", stop: "devices", filter: "critical" }],
+            ["", "2 Geräte mit Warnung", { view: "diagnosis", stop: "devices", filter: "open-warning" }],
+            [", ", "1 kritisch", { view: "diagnosis", stop: "devices", filter: "open-critical" }],
             [" · ", "Coordinator reagiert nicht", { view: "diagnosis", stop: "coordinator" }],
         ],
     );
@@ -165,4 +165,17 @@ test("the value axis ends on a round number above the highest value", () => {
     assert.deepEqual(valueAxis(0), { top: 10, step: 2.5 });
     const { top, step } = valueAxis(4321);
     assert.ok(top >= 4321 && top / step <= 5);
+});
+
+test("time axis: no label twice in a row, the date where a day begins", () => {
+    const hour = 3_600_000;
+    const start = new Date(2026, 11, 24, 21, 0).getTime();
+    const ticks = Array.from({ length: 10 }, (_, i) => start + i * 3 * hour);
+    const labels = timeLabels(ticks, 3 * hour, true, "de");
+    assert.deepEqual(labels.slice(0, 4), ["24.12. 21:00", "25.12.", "03:00", "06:00"]);
+    for (const [i, label] of labels.entries()) assert.notEqual(label, labels[i + 1]);
+    // Up to a day the clock is enough; from a day per tick on, the date.
+    assert.equal(timeLabels(ticks, 3 * hour, false, "de")[0], "21:00");
+    const days = Array.from({ length: 3 }, (_, i) => new Date(2026, 11, 20 + i).getTime());
+    assert.deepEqual(timeLabels(days, 24 * hour, true, "de"), ["20.12.", "21.12.", "22.12."]);
 });

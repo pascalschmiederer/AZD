@@ -81,6 +81,8 @@ export interface InstanceStatus {
     transport: string | null;
     connection: TransportStateInfo | null;
     devices: number;
+    /** Devices outside Zigbee2MQTT left out by the setting (absent on older cores). */
+    hidden_devices?: number;
     ingest: IngestStats;
     capabilities: Capability[];
     /** Judgement of the collector stream by the core (absent on older cores). */

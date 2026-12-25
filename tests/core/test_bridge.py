@@ -17,11 +17,12 @@ import pytest
 from azd_core.api import ApiEvent, ApiRequest, CommandKind
 from azd_core.bridge import MAX_DEVICES, BridgeMirror, battery_low, parse_last_seen
 from azd_core.config import CONFIG_SCHEMA_VERSION, parse_config
+from azd_core.model import DeviceKey
 from azd_core.ports import InboundMessage
 from azd_core.runtime import Core, _collector_state
 from azd_testing import RecordingTransport
 
-from .conftest import INSTANCE_ID, READER, CoreFactory
+from .conftest import INSTANCE_ID, READER, WRITER, CoreFactory, make_config
 
 ROOT = Path(__file__).resolve().parents[2]
 RECORDING = ROOT / "realdaten" / "zigbee2mqtt-20261222T151043Z.jsonl"
@@ -542,3 +543,68 @@ def test_status_judges_the_collector_in_the_core(make_core: CoreFactory) -> None
     core = make_core()
     status = core.status()
     assert all(i["collector"]["state"] == "none" for i in status["instances"])
+
+
+def test_devices_outside_zigbee2mqtt_can_be_hidden_everywhere(make_core: CoreFactory) -> None:
+    ghost = "0x00124b00000000aa"
+
+    async def body(h: Harness) -> None:
+        async def choose(value: str | None) -> None:
+            response = await h.core.api.handle(
+                ApiRequest(
+                    "1", "diagnostics/engine/update", {"settings": {"outside_devices": value}}
+                ),
+                WRITER,
+            )
+            assert response.error is None, response.error
+
+        async def seen() -> list[set[str]]:
+            listed = await h.call("device/list", instance_id=INSTANCE_ID)
+            rated = await h.call("diagnostics/evaluate", instance_id=INSTANCE_ID)
+            stats = await h.call("stats/summary", instance_id=INSTANCE_ID)
+            assert sum(rated["counts"].values()) == len(rated["devices"])
+            return [
+                {d["ieee"] for d in listed if d["type"] != "Coordinator"},
+                {d["ieee"] for d in rated["devices"]},
+                {d["ieee"] for d in stats["devices"]},
+            ]
+
+        async def status() -> dict[str, Any]:
+            result: dict[str, Any] = (await h.call("system/status"))["instances"][0]
+            return result
+
+        await h.core.storage_ready()
+        h.core.identities.ensure(DeviceKey(INSTANCE_ID, ghost))
+        assert await seen() == [{SENSOR, ROUTER, ghost}] * 3
+        shown = await status()
+        assert shown["hidden_devices"] == 0
+        await choose("hide")
+        assert await seen() == [{SENSOR, ROUTER}] * 3
+        hidden = await status()
+        assert hidden["hidden_devices"] == 1
+        assert hidden["devices"] == shown["devices"] - 1
+        # Still recorded, and its page answers by address.
+        assert DeviceKey(INSTANCE_ID, ghost) in h.core.identities.devices(INSTANCE_ID)
+        details = await h.call("device/get", instance_id=INSTANCE_ID, ieee=ghost)
+        assert details["in_inventory"] is False
+        # Known to Zigbee2MQTT again: it is no outside device any more.
+        await h.send("bridge/devices", [*_inventory(), _device(ghost, "Neu", "Router", None)])
+        assert ghost in (await seen())[0]
+        await h.send("bridge/devices", _inventory())
+        await choose(None)
+        assert ghost in (await seen())[0]
+
+    _run(make_core, body)
+
+
+def test_nothing_is_hidden_before_the_inventory_arrives(make_core: CoreFactory) -> None:
+    async def main() -> None:
+        raw = make_config().to_dict()
+        raw["diagnostics"] = {"engine": {"outside_devices": "hide"}}
+        h = Harness(make_core(config=parse_config(raw)))
+        await h.core.start()
+        h.core.identities.ensure(DeviceKey(INSTANCE_ID, SENSOR))
+        assert h.core.hidden_devices(INSTANCE_ID) == set()
+        await h.core.stop()
+
+    asyncio.run(main())

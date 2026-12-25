@@ -152,10 +152,14 @@ test("while disturbed, stable since names what is open and leads there", async (
     await expect(card).toContainText("2 Geräte mit Warnung, 1 kritisch · Coordinator reagiert nicht · seit 22.12.26");
     await expect(card).not.toContainText("Eine Störung ist noch offen");
     await card.getByRole("link", { name: "2 Geräte mit Warnung" }).click();
-    await expect(page).toHaveURL(/\/azd\/diagnosis\/devices\/warning(\?|$)/);
+    await expect(page).toHaveURL(/\/azd\/diagnosis\/devices\/open-warning(\?|$)/);
+    // The list holds exactly the devices the link counted, whatever period is chosen.
+    await expect(page.getByText("Laufende Bewertung (letzte 24 h): Warnung.")).toBeVisible();
+    await expect(page.locator("azd-diagnosis a.row")).toHaveCount(2);
     await page.goBack();
     await tile(page, "stable_since").getByRole("link", { name: "1 kritisch" }).click();
-    await expect(page).toHaveURL(/\/azd\/diagnosis\/devices\/critical(\?|$)/);
+    await expect(page).toHaveURL(/\/azd\/diagnosis\/devices\/open-critical(\?|$)/);
+    await expect(page.locator("azd-diagnosis a.row")).toHaveCount(1);
     await page.goBack();
     await tile(page, "stable_since").getByRole("link", { name: "Coordinator reagiert nicht" }).click();
     await expect(page).toHaveURL(/\/azd\/diagnosis\/coordinator(\?|$)/);

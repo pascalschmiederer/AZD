@@ -28,6 +28,8 @@ export class Source<T> {
     private followUp: Promise<void> | null = null;
     private readonly listeners = new Set<() => void>();
     private generation = 0;
+    /** The data changed while no view showed it (see ``expire``). */
+    private outdated = false;
 
     readonly name: string;
     private readonly load: () => Promise<T>;
@@ -44,6 +46,8 @@ export class Source<T> {
     }
 
     onChange(listener: () => void): () => void {
+        // Shown again after a change nobody was watching: read it now, not at the next push.
+        if (this.outdated && this.listeners.size === 0) void this.refresh(true);
         this.listeners.add(listener);
         return () => {
             this.listeners.delete(listener);
@@ -59,6 +63,7 @@ export class Source<T> {
      * reload (e.g. a map scan that ended while the map was being read stays "running").
      */
     refresh(changed = false): Promise<void> {
+        this.outdated = false;
         if (this.inflight) {
             if (!changed) return this.inflight;
             if (!this.followUp) {
@@ -109,8 +114,14 @@ export class Source<T> {
         if (this.value.data !== undefined && !this.value.stale) this.update({ stale: true });
     }
 
+    /** The data changed while no view shows it: read it again once one does. */
+    expire(): void {
+        this.outdated = true;
+    }
+
     /** Forget pending answers (panel detached). */
     reset(): void {
+        this.outdated = false;
         this.generation += 1;
         this.inflight = null;
         this.followUp = null;

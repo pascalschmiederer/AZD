@@ -85,6 +85,13 @@ const DIAGNOSTICS_COMMANDS: ReadonlySet<string> = new Set([
     // Weak lines follow the profiles' min_lqi.
     "network_map/get",
 ]);
+/** Answers that follow the setting which devices count (engine setting outside_devices). */
+const DEVICE_SELECTION: ReadonlySet<string> = new Set([
+    "device/list",
+    "stats/summary",
+    "routing/routers",
+    "diagnostics/engine",
+]);
 /** How often the system status is read while the page is visible. */
 export const STATUS_INTERVAL_MS = 15_000;
 /** Coming back to the page reads everything again at most this often (tab and focus together). */
@@ -199,6 +206,7 @@ export class Store {
             this.dirty.clear();
             for (const source of due) {
                 if (source === this.status || source.watched) void source.refresh(true);
+                else source.expire();
             }
         }, PUSH_BATCH_MS);
     }
@@ -332,6 +340,8 @@ export class Store {
             const info = source as unknown as { command: string; params: Record<string, unknown> };
             return DIAGNOSTICS_COMMANDS.has(info.command) && (!instanceId || info.params.instance_id === instanceId);
         });
+        // Settings for every instance may hide devices from all lists and counts.
+        if (!instanceId) due.push(this.status, ...this.queriesFor(DEVICE_SELECTION));
         this.markDirty(due);
     }
 
@@ -378,6 +388,7 @@ export class Store {
     /** Read every source again; each one reports its own result. */
     async refreshAll(): Promise<void> {
         // Back from a lost link or a hidden page: changes may have been missed meanwhile.
+        for (const source of this.queries.values()) if (!source.watched) source.expire();
         await Promise.all(this.sources.map((source) => source.refresh(true)));
     }
 

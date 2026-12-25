@@ -46,6 +46,13 @@ def _known_devices(core: Core, instance_id: str) -> set[str]:
     }
 
 
+def without_devices(result: Mapping[str, Any], hidden: set[str]) -> dict[str, Any]:
+    """A statistics answer without the series of ``hidden`` devices."""
+    if not hidden:
+        return dict(result)
+    return {**result, "series": [s for s in result["series"] if s["ieee"] not in hidden]}
+
+
 def _capabilities(core: Core, instance_id: str) -> tuple[dict[str, str], Any]:
     """Capability states and ingest counters of the instance from ``system/status``."""
     status = next((i for i in core.status()["instances"] if i["id"] == instance_id), None)
@@ -72,6 +79,11 @@ async def _summary(core: Core, params: Mapping[str, Any]) -> dict[str, Any]:
         if ieee not in known and not result["series"]:
             raise ApiNotFoundError(f"unknown device {ieee}")
         known = {ieee}
+    else:
+        # Asked for by address a hidden device still answers.
+        hidden = core.hidden_devices(instance_id)
+        known -= hidden
+        result = without_devices(result, hidden)
     # Missing reports and "stable since" come from the diagnosis engine; both
     # need the present, so only for periods ending now.
     now = core.services.clock.now_ms()

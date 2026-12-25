@@ -2,26 +2,32 @@
 """Keep every version string of the project in step with the ``VERSION`` file.
 
 ``VERSION`` in the repository root is the single source of truth (see AGENTS.md).
-It holds ``MAJOR.MINOR.PATCH`` or a pre-release ``MAJOR.MINOR.PATCH-beta.N`` (SemVer).
+The internal repository carries the next public version with a development counter:
+``X.Y.Z-beta.N.devM`` while the next release is a beta, ``X.Y.Z-devM`` while it is
+stable. A public release drops the counter (``X.Y.Z-beta.N`` or ``X.Y.Z``, the tag
+``v<version>`` in the public repository ``../AZD``).
 
 Usage::
 
     python3 scripts/version.py check            # exit 1 if any target differs
     python3 scripts/version.py sync             # write VERSION into every target
-    python3 scripts/version.py bump [part]      # part: patch (default), minor, major
-    python3 scripts/version.py beta <part>      # start a beta of the next version: X.Y.Z-beta.1
-    python3 scripts/version.py beta             # next beta of the current one: -beta.N+1
-    python3 scripts/version.py release          # drop the beta suffix: X.Y.Z-beta.N -> X.Y.Z
+    python3 scripts/version.py bump             # next development build (before every commit)
+    python3 scripts/version.py beta <part>      # develop the first beta of the next
+                                                # patch, minor or major version
+    python3 scripts/version.py stable           # develop the stable release of this version
 
-``bump`` refuses to run on a beta; use ``beta`` or ``release`` there.
+``bump`` counts ``devM`` up. Once the public repository has the tag of the version under
+development, it moves on to the next one: after ``v1.0.0-beta.8`` to ``1.0.0-beta.9.dev1``,
+after ``v1.0.0`` to ``1.0.1-dev1``.
 
 Targets are listed in ``TARGETS``. Python packages get the normalised PEP 440 form
-(``X.Y.ZbN``), every other target the SemVer form from ``VERSION``.
+(``X.Y.ZbN.devM``, ``X.Y.Z.devM``), every other target the SemVer form from ``VERSION``.
 """
 
 from __future__ import annotations
 
 import re
+import subprocess
 import sys
 from collections.abc import Callable
 from pathlib import Path
@@ -29,8 +35,13 @@ from typing import NamedTuple
 
 ROOT = Path(__file__).resolve().parents[1]
 VERSION_FILE = ROOT / "VERSION"
-SEMVER = re.compile(r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-beta\.([1-9]\d*))?$")
+SEMVER = re.compile(
+    r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)"
+    r"(?:-beta\.([1-9]\d*)(?:\.dev([1-9]\d*))?|-dev([1-9]\d*))?$"
+)
 PARTS = ("patch", "minor", "major")
+#: Public repository whose tags mark released versions.
+PUBLIC = ROOT.parent / "AZD"
 
 
 class Target(NamedTuple):
@@ -43,39 +54,86 @@ class Target(NamedTuple):
     render: Callable[[str], str]
 
 
-def parse(version: str) -> tuple[int, int, int, int | None]:
-    """Split ``X.Y.Z`` or ``X.Y.Z-beta.N`` into numbers; ``N`` is None for a release."""
+def parse_dev(version: str) -> tuple[int, int, int, int | None, int | None]:
+    """Split a version into numbers; beta and development counter are None if absent."""
     found = SEMVER.match(version)
     if not found:
-        raise ValueError(f"VERSION does not hold MAJOR.MINOR.PATCH[-beta.N]: {version!r}")
-    major, minor, patch, beta = found.groups()
-    return int(major), int(minor), int(patch), int(beta) if beta else None
+        raise ValueError(
+            "VERSION does not hold MAJOR.MINOR.PATCH[-beta.N][.devM] or MAJOR.MINOR.PATCH-devM: "
+            f"{version!r}"
+        )
+    major, minor, patch, beta, beta_dev, dev = found.groups()
+    counter = beta_dev or dev
+    return (
+        int(major),
+        int(minor),
+        int(patch),
+        int(beta) if beta else None,
+        int(counter) if counter else None,
+    )
 
 
-def format_version(major: int, minor: int, patch: int, beta: int | None = None) -> str:
-    """Inverse of :func:`parse`: the SemVer form used in ``VERSION``."""
-    base = f"{major}.{minor}.{patch}"
-    return base if beta is None else f"{base}-beta.{beta}"
+def parse(version: str) -> tuple[int, int, int, int | None]:
+    """Split a public ``X.Y.Z`` or ``X.Y.Z-beta.N``; ``N`` is None for a release."""
+    major, minor, patch, beta, dev = parse_dev(version)
+    if dev is not None:
+        raise ValueError(f"not a public version (development counter): {version!r}")
+    return major, minor, patch, beta
+
+
+def format_version(
+    major: int, minor: int, patch: int, beta: int | None = None, dev: int | None = None
+) -> str:
+    """Inverse of :func:`parse_dev`: the SemVer form used in ``VERSION``."""
+    text = f"{major}.{minor}.{patch}"
+    if beta is not None:
+        text += f"-beta.{beta}"
+    if dev is not None:
+        text += f".dev{dev}" if beta is not None else f"-dev{dev}"
+    return text
+
+
+def public_form(version: str) -> str:
+    """The public version a development version leads to (counter dropped)."""
+    major, minor, patch, beta, _dev = parse_dev(version)
+    return format_version(major, minor, patch, beta)
 
 
 def semver(version: str) -> str:
     """SemVer form (HA manifest via AwesomeVersion, npm, collector): unchanged."""
-    parse(version)
+    parse_dev(version)
     return version
 
 
 def pep440(version: str) -> str:
-    """Normalised PEP 440 form for Python packages: ``X.Y.Z-beta.N`` -> ``X.Y.ZbN``."""
-    major, minor, patch, beta = parse(version)
-    base = f"{major}.{minor}.{patch}"
-    return base if beta is None else f"{base}b{beta}"
+    """Normalised PEP 440 form: ``X.Y.Z-beta.N.devM`` -> ``X.Y.ZbN.devM``."""
+    major, minor, patch, beta, dev = parse_dev(version)
+    text = f"{major}.{minor}.{patch}"
+    if beta is not None:
+        text += f"b{beta}"
+    if dev is not None:
+        text += f".dev{dev}"
+    return text
 
 
 def read_version() -> str:
     """Return the version from ``VERSION`` after validating its format."""
     version = VERSION_FILE.read_text(encoding="utf-8").strip()
-    parse(version)
+    parse_dev(version)
     return version
+
+
+def public_tags() -> set[str]:
+    """Tags of the public repository; empty if it is missing or not readable."""
+    if not (PUBLIC / ".git").exists():
+        return set()
+    result = subprocess.run(
+        ["git", "-C", str(PUBLIC), "tag", "--list", "v*"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return set(result.stdout.split()) if result.returncode == 0 else set()
 
 
 def _pattern_target(relative: str, pattern: str, render: Callable[[str], str] = semver) -> Target:
@@ -168,38 +226,39 @@ def _next_release(major: int, minor: int, patch: int, part: str) -> tuple[int, i
     raise ValueError(f"unknown part {part!r}; use patch, minor or major")
 
 
-def bump(part: str = "patch") -> str:
-    """Raise one part of a release version, reset the lower parts, sync and return it."""
-    major, minor, patch, beta = parse(read_version())
+def bump() -> str:
+    """Next development build; after the public release of the target, the next target."""
+    major, minor, patch, beta, dev = parse_dev(read_version())
+    released = f"v{format_version(major, minor, patch, beta)}" in public_tags()
+    if dev is not None and not released:
+        return _set_version(format_version(major, minor, patch, beta, dev + 1))
     if beta is not None:
-        raise ValueError("VERSION is a beta; use 'beta' for the next beta or 'release'")
-    return _set_version(format_version(*_next_release(major, minor, patch, part)))
+        return _set_version(format_version(major, minor, patch, beta + 1, 1))
+    return _set_version(format_version(major, minor, patch + 1, None, 1))
 
 
-def start_beta(part: str | None = None) -> str:
-    """Start ``-beta.1`` of the next version (``part`` given) or count the beta up."""
-    major, minor, patch, beta = parse(read_version())
+def start_beta(part: str) -> str:
+    """Develop ``-beta.1`` of the next patch, minor or major version."""
+    major, minor, patch, beta, dev = parse_dev(read_version())
+    if part == "patch" and beta is None and dev is not None:
+        # X.Y.Z-devM already develops the next patch version: its beta comes first.
+        return _set_version(format_version(major, minor, patch, 1, 1))
+    return _set_version(format_version(*_next_release(major, minor, patch, part), 1, 1))
+
+
+def stable() -> str:
+    """Develop the stable release of the version whose betas are under way."""
+    major, minor, patch, beta, dev = parse_dev(read_version())
     if beta is None:
-        if part is None:
-            raise ValueError("VERSION is a release; give patch, minor or major for the beta")
-        return _set_version(format_version(*_next_release(major, minor, patch, part), 1))
-    if part is not None:
-        raise ValueError("VERSION is already a beta; use 'beta' without part or 'release'")
-    return _set_version(format_version(major, minor, patch, beta + 1))
-
-
-def release() -> str:
-    """Turn ``X.Y.Z-beta.N`` into the release ``X.Y.Z``."""
-    major, minor, patch, beta = parse(read_version())
-    if beta is None:
-        raise ValueError("VERSION is not a beta; use 'bump' for a new release")
-    return _set_version(format_version(major, minor, patch))
+        raise ValueError("VERSION already leads to a stable release")
+    return _set_version(format_version(major, minor, patch, None, (dev or 0) + 1))
 
 
 def main(argv: list[str]) -> int:
     """Command line entry point."""
-    commands = {"check", "sync", "bump", "beta", "release"}
-    if not argv or argv[0] not in commands or len(argv) > (2 if argv[0] in {"bump", "beta"} else 1):
+    commands = {"check", "sync", "bump", "beta", "stable"}
+    arity = {"beta": 2}
+    if not argv or argv[0] not in commands or len(argv) != arity.get(argv[0], 1):
         print(__doc__, file=sys.stderr)
         return 2
     command, args = argv[0], argv[1:]
@@ -216,11 +275,11 @@ def main(argv: list[str]) -> int:
         return 0
     try:
         if command == "bump":
-            version = bump(*args)
+            version = bump()
         elif command == "beta":
-            version = start_beta(*args)
+            version = start_beta(args[0])
         else:
-            version = release()
+            version = stable()
     except ValueError as error:
         print(f"Error: {error}", file=sys.stderr)
         return 2

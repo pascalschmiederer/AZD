@@ -65,7 +65,7 @@ export function shortTime(i18n: Translator, ms: number, now: number = Date.now()
 
 /**
  * The open disturbances of "stabil seit" in words, each leading to where it is seen:
- * "2 Geräte mit Warnung, 1 kritisch" to the diagnosis filtered to that level, an
+ * "2 Geräte mit Warnung, 1 kritisch" to the diagnosis with exactly these devices, an
  * infrastructure incident ("Coordinator reagiert nicht") to the coordinator stop.
  */
 export function disturbanceParts(i18n: Translator, open: readonly OpenDisturbance[] | undefined): DisturbancePart[] {
@@ -80,7 +80,7 @@ export function disturbanceParts(i18n: Translator, open: readonly OpenDisturbanc
                 const key = !first && level === "critical" ? "critical_more" : count === 1 ? `${level}_one` : level;
                 parts.push({
                     text: i18n.t(`metric.stable.${key}`, { count: i18n.number(count) }),
-                    route: { view: "diagnosis", stop: "devices", filter: level },
+                    route: { view: "diagnosis", stop: "devices", filter: `open-${level}` },
                     sep: first ? sep : ", ",
                 });
                 first = false;

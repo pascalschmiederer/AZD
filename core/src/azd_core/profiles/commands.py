@@ -93,6 +93,7 @@ class ProfileService:
         mirror = self.core.bridge_mirror(instance_id)
         found = {ieee for ieee, d in mirror.devices.items() if d.get("type") != "Coordinator"}
         found.update(key.ieee for key in self.core.identities.devices(instance_id))
+        found -= self.core.hidden_devices(instance_id)
         found.update(instance_layers(self.diag, instance_id)["devices"])
         return sorted(found)
 

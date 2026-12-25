@@ -68,7 +68,7 @@ MAX_INFO_PAYLOAD = 2 * 1024 * 1024
 MAX_EXTENSIONS_PAYLOAD = 16 * 1024 * 1024
 #: Version line of the built collector (esbuild output of z2m_extension/src/version.ts).
 _VERSION_LINE = re.compile(r'^var VERSION = "([0-9A-Za-z.+-]{1,64})";$', re.M)
-_SEMVER = re.compile(r"^(\d+)\.(\d+)\.(\d+)(?:-beta\.(\d+))?$")
+_SEMVER = re.compile(r"^(\d+)\.(\d+)\.(\d+)(?:-beta\.(\d+)(?:\.dev(\d+))?|-dev(\d+))?$")
 #: Major version of Zigbee2MQTT, also of ``1.42.0-dev`` or ``2.0.0-dev``.
 _MAJOR = re.compile(r"^\s*v?(\d+)\.")
 #: Marker of the collector in code installed under another name.
@@ -130,17 +130,23 @@ def code_version(code: str) -> str | None:
     return match.group(1) if match else None
 
 
-def version_key(version: str | None) -> tuple[int, int, int, int] | None:
-    """Sort key of ``X.Y.Z`` or ``X.Y.Z-beta.N`` (a beta sorts before its release)."""
+def version_key(version: str | None) -> tuple[int, int, int, int, int] | None:
+    """Sort key of ``X.Y.Z``, ``X.Y.Z-beta.N``, ``X.Y.Z-beta.N.devM`` or ``X.Y.Z-devM``.
+
+    A beta sorts before its release, a development build before the version it leads to.
+    """
     match = _SEMVER.match(version or "")
     if match is None:
         return None
     beta = match.group(4)
+    dev = match.group(5) or match.group(6)
+    last = 1 << 30
     return (
         int(match.group(1)),
         int(match.group(2)),
         int(match.group(3)),
-        int(beta) if beta is not None else 1 << 30,
+        int(beta) if beta is not None else last,
+        int(dev) if dev is not None else last,
     )
 
 

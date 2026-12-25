@@ -23,7 +23,9 @@ ENGINE_KEY = "engine"
 #: Periods a rating can be computed for (same as ``stats/summary``).
 PERIOD_CHOICES = ("1h", "24h", "7d", "14d")
 PERIOD_MS = {"1h": 3_600_000, "24h": 86_400_000, "7d": 7 * 86_400_000, "14d": 14 * 86_400_000}
-_CHOICES = {"period": PERIOD_CHOICES}
+#: Devices the collector saw but Zigbee2MQTT does not list: shown or left out everywhere.
+OUTSIDE_CHOICES = ("show", "hide")
+_CHOICES = {"period": PERIOD_CHOICES, "outside_devices": OUTSIDE_CHOICES}
 
 _FORMER = "former project const.py"
 
@@ -259,6 +261,16 @@ FIELDS: dict[str, SettingField] = {
             "decision",
             "route changes in the last 2 h that switch the path view to 2 h",
         ),
+        SettingField(
+            "outside_devices",
+            "show",
+            None,
+            None,
+            None,
+            "decision",
+            "devices Zigbee2MQTT does not list: shown, or left out of lists and counts "
+            "(recording goes on)",
+        ),
     )
 }
 
@@ -292,6 +304,7 @@ class EngineSettings:
     path_varies_min_frames: int = 20
     path_varies_share_pct: int = 70
     short_view_changes: int = 20
+    outside_devices: str = "show"
 
     @property
     def period_ms(self) -> int:

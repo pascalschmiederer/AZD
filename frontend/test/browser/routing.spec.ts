@@ -84,17 +84,17 @@ test("router stop: deep link, keyboard, back leads to the device stop (A7.29); n
     await expect(page).toHaveURL(/\/azd\/diagnosis\/devices$/);
 });
 
-test("router usage without last hops says 'nicht unterstützt', never 0 (G6, G12)", async ({ page }) => {
+test("router usage without last hops says 'nicht verfügbar', never 0 (G6, G12)", async ({ page }) => {
     await page.goto("/azd/diagnosis/routers?mode=ha&routing=unsupported");
     const routers = page.locator("azd-routers azd-card").first();
     await expect(
-        routers.locator(".banner").getByText("Router-Nutzung nicht unterstützt", { exact: false }),
+        routers.locator(".banner").getByText("Router-Nutzung nicht verfügbar", { exact: false }),
     ).toBeVisible();
     await expect(routers.getByText(/\b0 von \d+ Geräten/)).toHaveCount(0);
     await expect(routers.getByText(/\b0 Geräte mit Wegdaten/)).toHaveCount(0);
     // The stop line of the diagnosis page names the state, not "0 with traffic".
     await page.goto("/azd/diagnosis?mode=ha&routing=unsupported");
-    await expect(page.locator(".stops")).toContainText("nicht unterstützt");
+    await expect(page.locator(".stops")).toContainText("nicht verfügbar");
     await page.goto("/azd/diagnosis/routers?mode=ha&routing=unsupported");
     // Link quality and response time stay visible.
     await expect(routers.getByText(/LQI \d+/).first()).toBeVisible();
@@ -127,7 +127,7 @@ test("whole path device -> parent -> relays -> coordinator with provenance per s
     await expect(r.getByText("Nachbartabellen kommen erst mit dem Kartenscan").first()).toBeVisible();
     // Facts and tiles; deviation banner above 20 %.
     await expect(r.locator("dl.facts")).toContainText("Richtung Gerät → Coordinator");
-    await expect(r.getByText(/Route zeitweise vermutlich veraltet: In 9 Minuten/)).toBeVisible();
+    await expect(r.getByText(/Route vermutlich zeitweise veraltet: 9 Minuten/)).toBeVisible();
     // History: current chain, stripe, changes table.
     await expect(r.locator(".tag", { hasText: "aktuell" })).toBeVisible();
     await expect(r.getByText("Last Hop am Coordinator (je Minute)")).toBeVisible();
@@ -176,7 +176,7 @@ test("frequent changes: view jumps to 2 h with the reason, rare paths folded, al
 }) => {
     await page.goto(`${DEVICE(6)}?mode=ha`);
     const r = route(page);
-    await expect(r.getByText(/Die Route wechselt oft \(24-mal in 2 h\)/)).toBeVisible();
+    await expect(r.getByText(/Zeigt 2 h, weil die Route oft wechselt \(24-mal\)/)).toBeVisible();
     await expect(r.locator("details.rare summary")).toHaveText("Seltene Wege (2)");
     await expect(r.locator("table.changes tbody tr")).toHaveCount(5);
     await r.getByRole("button", { name: "Alle 24 Wechsel anzeigen" }).click();

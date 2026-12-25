@@ -155,6 +155,12 @@ test("router card: only routers with traffic, usage relative to devices with pat
         activeRouters(result).map((r) => r.ieee),
         ["a"],
     );
+    // The order follows the bars (devices), not the number of dependent ones.
+    const busy = { ...result, routers: [router("a", 4), router("c", 9), router("d", 6)] } as RoutersResult;
+    assert.deepEqual(
+        activeRouters(busy).map((r) => r.ieee),
+        ["c", "d", "a"],
+    );
     assert.equal(usageShare(result, 4), 0.5);
     assert.equal(usageShare(result, null), null);
     assert.equal(usageShare({ ...result, devices_with_path_data: 0 }, 4), null);

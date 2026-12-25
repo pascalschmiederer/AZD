@@ -693,6 +693,7 @@ Stored as `engine` in the section `diagnostics` of the configuration (HA `.stora
 | `path_varies_min_frames` | 20 | 1–100000 | count | former | minimum number of frames with a last hop for `path_varies` |
 | `path_varies_share_pct` | 70 | 1–100 | % | former | `path_varies` if no last hop reaches this share |
 | `short_view_changes` | 20 | 1–10000 | count | decision | route changes in 2 h from which the path view automatically shows 2 h |
+| `outside_devices` | `show` | `show`, `hide` | – | decision | devices only the collector knows: show them, or leave them out of lists, ratings and counts; recording goes on. Applies only once the Zigbee2MQTT inventory has arrived |
 
 ### Test rating
 

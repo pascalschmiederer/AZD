@@ -134,10 +134,13 @@ export function axisTicks(start: number, end: number, count = 4): number[] {
     return Array.from({ length: count + 1 }, (_, i) => Math.round(start + i * step));
 }
 
-/** Routers the overview card shows: most dependent devices first, at most ``limit``. */
+/** Routers the overview card shows: most devices first, like its bars; at most ``limit``. */
 export function activeRouters(result: RoutersResult, limit = 5): RoutersResult["routers"] {
     if (result.state !== "ok") return [];
-    return result.routers.filter((r) => (r.observed ?? 0) > 0).slice(0, limit);
+    return result.routers
+        .filter((r) => (r.observed ?? 0) > 0)
+        .sort((a, b) => (b.observed ?? 0) - (a.observed ?? 0) || (b.uses ?? 0) - (a.uses ?? 0))
+        .slice(0, limit);
 }
 
 /** Usage of a router relative to the devices with path data (bottleneck basis). */

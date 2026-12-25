@@ -340,7 +340,7 @@ test("coordinator board: hint for admins without assignment, hidden for readers 
 }) => {
     await page.goto("/azd/diagnosis/coordinator?mode=ha&infra=hostnone");
     const board = coord(page).locator('azd-card[data-card="host"]').first();
-    await expect(board).toContainText("Coordinator-Gerät“ das Gerät wählen");
+    await expect(board).toContainText("Allgemein → „Coordinator-Gerät“");
     await page.goto("/azd/diagnosis/coordinator?mode=ha&infra=hostnone&write=0");
     await expect(coord(page).locator("azd-card", { hasText: "Coordinator und Netz" }).first()).toBeVisible();
     await expect(coord(page).locator('azd-card[data-card="host"]')).toHaveCount(0);

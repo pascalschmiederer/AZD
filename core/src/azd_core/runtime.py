@@ -664,6 +664,7 @@ class Core:
         for instance in self._config.instances:
             normalizer = self._normalizers[instance.id]
             transport = self._transports.get(instance.id)
+            hidden = len(self.hidden_devices(instance.id))
             instances.append(
                 {
                     "id": instance.id,
@@ -671,7 +672,8 @@ class Core:
                     "base_topic": instance.base_topic,
                     "transport": transport.kind.value if transport else None,
                     "connection": transport.state().to_dict() if transport else None,
-                    "devices": len(self.identities.devices(instance.id)),
+                    "devices": len(self.identities.devices(instance.id)) - hidden,
+                    "hidden_devices": hidden,
                     "ingest": normalizer.stats.to_dict(),
                     "collector": _collector_state(normalizer.stats.last_batch_at, now),
                     "capabilities": [c.to_dict() for c in self._capabilities[instance.id].all()],
@@ -777,7 +779,25 @@ class Core:
         # Union of the Zigbee2MQTT inventory and the devices the collector has seen.
         ieees = dict.fromkeys(mirror.devices)
         ieees.update(dict.fromkeys(key.ieee for key in self.identities.devices(instance_id)))
-        return [mirror.list_entry(ieee, self._extras(instance_id, ieee)) for ieee in ieees]
+        hidden = self.hidden_devices(instance_id)
+        return [
+            mirror.list_entry(ieee, self._extras(instance_id, ieee))
+            for ieee in ieees
+            if ieee not in hidden
+        ]
+
+    def hidden_devices(self, instance_id: str) -> set[str]:
+        """Devices left out of lists and counts: Zigbee2MQTT does not list them and the
+        setting ``outside_devices`` hides them. Empty until the inventory has arrived:
+        before that every device would look like an unknown one."""
+        mirror = self._bridges.get(instance_id)
+        if (
+            self.diagnosis.settings.outside_devices != "hide"
+            or mirror is None
+            or mirror.devices_at is None
+        ):
+            return set()
+        return {key.ieee for key in self.identities.devices(instance_id)} - set(mirror.devices)
 
     def _mirror(self, instance_id: str) -> BridgeMirror:
         instance = self._instance_or_404(instance_id)

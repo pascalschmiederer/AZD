@@ -61,17 +61,45 @@ test("firmware card: current version, comparison with rates, too little data and
     expect(errors).toEqual([]);
 });
 
-test("firmware card without a change and a wrong order of the periods", async ({ page }) => {
-    await page.goto("/azd/diagnosis/coordinator?mode=ha&firmware=none");
+for (const width of [390, 1280]) {
+    test(`firmware card without a change: one time and one click (${width} px)`, async ({ page }) => {
+        await page.setViewportSize({ width, height: 900 });
+        await page.goto("/azd/diagnosis/coordinator?mode=ha&firmware=none");
+        const fw = card(page).first();
+        await expect(fw.locator("[data-fw-none]")).toBeVisible();
+        // Preset, no error before the first click, no list without a detected update.
+        const time = fw.getByLabel("Update am");
+        await expect(time).toHaveValue(/^20\d{2}-/);
+        await expect(fw.getByRole("alert")).toHaveCount(0);
+        await expect(fw.getByRole("combobox")).toHaveCount(1);
+        await fw.getByRole("button", { name: "Vergleichen" }).click();
+        await expect(fw.locator("[data-fw-result]")).toBeVisible();
+        await time.fill("2026-12-20T12:00");
+        await fw.getByRole("button", { name: "Vergleichen" }).click();
+        const asked = () =>
+            page.evaluate(
+                () => (window as unknown as { azdTest: Api }).azdTest.server.firmware.asked.at(-1)?.after_from,
+            );
+        const chosen = await page.evaluate(() => new Date("2026-12-20T12:30").getTime());
+        await expect.poll(asked).toBe(chosen);
+        await time.fill("");
+        await expect(fw.getByRole("alert")).toHaveCount(0);
+        await fw.getByRole("button", { name: "Vergleichen" }).click();
+        await expect(fw.getByRole("alert")).toContainText("Gib an, wann das Update war.");
+    });
+}
+
+test("firmware card: a time of one's own replaces the detected update", async ({ page }) => {
+    await page.goto("/azd/diagnosis/coordinator?mode=ha");
     const fw = card(page).first();
-    await expect(fw.locator("[data-fw-none]")).toBeVisible();
-    await fw.locator('input[name="before_end"]').fill("2026-12-20T12:00");
-    await fw.locator('input[name="after_start"]').fill("2026-12-19T12:00");
-    await fw.getByRole("button", { name: "Vergleichen" }).click();
-    await expect(fw.getByRole("alert")).toContainText("„Vorher“ muss vor „Nachher“ enden.");
-    await fw.locator('input[name="after_start"]').fill("2026-12-21T12:00");
-    await fw.getByRole("button", { name: "Vergleichen" }).click();
-    await expect(fw.locator("[data-fw-result]")).toBeVisible();
+    const change = fw.getByRole("combobox", { name: "Update" });
+    await expect(change).toHaveValue("fw-1");
+    await fw.getByLabel("Update am").fill("2026-12-20T12:00");
+    await fw.getByLabel("Update am").blur();
+    await expect(change).toHaveValue("custom");
+    await expect(fw.getByLabel("Update am")).toHaveValue("2026-12-20T12:00");
+    await change.selectOption("fw-1");
+    await expect(fw.getByLabel("Update am")).toHaveValue(/^2026-12-22T/);
 });
 
 test("response time chart marks the firmware change", async ({ page }) => {

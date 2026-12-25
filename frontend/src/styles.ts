@@ -99,7 +99,9 @@ export const shared = css`
     button.btn.secondary:hover {
         background: color-mix(in srgb, var(--primary-color, #03a9f4) 10%, transparent);
     }
-    :focus-visible {
+    /* WebKit focuses a part inside a date field, so the field itself is not :focus-visible. */
+    :focus-visible,
+    input[type="datetime-local"]:focus-within {
         outline: 2px solid var(--primary-color, #03a9f4);
         outline-offset: 2px;
     }

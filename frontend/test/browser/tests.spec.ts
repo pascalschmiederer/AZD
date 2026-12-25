@@ -4,7 +4,7 @@
 // test/* like the core (tests-fake.ts). No fixed waits.
 
 import AxeBuilder from "@axe-core/playwright";
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "@playwright/test";
 
 const SHOTS = "../tmp/frontend/screenshots";
 const HOME = "11111111-1111-4111-8111-111111111111";
@@ -43,6 +43,9 @@ const headline = (page: Page) => page.getByRole("heading", { level: 1 });
 const api = (page: Page) =>
     page.evaluate(() => (window as unknown as { azdTest: TestsApi }).azdTest.server.activeTests.sent);
 
+/** Pick one device in the list of the start card. */
+const choose = (v: Locator, ieee: string) => v.locator(`azd-device-picker li[data-ieee="${ieee}"] input`).check();
+
 test("router test result: answers, codes, probably offline, failure counts; navigation entry", async ({ page }) => {
     const errors = errorsOf(page);
     await page.goto("/azd/overview?mode=ha&tests=demo");
@@ -78,7 +81,7 @@ test("device test starts once, shows progress, ends with a result (focus() faili
     });
     await page.goto("/azd/tests?mode=ha");
     const v = view(page);
-    await v.getByRole("combobox", { name: "Gerät" }).selectOption(id(3));
+    await choose(v, id(3));
     await v.getByRole("button", { name: /Test starten/ }).click();
     await expect(page).toHaveURL(/\/azd\/tests\/t\d+/);
     await expect(v.getByRole("heading", { name: "Laufende Tests" })).toBeVisible();
@@ -106,7 +109,7 @@ test("device without a readable value: needs the collector, then the basic read"
         (window as unknown as { azdTest: TestsApi }).azdTest.server.activeTests.noValue = [repeater];
     }, id(6));
     const v = view(page);
-    await v.getByRole("combobox", { name: "Gerät" }).selectOption(id(6));
+    await choose(v, id(6));
     await v.getByRole("button", { name: /Test starten/ }).click();
     await expect(
         v.getByText("Das Gerät hat keinen abfragbaren Wert. Testen geht nur mit installiertem Sammler."),
@@ -121,7 +124,7 @@ test("device without a readable value: needs the collector, then the basic read"
         for (const t of server.tasks.active) server.activeTests.end(t.id);
     });
     await expect(v.locator("p").filter({ hasText: "Ergebnis 3/3" })).toContainText(/Median 30/);
-    await expect(v.getByText(/Fallback ohne Abfragekanal: Grundabfrage \(zclVersion\)/)).toBeVisible();
+    await expect(v.getByText(/Grundabfrage über Zigbee2MQTT, weil das Gerät keinen anderen Wert hat/)).toBeVisible();
     expect(errors).toEqual([]);
 });
 
@@ -140,7 +143,7 @@ test("query way is visible: the collector's read channel, otherwise the fallback
     };
     // Without the channel: /get as fallback, in the result and in the explanation.
     await expect(v.getByText(/Abfrageweg: z2m_get/)).toBeVisible();
-    await v.getByRole("combobox", { name: "Gerät" }).selectOption(id(3));
+    await choose(v, id(3));
     await v.getByRole("button", { name: /Test starten/ }).click();
     await expect(v.getByRole("heading", { name: "Laufende Tests" })).toBeVisible();
     await end();
@@ -154,7 +157,7 @@ test("query way is visible: the collector's read channel, otherwise the fallback
     await expect(v.locator("p").filter({ hasText: "Ergebnis 3/3" })).toContainText(/Median 20/);
     await expect(v.getByText(/Abgefragt über den Abfragekanal des Sammlers/)).toBeVisible();
     await expect(v.getByText(/Abgefragt als Fallback/)).toHaveCount(0);
-    await expect(v.getByText(/Abfrageweg: Abfragekanal des Sammlers/)).toBeVisible();
+    await expect(v.getByText(/Abfrageweg: Sammler\./)).toBeVisible();
     // The channel falls silent: the switch to the fallback is named.
     await page.evaluate(() => {
         (window as unknown as { azdTest: TestsApi }).azdTest.server.activeTests.channelLost = true;
@@ -179,7 +182,7 @@ test("refusals: router test too soon with time; already running", async ({ page 
     await page.getByRole("dialog").getByRole("button", { name: "Test starten" }).click();
     await expect(v.getByText(/Nächster Routertest ab/).first()).toBeVisible();
     await v.getByRole("button", { name: /Gerät testen/ }).click();
-    await v.getByRole("combobox", { name: "Gerät" }).selectOption(id(6));
+    await choose(v, id(6));
     await v.getByRole("button", { name: /Test starten/ }).click();
     await expect(page).toHaveURL(/\/azd\/tests\/t\d+/);
     await v.getByRole("button", { name: /Test starten/ }).click();
@@ -194,7 +197,6 @@ test("router test with chosen routers; the running query shows its waited time a
     const v = view(page);
     await v.getByRole("button", { name: /^Router testen/ }).click();
     await expect(v.getByText("9 Router werden nacheinander abgefragt.")).toBeVisible();
-    await v.getByText("Einzelne Router auswählen").click();
     const picker = v.locator("azd-device-picker");
     const boxes = picker.getByRole("checkbox");
     // Routers only (mains powered), no end devices.
@@ -225,7 +227,7 @@ test("router test with chosen routers; the running query shows its waited time a
         for (const t of server.tasks.active) server.activeTests.end(t.id);
     });
     await v.getByRole("button", { name: /Gerät testen/ }).click();
-    await v.getByRole("combobox", { name: "Gerät" }).selectOption(id(9));
+    await choose(v, id(9));
     await v.getByRole("button", { name: /Test starten/ }).click();
     const device = v
         .locator("li")
@@ -274,8 +276,27 @@ test("background checks switch, routing tables and e2e need a click; readers and
     }
 });
 
+test("a slow step back of the confirmation does not undo the change to the started test", async ({ page }) => {
+    await page.goto("/azd/tests?mode=ha");
+    await page.evaluate(() => {
+        const back = history.back.bind(history);
+        history.back = () => void setTimeout(back, 400);
+    });
+    await view(page)
+        .getByRole("button", { name: /^Router testen/ })
+        .click();
+    await view(page)
+        .getByRole("button", { name: /Test starten/ })
+        .click();
+    await page.getByRole("dialog").getByRole("button", { name: "Test starten" }).click();
+    await expect(page).toHaveURL(/\/azd\/tests\/t\d+/);
+    await page.waitForTimeout(600);
+    await expect(page).toHaveURL(/\/azd\/tests\/t\d+/);
+});
+
 test("after a lost connection the tests page is current again without reloading", async ({ page }) => {
     await page.goto("/azd/tests?mode=ha");
+    await choose(view(page), id(3));
     await view(page)
         .getByRole("button", { name: /Test starten/ })
         .click();
@@ -330,3 +351,37 @@ for (const width of [360, 390, 768, 1440]) {
         }
     });
 }
+
+test("the start card looks the same for every test: button in place, one list with search", async ({ page }) => {
+    for (const width of [390, 1280]) {
+        await page.setViewportSize({ width, height: 900 });
+        await page.goto("/azd/tests?mode=ha");
+        const v = view(page);
+        const button = v.getByRole("button", { name: /^Test starten/ });
+        const places: Array<[number, number]> = [];
+        for (const kind of [/^Gerät testen/, /^Router testen/, /^Wake-up-Test/]) {
+            await v.getByRole("button", { name: kind }).first().click();
+            await expect(v.locator("azd-device-picker")).toHaveCount(1);
+            await expect(v.locator("azd-device-picker").getByRole("searchbox")).toBeVisible();
+            const box = await button.boundingBox();
+            places.push([Math.round(box?.x ?? -1), Math.round(box?.y ?? -1)]);
+        }
+        expect(new Set(places.map(String)).size, `button at ${width} px: ${places}`).toBe(1);
+        // Nothing is chosen for the user; the device test offers battery devices too.
+        await v
+            .getByRole("button", { name: /^Gerät testen/ })
+            .first()
+            .click();
+        await expect(button).toBeDisabled();
+        const all = await v.locator("azd-device-picker li").count();
+        await v
+            .getByRole("button", { name: /^Wake-up-Test/ })
+            .first()
+            .click();
+        const battery = await v.locator("azd-device-picker li").count();
+        expect(battery).toBeGreaterThan(0);
+        expect(all).toBeGreaterThan(battery);
+        await v.locator("azd-device-picker input[type=radio]").first().check();
+        await expect(button).toBeEnabled();
+    }
+});

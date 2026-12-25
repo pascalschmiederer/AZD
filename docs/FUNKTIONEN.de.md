@@ -94,7 +94,7 @@ Der Stopp **„Coordinator bis HA“** zeigt:
 
 AZD merkt sich die Firmware des Coordinators (Revision und Release aus `bridge/info`). Wechselt sie, entsteht genau ein Ereignis **„Firmware gewechselt“** mit alter und neuer Version, auch wenn AZD zwischendurch neu startet oder beim Update gar nicht lief. In den Antwortzeit-Diagrammen markiert eine senkrechte Linie den Zeitpunkt.
 
-Die Karte **„Firmware-Vergleich“** am Stopp „Coordinator bis HA“ stellt zwei gleich lange Zeiträume vor und nach dem Update gegenüber (6 Stunden bis 14 Tage, beide Zeitpunkte frei wählbar; „Nachher“ beginnt standardmäßig 30 Minuten nach dem Update). Verglichen werden Antwortzeit (Median und p95), unbeantwortete Anfragen, Wiederholungen, verlorene Berichte, Rejoins, Routingänderungen und Störungen im Netz, bei ZeroStack zusätzlich Funk-Wiederholungen und fehlende Bestätigungen. Alles als Anteil oder je Tag, nicht als Summe, mit Abweichung in Einheit und Prozent und der Bewertung „besser“, „schlechter“ oder „gleich“. Bei zu wenig Daten steht „zu wenig Daten“ statt einer Bewertung, Werte, die der Adapter nicht liefert, heißen „nicht verfügbar“. Der Vergleich nutzt nur schon erfasste Daten und sendet nichts ins Netz.
+Die Karte **„Firmware-Vergleich“** am Stopp „Coordinator bis HA“ stellt zwei gleich lange Zeiträume vor und nach dem Update gegenüber (6 Stunden bis 14 Tage, ein Zeitpunkt genügt: der erkannte Wechsel oder „Update am“; „Nachher“ beginnt 30 Minuten nach dem Update). Verglichen werden Antwortzeit (Median und p95), unbeantwortete Anfragen, Wiederholungen, verlorene Berichte, Rejoins, Routingänderungen und Störungen im Netz, bei ZeroStack zusätzlich Funk-Wiederholungen und fehlende Bestätigungen. Alles als Anteil oder je Tag, nicht als Summe, mit Abweichung in Einheit und Prozent und der Bewertung „besser“, „schlechter“ oder „gleich“. Bei zu wenig Daten steht „zu wenig Daten“ statt einer Bewertung, Werte, die der Adapter nicht liefert, heißen „nicht verfügbar“. Der Vergleich nutzt nur schon erfasste Daten und sendet nichts ins Netz.
 
 ## Netzwerkkarte
 
@@ -109,7 +109,7 @@ Nach einmaliger Einrichtung einer Management-Schnittstelle (Zigbee2MQTT-Add-on �
 
 ## Tests
 
-- Die Seite **„Tests“** fragt auf Klick ein Gerät mit Netzstrom, alle Router oder einzeln ausgewählte Router mehrfach ab. Sie zeigt, wie lange eine Abfrage schon wartet, und je Abfrage Antwortzeit oder Fehlercode (z. B. `NWK_NO_ROUTE (0xcd)` mit Erklärung und „vermutlich offline“), Median, Langsamste und die Bewertung nach dem Profil des Geräts.
+- Die Seite **„Tests“** fragt auf Klick ein Gerät, alle Router oder einzeln ausgewählte Router mehrfach ab. Das Gerät wählst du für jede Testart in derselben Liste mit Suche. Sie zeigt, wie lange eine Abfrage schon wartet, und je Abfrage Antwortzeit oder Fehlercode (z. B. `NWK_NO_ROUTE (0xcd)` mit Erklärung und „vermutlich offline“), Median, Langsamste und die Bewertung nach dem Profil des Geräts.
 - **Batteriegeräte** bekommen einen Wake-up-Test: Er wartet ohne Funk auf das Aufwachen und fragt dann sofort, mit Warteschlange und Abbrechen.
 - Dazu ein **Ende-zu-Ende-Test** über den Router nahe am Coordinator, **„Routing-Tabellen abfragen“** auf Knopfdruck, **Fehlercodes je Gerät** der letzten 7 Tage und **Hintergrundprüfungen** einzelner Router in großem Abstand (standardmäßig aus, nie während anderer Aufgaben).
 - Ohne Abfragekanal des Sammlers (siehe unten) wird über `<gerät>/get` von Zigbee2MQTT gefragt; die reine Funkzeit gibt es nur mit Sammler.
@@ -136,7 +136,7 @@ Nur für Administratoren, weil das Log MQTT-Nutzdaten enthält: die letzten 1.00
 
 | Reiter | Inhalt |
 |---|---|
-| Instanzen | Eingerichtete Zigbee2MQTT-Instanzen (Anlegen und Ändern über **Geräte & Dienste** in Home Assistant) |
+| Instanzen | Eingerichtete Zigbee2MQTT-Instanzen (Anlegen und Ändern über **Geräte & Dienste** in Home Assistant); dazu „Geräte außerhalb von Zigbee2MQTT“ überall ausblenden |
 | Speicher | Aufbewahrung und Größengrenze der Verlaufsdatenbank |
 | Export und Mitschnitt | Pseudonymisierter Diagnoseexport und Mitschnitt (siehe [Daten und Export](#daten-und-export)) |
 | System | Eigendiagnose je Instanz und von AZD (Verbindungen, Schnittstellen, Nachrichten pro Minute, Lücken, Fehler, Warnungen wie eine weitere Kopie des Sammlers unter anderem Namen), Speichermedium mit Schreibmenge und bei einer SD-Karte ein Hinweis zur Aufbewahrung, Schwellen der Infrastrukturregeln, ZeroStack-Telemetrie |

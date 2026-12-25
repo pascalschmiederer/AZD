@@ -365,7 +365,8 @@ class RoutingService:
             StatsQuery(instance_id, start, end, kind=ObservationKind.LAST_HOP)
         )
         width = int(first.get("bucket_ms") or 0)
-        devices = [_device_hops(item, route_relays) for item in series]
+        hidden = core.hidden_devices(instance_id)
+        devices = [_device_hops(i, route_relays) for i in series if i["ieee"] not in hidden]
         hops_state = capabilities.get("hops")
         usage = router_usage(
             devices,

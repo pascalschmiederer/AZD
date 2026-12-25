@@ -261,8 +261,8 @@ test("scan: progress, current query, last answer, end and lock time (A9.13-A9.15
     await expect(view(page).locator(".scanbar .impact")).toBeVisible();
     // The hint names the routers asked and the bound the scan waits for (from the core).
     const hint = view(page).locator("[data-scan-hint]");
-    await expect(hint).toContainText(/von \d+ Routern nacheinander/);
-    await expect(hint).toContainText(/AZD wartet höchstens \d+ min/);
+    await expect(hint).toContainText(/Fragt \d+ Router nacheinander ab/);
+    await expect(hint).toContainText(/je Router, höchstens \d+ min/);
     await view(page).getByLabel("Routen mit auslesen").check();
     await expect(hint).toContainText(/auch die Routing-Tabelle gelesen.*höchstens \d+ min/);
     await start.click();
@@ -374,12 +374,16 @@ test("over the collector's table queries the counter moves per router, on the ma
     // the highest router seen counts, not one exact step.
     let highest = 0;
     await expect
-        .poll(async () => {
-            const text = (await bar.textContent()) ?? "";
-            const seen = Number(/Router (\d) von 4/.exec(text)?.[1] ?? 0);
-            highest = Math.max(highest, seen);
-            return highest;
-        })
+        .poll(
+            async () => {
+                const text = (await bar.textContent()) ?? "";
+                const seen = Number(/Router (\d) von 4/.exec(text)?.[1] ?? 0);
+                highest = Math.max(highest, seen);
+                return highest;
+            },
+            // The default looks get rarer (up to 1 s) and miss whole steps of the scan.
+            { intervals: [50] },
+        )
         .toBeGreaterThanOrEqual(3);
 });
 

@@ -1,11 +1,18 @@
-// Device selection with search for the export and the full recording.
+// Device selection with search for the export, the full recording and the tests.
 // Lists the devices of one instance (without the coordinator, which every export
 // contains) and reports the chosen IEEE addresses with a "selection-changed" event.
+// ``single``: exactly one device (radio buttons instead of check boxes).
 
 import { css, html, LitElement, nothing, type TemplateResult } from "lit";
 import type { DeviceEntry } from "../api/types.ts";
 import type { Translator } from "../i18n.ts";
 import { shared } from "../styles.ts";
+
+/** By name; devices without a name of their own (only their address) come last. */
+function byName(a: DeviceEntry, b: DeviceEntry): number {
+    const named = (d: DeviceEntry): boolean => !!d.name && d.name.toLowerCase() !== d.ieee.toLowerCase();
+    return Number(named(b)) - Number(named(a)) || (a.name ?? a.ieee).localeCompare(b.name ?? b.ieee);
+}
 
 export class AzdDevicePicker extends LitElement {
     static override properties = {
@@ -13,6 +20,7 @@ export class AzdDevicePicker extends LitElement {
         devices: { attribute: false },
         selected: { attribute: false },
         disabled: { type: Boolean },
+        single: { type: Boolean },
         search: { state: true },
     };
     i18n!: Translator;
@@ -20,6 +28,7 @@ export class AzdDevicePicker extends LitElement {
     devices: DeviceEntry[] | undefined = undefined;
     selected: ReadonlySet<string> = new Set();
     disabled = false;
+    single = false;
     search = "";
 
     static override styles = [
@@ -51,6 +60,7 @@ export class AzdDevicePicker extends LitElement {
                 min-width: 0;
                 overflow-wrap: anywhere;
             }
+            input[type="radio"],
             input[type="checkbox"] {
                 width: 20px;
                 height: 20px;
@@ -68,7 +78,7 @@ export class AzdDevicePicker extends LitElement {
                     !needle ||
                     [d.name, d.ieee, d.model, d.vendor, d.description].some((v) => v?.toLowerCase().includes(needle)),
             )
-            .sort((a, b) => (a.name ?? a.ieee).localeCompare(b.name ?? b.ieee));
+            .sort(byName);
     }
 
     private emit(next: Set<string>): void {
@@ -76,7 +86,7 @@ export class AzdDevicePicker extends LitElement {
     }
 
     private toggle(ieee: string, on: boolean): void {
-        const next = new Set(this.selected);
+        const next = new Set(this.single ? [] : this.selected);
         if (on) next.add(ieee);
         else next.delete(ieee);
         this.emit(next);
@@ -89,6 +99,18 @@ export class AzdDevicePicker extends LitElement {
             else next.delete(device.ieee);
         }
         this.emit(next);
+    }
+
+    /** "Alle", "Keine" and the count; one device alone needs none of them. */
+    private renderBulk(list: DeviceEntry[], total: number): TemplateResult {
+        const i18n = this.i18n;
+        return html`<button class="btn secondary" type="button" ?disabled=${this.disabled || list.length === 0} @click=${() => this.setAll(list, true)}>
+                ${i18n.t("picker.all")}
+            </button>
+            <button class="btn secondary" type="button" ?disabled=${this.disabled || list.length === 0} @click=${() => this.setAll(list, false)}>
+                ${i18n.t("picker.none")}
+            </button>
+            <span class="muted small" role="status">${i18n.t("picker.count", { selected: i18n.number(this.selected.size), total: i18n.number(total) })}</span>`;
     }
 
     override render(): TemplateResult {
@@ -108,23 +130,18 @@ export class AzdDevicePicker extends LitElement {
                         this.search = (e.target as HTMLInputElement).value;
                     }}
                 />
-                <button class="btn secondary" type="button" ?disabled=${this.disabled || list.length === 0} @click=${() => this.setAll(list, true)}>
-                    ${i18n.t("picker.all")}
-                </button>
-                <button class="btn secondary" type="button" ?disabled=${this.disabled || list.length === 0} @click=${() => this.setAll(list, false)}>
-                    ${i18n.t("picker.none")}
-                </button>
-                <span class="muted small" role="status">${i18n.t("picker.count", { selected: i18n.number(this.selected.size), total: i18n.number(total) })}</span>
+                ${this.single ? nothing : this.renderBulk(list, total)}
             </div>
             ${list.length === 0 ? html`<p class="muted">${i18n.t("picker.empty")}</p>` : nothing}
             ${
                 list.length
                     ? html`<ul>
                           ${list.map(
-                              (d) => html`<li>
+                              (d) => html`<li data-ieee=${d.ieee}>
                                   <label class="check"
                                       ><input
-                                          type="checkbox"
+                                          type=${this.single ? "radio" : "checkbox"}
+                                          name="device"
                                           .checked=${this.selected.has(d.ieee)}
                                           ?disabled=${this.disabled}
                                           @change=${(e: Event) => this.toggle(d.ieee, (e.target as HTMLInputElement).checked)}

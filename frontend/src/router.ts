@@ -27,6 +27,13 @@ const DEVICE_TABS: readonly DeviceTab[] = ["history", "manage"];
 /** Stops of the diagnosis: "Geräte", "Relais/Router", "Coordinator bis HA". */
 export type DiagnosisStop = "devices" | "routers" | "coordinator";
 
+/**
+ * Filter of the device list: a category of the chosen period, or the devices the running
+ * rating holds open as warning or critical ("Gerade gestört" on the overview).
+ */
+export type DiagnosisFilter = Category | "open-warning" | "open-critical";
+const DIAGNOSIS_FILTERS: readonly string[] = [...CATEGORIES, "open-warning", "open-critical"];
+
 export interface Route {
     view: ViewId;
     section?: SettingsSection;
@@ -34,7 +41,7 @@ export interface Route {
     tasksTab?: TasksTab;
     /** Diagnosis: stop and the category the list is filtered to (link of the status band). */
     stop?: DiagnosisStop;
-    filter?: Category;
+    filter?: DiagnosisFilter;
     /** Device view and the diagnosis panel of a device: instance and IEEE address. */
     instanceId?: string;
     ieee?: string;
@@ -115,8 +122,8 @@ function parseDiagnosis(parts: readonly string[]): Route | null {
     if (parts.length === 1) return { view: "diagnosis", stop: "devices" };
     if (parts.length === 2) return DIAGNOSIS_STOPS.get(parts[1] ?? "")?.() ?? null;
     // Categories in any spelling (/diagnosis/devices/Critical): a typed or shared link still works.
-    const filter = parts[2]?.toLowerCase() as Category;
-    if (parts.length === 3 && parts[1] === "devices" && CATEGORIES.includes(filter))
+    const filter = parts[2]?.toLowerCase() as DiagnosisFilter;
+    if (parts.length === 3 && parts[1] === "devices" && DIAGNOSIS_FILTERS.includes(filter))
         return { view: "diagnosis", stop: "devices", filter };
     return parseDiagnosisPanel(parts);
 }
@@ -124,9 +131,9 @@ function parseDiagnosis(parts: readonly string[]): Route | null {
 /** Panel of a device, optionally behind a filtered list: the list stays filtered. */
 function parseDiagnosisPanel(parts: readonly string[]): Route | null {
     const [, stop, ...panel] = parts;
-    const panelFilter = panel.length === 3 ? (panel.shift()?.toLowerCase() as Category) : undefined;
+    const panelFilter = panel.length === 3 ? (panel.shift()?.toLowerCase() as DiagnosisFilter) : undefined;
     const [instanceId = "", ieee = ""] = panel;
-    const filterOk = panelFilter === undefined || CATEGORIES.includes(panelFilter);
+    const filterOk = panelFilter === undefined || DIAGNOSIS_FILTERS.includes(panelFilter);
     if (panel.length !== 2 || stop !== "devices" || !filterOk || !ID.test(instanceId) || !IEEE.test(ieee)) return null;
     const route: Route = { view: "diagnosis", stop: "devices", instanceId, ieee: ieee.toLowerCase() };
     if (panelFilter) route.filter = panelFilter;

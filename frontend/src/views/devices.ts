@@ -6,7 +6,7 @@
 import { css, html, nothing, type PropertyValues, type TemplateResult } from "lit";
 import { CATEGORIES, type Category } from "../api/diagnosis-types.ts";
 import type { BindingEntry, BindingTarget, DeviceEntry, GroupEntry, InstanceStatus } from "../api/types.ts";
-import { deviceLink, subtabs } from "../components/links.ts";
+import { appLink, deviceLink, subtabs } from "../components/links.ts";
 import { SafeElement } from "../components/safe-element.ts";
 import { type Column, dataTable, inputChecked, inputValue, options } from "../components/ui.ts";
 import { chosenInstances } from "../context.ts";
@@ -306,6 +306,7 @@ export class AzdDevices extends SafeElement {
         );
         const hasArea = areas.length > 0;
         const outside = rows.filter((r) => !r.in_inventory).length;
+        const hidden = instances.reduce((sum, i) => sum + (i.hidden_devices ?? 0), 0);
         const shown = this.filterAndSort(rows, rated, (k) => this.sortable(k, hasArea));
         const many = instances.length > 1;
         const s = listState;
@@ -398,6 +399,14 @@ export class AzdDevices extends SafeElement {
                 outside
                     ? html`<p class="outside-note muted small" data-outside-note>
                           ${outside === 1 ? i18n.t("devices.outside_note_one") : i18n.t("devices.outside_note", { count: i18n.number(outside) })}
+                      </p>`
+                    : nothing
+            }
+            ${
+                hidden
+                    ? html`<p class="outside-note muted small" data-hidden-note>
+                          ${hidden === 1 ? i18n.t("devices.hidden_note_one") : i18n.t("devices.hidden_note", { count: i18n.number(hidden) })}
+                          ${appLink(this.ctx, { view: "settings", section: "instances" }, i18n.t("devices.hidden_change"))}
                       </p>`
                     : nothing
             }

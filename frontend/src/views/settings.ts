@@ -39,6 +39,11 @@ const EFFECTIVE_KEYS: Record<string, string> = {
     event_retention_days: "event_days",
 };
 
+/** The part of diagnostics/engine the settings page reads. */
+interface EngineSettingsResult {
+    effective: Record<string, { value: number | string; source: string }>;
+}
+
 type Message = { kind: "ok" | "error"; text: string } | null;
 
 export class AzdSettings extends SafeElement {
@@ -48,11 +53,16 @@ export class AzdSettings extends SafeElement {
         storageDraft: { state: true },
         storageMessage: { state: true },
         collectorMessage: { state: true },
+        outsideDraft: { state: true },
+        outsideMessage: { state: true },
     };
     section: SettingsSection | undefined;
     storageDraft: Record<string, string> | null = null;
     storageMessage: Message = null;
     collectorMessage: Message = null;
+    /** Chosen but not yet saved: hide the devices outside Zigbee2MQTT. */
+    outsideDraft: boolean | null = null;
+    outsideMessage: Message = null;
 
     static override styles = [
         shared,
@@ -281,7 +291,66 @@ export class AzdSettings extends SafeElement {
                     </div>`;
                 })}
             </azd-card>
+            ${this.renderOutside()}
         `;
+    }
+
+    /** Leave devices Zigbee2MQTT does not list out of every list and count. */
+    private renderOutside(): TemplateResult {
+        const { i18n, store } = this.ctx;
+        const state = this.watch(store.query<EngineSettingsResult>("diagnostics/engine"));
+        const heading = i18n.t("settings.outside");
+        if (!state.data) return html`<azd-card .heading=${heading}>${loadingLine(this.ctx, state.error)}</azd-card>`;
+        const saved = state.data.effective.outside_devices?.value === "hide";
+        const chosen = this.outsideDraft ?? saved;
+        const mode = writeState(this.ctx);
+        const message = this.outsideMessage;
+        return html`<azd-card .heading=${heading} data-outside-setting>
+            <form @submit=${(e: Event) => this.saveOutside(e, chosen)}>
+                <label class="switch full">
+                    <input
+                        type="checkbox"
+                        name="outside_devices"
+                        .checked=${chosen}
+                        ?disabled=${mode !== "write" || this.busy}
+                        @change=${(e: Event) => {
+                            this.outsideDraft = (e.target as HTMLInputElement).checked;
+                            this.outsideMessage = null;
+                        }}
+                    />
+                    ${i18n.t("settings.outside.hide")}
+                </label>
+                <p class="full muted small">${i18n.t("settings.outside.help")}</p>
+                ${
+                    mode === "read_only"
+                        ? html`<p class="full muted">${i18n.t("state.read_only")}</p>`
+                        : html`<div class="full actions">
+                              <button class="btn" type="submit" ?disabled=${mode !== "write" || this.busy || chosen === saved}>
+                                  ${i18n.t("action.save")}
+                              </button>
+                          </div>`
+                }
+                ${message ? html`<p class="full ${message.kind === "error" ? "error-box" : ""}" role="status">${message.text}</p>` : nothing}
+            </form>
+        </azd-card>`;
+    }
+
+    private async saveOutside(event: Event, hide: boolean): Promise<void> {
+        event.preventDefault();
+        await this.whileBusy(async () => {
+            const { i18n, platform, store } = this.ctx;
+            try {
+                await platform.client.call("diagnostics/engine/update", {
+                    settings: { outside_devices: hide ? "hide" : null },
+                });
+                // Lists and counts of every page change with it.
+                await store.refreshAll();
+                this.outsideDraft = null;
+                this.outsideMessage = { kind: "ok", text: i18n.t("settings.outside.saved") };
+            } catch (err) {
+                this.outsideMessage = { kind: "error", text: describeError(i18n, err) };
+            }
+        });
     }
 
     // -- storage -------------------------------------------------------------------------

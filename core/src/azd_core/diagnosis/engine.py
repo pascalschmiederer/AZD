@@ -22,7 +22,7 @@ from functools import partial
 from typing import TYPE_CHECKING, Any
 
 from ..api import ApiEvent
-from ..metrics.commands import _capabilities, _known_devices
+from ..metrics.commands import _capabilities, _known_devices, without_devices
 from ..metrics.compute import Disturbance, stable_since, summarize
 from ..metrics.histogram import class_range
 from ..model import (
@@ -694,6 +694,10 @@ class DiagnosisEngine:
         known = _known_devices(core, instance_id)
         if ieee is not None:
             known = {ieee}
+        else:
+            hidden = core.hidden_devices(instance_id)
+            known -= hidden
+            result = without_devices(result, hidden)
         summary = await asyncio.to_thread(
             partial(
                 summarize,
@@ -957,7 +961,7 @@ class DiagnosisEngine:
             type=EventType.RATING_CHANGED,
             at=now,
             certainty=Certainty.OBSERVED,
-            summary=f"{ieee}: no longer rated (device removed), was {before.value}.",
+            summary=f"{ieee}: no longer rated (device removed or hidden), was {before.value}.",
             devices=(ieee,),
             details={
                 "from_level": before.value,
@@ -1079,8 +1083,12 @@ class DiagnosisEngine:
                 else:
                     # Back to normal without a known start: disturbed until then.
                     disturbances.append(Disturbance(history_start, event.at, ieee))
+        # Hidden since the last evaluation: the next one closes their disturbance.
+        hidden = self.core.hidden_devices(instance_id)
         disturbances.extend(
-            Disturbance(at, None, ieee, open_level[ieee]) for ieee, at in open_since.items()
+            Disturbance(at, None, ieee, open_level[ieee])
+            for ieee, at in open_since.items()
+            if ieee not in hidden
         )
         # Open and closed infrastructure incidents count as disturbances too.
         disturbances.extend(
@@ -1094,19 +1102,24 @@ class DiagnosisEngine:
                 inst == instance_id
                 and track.confirmed is not Level.NORMAL
                 and ieee not in open_since
+                and ieee not in hidden
             ):
                 disturbances.append(Disturbance(history_start, None, ieee, track.confirmed.value))
         all_gaps = list(gaps)
         if started is not None and history_start < started:
             # Not rated while AZD was not running: at least since this run.
             all_gaps.append((started - 1, started))
-        return stable_since(
-            now=now,
-            history_start=history_start,
-            disturbances=disturbances,
-            gaps=all_gaps,
-            min_history_ms=min_history_ms,
-        )
+        return {
+            **stable_since(
+                now=now,
+                history_start=history_start,
+                disturbances=disturbances,
+                gaps=all_gaps,
+                min_history_ms=min_history_ms,
+            ),
+            # The ratings behind it use this period, whatever period a page shows.
+            "rating_period": self.settings.period,
+        }
 
 
 __all__ = ["Category", "DiagnosisEngine", "evidence_from_series"]

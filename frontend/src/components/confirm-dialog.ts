@@ -36,6 +36,9 @@ export interface ConfirmOptions {
     validate?: (values: FormValues) => string | null;
 }
 
+/** Longest wait for the browser's step back after a dialog. */
+const POP_WAIT_MS = 2000;
+
 export class AzdConfirmDialog extends LitElement {
     static override properties = {
         options: { attribute: false },
@@ -105,6 +108,9 @@ export class AzdConfirmDialog extends LitElement {
         `,
     ];
 
+    /** Settled once the history entry of the previous dialog is gone. */
+    private leaving: Promise<void> = Promise.resolve();
+
     /** Show the dialog; resolves true only when the user confirms. */
     async ask(options: ConfirmOptions): Promise<boolean> {
         return (await this.form(options)) !== null;
@@ -118,7 +124,7 @@ export class AzdConfirmDialog extends LitElement {
         this.problem = null;
         return new Promise((resolve) => {
             this.resolve = resolve;
-            void this.updateComplete.then(() => {
+            void Promise.all([this.updateComplete, this.leaving]).then(() => {
                 const dialog = this.renderRoot.querySelector("dialog");
                 if (!dialog) return;
                 dialog.showModal();
@@ -140,9 +146,30 @@ export class AzdConfirmDialog extends LitElement {
         window.removeEventListener("popstate", this.onPop);
         const dialog = this.renderRoot?.querySelector("dialog");
         if (dialog?.open) dialog.close();
-        if (popHistory && (history.state as { azdDialog?: boolean } | null)?.azdDialog) history.back();
         this.options = null;
-        resolve(result);
+        if (popHistory && (history.state as { azdDialog?: boolean } | null)?.azdDialog)
+            void this.leaveEntry().then(() => resolve(result));
+        else resolve(result);
+    }
+
+    /**
+     * Remove the dialog's history entry. ``history.back()`` takes effect later: an answer
+     * given at once could navigate first, and the late step back would undo that.
+     */
+    private leaveEntry(): Promise<void> {
+        const left = new Promise<void>((done) => {
+            const finished = () => {
+                window.clearTimeout(timer);
+                window.removeEventListener("popstate", finished);
+                done();
+            };
+            // A confirmed action must not hang if the browser drops the step back.
+            const timer = window.setTimeout(finished, POP_WAIT_MS);
+            window.addEventListener("popstate", finished);
+            history.back();
+        });
+        this.leaving = left;
+        return left;
     }
 
     private fields(): DialogField[] {

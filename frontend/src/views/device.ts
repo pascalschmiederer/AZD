@@ -410,7 +410,7 @@ export class AzdDevice extends SafeElement {
                           "warn",
                           mdiAlert,
                           html`${i18n.t("device.offline_notice")}
-                              ${d.availability.at ? html`<span class="muted">${i18n.t("device.since", { time: i18n.ago(d.availability.at) })}</span>` : nothing}`,
+                              ${d.availability.at ? html`<span class="muted">${i18n.t("device.since", { time: i18n.dateTime(d.availability.at) })}</span>` : nothing}`,
                       )
                     : nothing
             }

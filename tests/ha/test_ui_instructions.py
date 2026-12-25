@@ -130,7 +130,6 @@ def _external(reason: str) -> Callable[[], None]:
 CHECKS: dict[str, Callable[[], None]] = {
     "band.add_instance": _settings_section("instances", "settings.instances"),
     "capability.reason.zs_unchecked": _settings_section("system", "settings.system"),
-    "tests.background.explain": _settings_section("system", "settings.system"),
     "device.coordinator_hint": _panel_label(
         "diag.stop.coordinator",
         "coordinator.ts",

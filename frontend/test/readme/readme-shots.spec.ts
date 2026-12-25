@@ -15,6 +15,8 @@ interface Shot {
     full?: boolean;
     /** Show one instance and close notices, as a healthy setup looks. */
     home?: boolean;
+    /** Pick this device in the start card, so that the result below fits the window. */
+    pick?: string;
     /** Only this element instead of the window. */
     element?: string;
 }
@@ -32,7 +34,7 @@ const SHOTS: Shot[] = [
     },
     { name: "karte", path: "/azd/map?mode=ha" },
     { name: "funkanalyse", path: "/azd/radio?mode=ha&radio=demo" },
-    { name: "tests", path: "/azd/tests?mode=ha&tests=demo" },
+    { name: "tests", path: "/azd/tests?mode=ha&tests=demo", pick: "Atelier Thermostat 3" },
     { name: "handy", path: "/azd/?mode=ha&infra=zs", width: 390, height: 844, home: true },
 ];
 
@@ -58,6 +60,11 @@ for (const lang of ["de", "en"]) {
                 const close = page.getByRole("button", { name: /Schließen|Close|Ausblenden|Dismiss/ });
                 for (const button of await close.all()) if (await button.isVisible()) await button.click();
                 await settle(page);
+            }
+            if (shot.pick) {
+                const picker = page.locator("azd-device-picker");
+                await picker.getByRole("searchbox").fill(shot.pick);
+                await picker.locator("li input").first().check();
             }
             if (shot.element) {
                 const block = page.locator(shot.element).first();

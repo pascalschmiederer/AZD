@@ -666,6 +666,7 @@ def stable_since_metric(ctx: _Context, stable: Mapping[str, Any] | None = None) 
             stable=None,
             open=[],
             disturbed_since=None,
+            rating_period=None,
         )
     return ctx.metric(
         "stable_since",
@@ -676,6 +677,7 @@ def stable_since_metric(ctx: _Context, stable: Mapping[str, Any] | None = None) 
         stable=stable.get("stable"),
         open=list(stable.get("open") or []),
         disturbed_since=stable.get("disturbed_since"),
+        rating_period=stable.get("rating_period"),
     )
 
 

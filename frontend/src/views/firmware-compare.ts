@@ -21,10 +21,11 @@ import {
     COMPARE_SPANS,
     compareParams,
     DEFAULT_SPAN,
-    defaultPeriods,
     diffText,
     localInput,
     parseLocalInput,
+    presetTime,
+    SETTLE_MS,
     sideText,
     versionText,
 } from "./firmware-format.ts";
@@ -37,8 +38,7 @@ export class AzdFirmwareCompare extends SafeElement {
         instance: { attribute: false },
         choice: { state: true },
         span: { state: true },
-        beforeEnd: { state: true },
-        afterStart: { state: true },
+        updateAt: { state: true },
         params: { state: true },
         problem: { state: true },
     };
@@ -46,12 +46,12 @@ export class AzdFirmwareCompare extends SafeElement {
     /** Chosen change (its event id) or "custom"; empty: the newest change. */
     choice = "";
     span = DEFAULT_SPAN;
-    /** Entered times (datetime-local text); empty: from the chosen change. */
-    beforeEnd = "";
-    afterStart = "";
+    /** Entered time of the update (datetime-local text); null: preset. */
+    updateAt: string | null = null;
     /** Parameters of the comparison shown; set by "Vergleichen". */
     params: Record<string, unknown> | null = null;
     problem = "";
+    private readonly openedAt = Date.now();
 
     static override styles = [
         shared,
@@ -124,9 +124,7 @@ export class AzdFirmwareCompare extends SafeElement {
         const { i18n } = this.ctx;
         const change = this.chosenChange(history);
         const span = COMPARE_SPANS[this.span] ?? (COMPARE_SPANS[DEFAULT_SPAN] as number);
-        const defaults = change ? defaultPeriods(change.at) : null;
-        const beforeEnd = this.beforeEnd || (defaults ? localInput(defaults.beforeEnd) : "");
-        const afterStart = this.afterStart || (defaults ? localInput(defaults.afterStart) : "");
+        const updateAt = this.updateAt ?? localInput(change?.at ?? presetTime(this.openedAt, span));
         const changeItems: Array<[string, string]> = history.changes.map((c) => [
             c.event_id,
             i18n.t("fw.change.option", {
@@ -149,20 +147,33 @@ export class AzdFirmwareCompare extends SafeElement {
                 ${history.since ? html`<span class="muted small">· ${i18n.t("fw.since", { time: i18n.dateTime(history.since) })}</span>` : nothing}
             </p>
             ${history.changes.length === 0 ? html`<p class="muted small" data-fw-none>${i18n.t("fw.none")}</p>` : nothing}
-            <form class="controls" @submit=${(e: Event) => this.compare(e, beforeEnd, afterStart, span)}>
+            <form class="controls" @submit=${(e: Event) => this.compare(e, updateAt, span)}>
+                ${
+                    history.changes.length > 0
+                        ? html`<label class="field"
+                              >${i18n.t("fw.change")}
+                              <select
+                                  name="change"
+                                  @change=${(e: Event) => {
+                                      this.choice = inputValue(e);
+                                      this.updateAt = null;
+                                  }}
+                              >
+                                  ${options(changeItems, change?.event_id ?? CUSTOM)}
+                              </select></label
+                          >`
+                        : nothing
+                }
                 <label class="field"
-                    >${i18n.t("fw.change")}
-                    <select
-                        name="change"
+                    >${i18n.t("fw.update_at")}<input
+                        type="datetime-local"
+                        name="update_at"
+                        .value=${updateAt}
                         @change=${(e: Event) => {
-                            this.choice = inputValue(e);
-                            this.beforeEnd = "";
-                            this.afterStart = "";
+                            this.updateAt = inputValue(e);
+                            this.choice = CUSTOM;
                         }}
-                    >
-                        ${options(changeItems, change?.event_id ?? CUSTOM)}
-                    </select></label
-                >
+                /></label>
                 <label class="field"
                     >${i18n.t("fw.span")}
                     <select name="span" @change=${(e: Event) => (this.span = inputValue(e))}>
@@ -174,39 +185,21 @@ export class AzdFirmwareCompare extends SafeElement {
                         )}
                     </select></label
                 >
-                <label class="field"
-                    >${i18n.t("fw.before_end")}<input
-                        type="datetime-local"
-                        name="before_end"
-                        .value=${beforeEnd}
-                        @change=${(e: Event) => (this.beforeEnd = inputValue(e))}
-                /></label>
-                <label class="field"
-                    >${i18n.t("fw.after_start")}<input
-                        type="datetime-local"
-                        name="after_start"
-                        .value=${afterStart}
-                        @change=${(e: Event) => (this.afterStart = inputValue(e))}
-                /></label>
                 <div><button class="btn" type="submit">${i18n.t("fw.compare")}</button></div>
             </form>
-            <p class="muted small">${i18n.t("fw.help", { settle: i18n.number(30) })}</p>
+            <p class="muted small">${i18n.t("fw.help", { settle: i18n.number(SETTLE_MS / 60_000) })}</p>
             ${this.problem ? html`<p class="error-box" role="alert">${this.problem}</p>` : nothing}
             ${this.params ? this.renderResult(this.params) : nothing}
         `;
     }
 
-    private compare(event: Event, beforeEnd: string, afterStart: string, span: number): void {
+    private compare(event: Event, updateAt: string, span: number): void {
         event.preventDefault();
-        const checked = compareParams(
-            this.instance.id,
-            parseLocalInput(beforeEnd),
-            parseLocalInput(afterStart),
-            span,
-            Date.now(),
-        );
+        const checked = compareParams(this.instance.id, parseLocalInput(updateAt), span, Date.now());
         if ("problem" in checked) {
-            this.problem = this.ctx.i18n.t(checked.problem);
+            this.problem = this.ctx.i18n.t(checked.problem, {
+                settle: this.ctx.i18n.number(SETTLE_MS / 60_000),
+            });
             this.params = null;
             return;
         }

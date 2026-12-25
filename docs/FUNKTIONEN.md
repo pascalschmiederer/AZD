@@ -94,7 +94,7 @@ The stop **"Coordinator to HA"** shows:
 
 AZD remembers the coordinator firmware (revision and release from `bridge/info`). When it changes, exactly one event **"Firmware changed"** with the old and the new version is created, also when AZD restarts in between or was not running during the update. A vertical line marks the moment in the response time charts.
 
-The card **"Firmware comparison"** at the stop "Coordinator to HA" compares two equally long periods before and after the update (6 hours to 14 days, both points in time freely chosen; "after" starts 30 minutes after the update by default). Compared are response time (median and p95), unanswered requests, retries, lost reports, rejoins, route changes and network disturbances, with ZeroStack also radio retries and missing acknowledgements. Everything as a share or per day, not as a sum, with the difference in unit and percent and the rating "better", "worse" or "unchanged". With too little data it says "too little data" instead of a rating; values the adapter does not deliver are "not available". The comparison uses only data already recorded and sends nothing into the network.
+The card **"Firmware comparison"** at the stop "Coordinator to HA" compares two equally long periods before and after the update (6 hours to 14 days, one point in time is enough: the detected change or "Updated on"; "after" starts 30 minutes after the update). Compared are response time (median and p95), unanswered requests, retries, lost reports, rejoins, route changes and network disturbances, with ZeroStack also radio retries and missing acknowledgements. Everything as a share or per day, not as a sum, with the difference in unit and percent and the rating "better", "worse" or "unchanged". With too little data it says "too little data" instead of a rating; values the adapter does not deliver are "not available". The comparison uses only data already recorded and sends nothing into the network.
 
 ## Network map
 
@@ -109,7 +109,7 @@ After a one-time setup of a management interface (Zigbee2MQTT add-on via the Hom
 
 ## Tests
 
-- The page **"Tests"** asks a mains-powered device, all routers or selected routers several times, on click. It shows how long a query has been waiting and, per query, the response time or error code (e.g. `NWK_NO_ROUTE (0xcd)` with an explanation and "probably offline"), median, slowest and the rating according to the device's profile.
+- The page **"Tests"** asks one device, all routers or selected routers several times, on click. You choose the device for every kind of test in the same list with search. It shows how long a query has been waiting and, per query, the response time or error code (e.g. `NWK_NO_ROUTE (0xcd)` with an explanation and "probably offline"), median, slowest and the rating according to the device's profile.
 - **Battery devices** get a wake-up test: it waits for the wake-up without using the radio and then asks at once, with a queue and cancel.
 - In addition: an **end-to-end test** via the router closest to the coordinator, **"Query routing tables"** on demand, **error codes per device** for the last 7 days and **background checks** of single routers at long intervals (off by default, never during other tasks).
 - Without the collector's query channel (see below) queries use `<device>/get` of Zigbee2MQTT; the pure radio time is only available with the collector.
@@ -136,7 +136,7 @@ For administrators only, because the log contains MQTT payloads: the last 1,000 
 
 | Tab | Content |
 |---|---|
-| Instances | Set-up Zigbee2MQTT instances (added and changed under **Devices & services** in Home Assistant) |
+| Instances | Set-up Zigbee2MQTT instances (added and changed under **Devices & services** in Home Assistant); also hide "Devices outside Zigbee2MQTT" everywhere |
 | Storage | Retention and size limit of the history database |
 | Export and capture | Pseudonymised diagnostic export and capture (see [Data and export](#data-and-export)) |
 | System | Self-diagnosis per instance and of AZD (connections, interfaces, messages per minute, gaps, errors, warnings such as another copy of the collector under a different name), storage medium with write volume and, on an SD card, a hint on retention, thresholds of the infrastructure rules, ZeroStack telemetry |

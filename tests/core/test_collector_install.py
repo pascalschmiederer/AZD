@@ -181,6 +181,13 @@ def test_version_order() -> None:
     assert compare_versions("0.1.0", "0.0.99") == 1
     assert compare_versions("0.1.0-beta.2", "0.1.0") == -1
     assert compare_versions("0.1.0-beta.2", "0.1.0-beta.1") == 1
+    # Development builds sort before the version they lead to and after the one before.
+    assert compare_versions("1.0.0-beta.8.dev3", "1.0.0-beta.8") == -1
+    assert compare_versions("1.0.0-beta.8.dev3", "1.0.0-beta.8.dev2") == 1
+    assert compare_versions("1.0.0-beta.8.dev1", "1.0.0-beta.7") == 1
+    assert compare_versions("1.0.1-dev2", "1.0.1") == -1
+    assert compare_versions("1.0.1-dev2", "1.0.0") == 1
+    assert compare_versions("1.0.0-beta.8.dev3", "1.0.0-beta.8.dev3") == 0
     assert compare_versions("x", "0.0.1") is None
     assert version_key(None) is None
 

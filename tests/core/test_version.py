@@ -92,57 +92,78 @@ def test_every_target_is_known() -> None:
 
 def test_bump_and_sync_on_a_copy(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     script = _load_version_script()
-    (tmp_path / "VERSION").write_text("1.2.3\n")
+    (tmp_path / "VERSION").write_text("1.2.3-dev1\n")
     target = tmp_path / "pyproject.toml"
-    target.write_text('[project]\nversion = "1.2.3"\n')
+    target.write_text('[project]\nversion = "1.2.3.dev1"\n')
     monkeypatch.setattr(script, "ROOT", tmp_path)
     monkeypatch.setattr(script, "VERSION_FILE", tmp_path / "VERSION")
+    monkeypatch.setattr(script, "public_tags", set)
     built = script._pattern_target("pyproject.toml", r'^(version = ")([^"]+)(")', script.pep440)
     monkeypatch.setattr(script, "TARGETS", [built])
-    assert script.bump() == "1.2.4"
-    assert script.bump("minor") == "1.3.0"
-    assert script.bump("major") == "2.0.0"
-    assert 'version = "2.0.0"' in target.read_text()
+    assert script.bump() == "1.2.3-dev2"
+    assert 'version = "1.2.3.dev2"' in target.read_text()
     assert script.check() == []
     with pytest.raises(ValueError, match="unknown part"):
-        script.bump("build")
+        script.start_beta("build")
 
 
-def test_beta_cycle_writes_each_target_in_its_form(repo_copy: ModuleType) -> None:
+def test_dev_counter_moves_on_after_the_public_release(
+    repo_copy: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
     script = repo_copy
-    assert script.start_beta("minor") == "0.1.0-beta.1"
-    assert script.VERSION_FILE.read_text() == "0.1.0-beta.1\n"
+    tags: set[str] = {"v1.0.0-beta.7"}
+    monkeypatch.setattr(script, "public_tags", lambda: tags)
+    script.VERSION_FILE.write_text("1.0.0-beta.8.dev1\n")
+    script.sync()
+    assert script.bump() == "1.0.0-beta.8.dev2"
     for name, values in _found(script).items():
-        expected = "0.1.0b1" if name in PYTHON_TARGETS else "0.1.0-beta.1"
+        expected = "1.0.0b8.dev2" if name in PYTHON_TARGETS else "1.0.0-beta.8.dev2"
         assert values == [expected] * len(values), name
-    assert len(_found(script)["z2m_extension/package-lock.json"]) == 2
+    assert script.check() == []
+    # The release script tags the public version; the next commit develops the next beta.
+    tags.add("v1.0.0-beta.8")
+    assert script.bump() == "1.0.0-beta.9.dev1"
+    assert script.bump() == "1.0.0-beta.9.dev2"
+    # Towards the stable release, then on to the next patch once it is tagged.
+    assert script.stable() == "1.0.0-dev3"
+    with pytest.raises(ValueError, match="already leads to a stable"):
+        script.stable()
+    assert script.bump() == "1.0.0-dev4"
+    tags.add("v1.0.0")
+    assert script.bump() == "1.0.1-dev1"
+    assert script.start_beta("patch") == "1.0.1-beta.1.dev1"
+    assert script.start_beta("minor") == "1.1.0-beta.1.dev1"
+    assert script.start_beta("major") == "2.0.0-beta.1.dev1"
     assert script.check() == []
 
-    assert script.start_beta() == "0.1.0-beta.2"
-    assert _found(script)["core/pyproject.toml"] == ["0.1.0b2"]
-    assert _found(script)["custom_components/azd/manifest.json"] == ["0.1.0-beta.2"]
-    assert script.check() == []
 
-    with pytest.raises(ValueError, match="is a beta"):
-        script.bump()
-    with pytest.raises(ValueError, match="already a beta"):
-        script.start_beta("patch")
-
-    assert script.release() == "0.1.0"
-    assert {v for values in _found(script).values() for v in values} == {"0.1.0"}
-    assert script.check() == []
-    with pytest.raises(ValueError, match="not a beta"):
-        script.release()
-    with pytest.raises(ValueError, match="give patch, minor or major"):
-        script.start_beta()
-    assert script.start_beta("patch") == "0.1.1-beta.1"
-    assert script.start_beta() == "0.1.1-beta.2"
-    script.release()
-    assert script.start_beta("major") == "1.0.0-beta.1"
+def test_a_public_version_without_counter_starts_counting_at_its_successor(
+    repo_copy: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    script = repo_copy
+    monkeypatch.setattr(script, "public_tags", set)
+    script.VERSION_FILE.write_text("1.0.0-beta.8\n")
+    script.sync()
+    assert script.bump() == "1.0.0-beta.9.dev1"
+    assert script.public_form("1.0.0-beta.9.dev1") == "1.0.0-beta.9"
+    assert script.public_form("1.0.1-dev4") == "1.0.1"
+    with pytest.raises(ValueError, match="not a public version"):
+        script.parse("1.0.0-beta.9.dev1")
 
 
 @pytest.mark.parametrize(
-    "version", ["1.2.3-beta.0", "1.2.3-beta", "1.2.3-rc.1", "1.2.3b1", "01.2.3"]
+    "version",
+    [
+        "1.2.3-beta.0",
+        "1.2.3-beta",
+        "1.2.3-rc.1",
+        "1.2.3b1",
+        "01.2.3",
+        "1.2.3-dev0",
+        "1.2.3.dev1",
+        "1.2.3-beta.1-dev1",
+        "1.2.3-dev1.beta.1",
+    ],
 )
 def test_invalid_versions_are_rejected(repo_copy: ModuleType, version: str) -> None:
     repo_copy.VERSION_FILE.write_text(version + "\n")
@@ -150,7 +171,7 @@ def test_invalid_versions_are_rejected(repo_copy: ModuleType, version: str) -> N
         repo_copy.check()
 
 
-@pytest.mark.parametrize("version", ["0.0.25", "0.1.0-beta.3"])
+@pytest.mark.parametrize("version", ["0.0.25", "0.1.0-beta.3", "1.0.0-beta.8.dev2", "1.0.1-dev3"])
 def test_check_detects_a_mismatch_in_every_target(repo_copy: ModuleType, version: str) -> None:
     script = repo_copy
     script.VERSION_FILE.write_text(version + "\n")
@@ -170,13 +191,30 @@ def test_check_detects_a_mismatch_in_every_target(repo_copy: ModuleType, version
     assert script.check() == []
 
 
-def test_forms_are_valid_and_ordered() -> None:
+#: Order of a development cycle; Python sorts a development build before its target.
+CHAIN = [
+    "0.0.25",
+    "0.1.0-beta.1",
+    "0.1.0-beta.2.dev1",
+    "0.1.0-beta.2.dev2",
+    "0.1.0-beta.2",
+    "0.1.0-beta.10",
+    "0.1.0-dev1",
+    "0.1.0",
+    "0.1.1-dev1",
+    "0.1.1-beta.1",
+]
+
+
+def test_forms_are_valid_and_python_order_follows_the_cycle() -> None:
     script = _load_version_script()
-    chain = ["0.0.25", "0.1.0-beta.1", "0.1.0-beta.2", "0.1.0-beta.10", "0.1.0", "0.1.1-beta.1"]
-    python = [Version(script.pep440(v)) for v in chain]
-    assert python == sorted(python)
+    python = [Version(script.pep440(v)) for v in CHAIN]
+    # PEP 440 puts X.Y.Z.devM before every beta of X.Y.Z; within a target the order holds.
+    assert python[:6] == sorted(python[:6])
+    assert python[6] < python[7]
+    assert python[8] < python[9]
     assert len(set(python)) == len(python)
-    for version in chain:
+    for version in CHAIN:
         assert str(Version(version)) == script.pep440(version)  # already normalised
         assert SEMVER_ORG.match(script.semver(version))
 
@@ -192,23 +230,32 @@ def test_manifest_form_is_accepted_by_home_assistant() -> None:
         strategy.BUILDVER,
         strategy.PEP440,
     ]
-    chain = ["0.0.25", "0.1.0-beta.1", "0.1.0-beta.2", "0.1.0-beta.10", "0.1.0"]
-    versions = [awesomeversion.AwesomeVersion(v, ensure_strategy=allowed) for v in chain]
+    for version in CHAIN:
+        awesomeversion.AwesomeVersion(version, ensure_strategy=allowed)
+    public = ["0.0.25", "0.1.0-beta.1", "0.1.0-beta.2", "0.1.0-beta.10", "0.1.0"]
+    versions = [awesomeversion.AwesomeVersion(v, ensure_strategy=allowed) for v in public]
     assert all(a < b for a, b in itertools.pairwise(versions))
 
 
-def test_main_exit_codes(repo_copy: ModuleType, capsys: pytest.CaptureFixture[str]) -> None:
+def test_main_exit_codes(
+    repo_copy: ModuleType, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
     script = repo_copy
+    monkeypatch.setattr(script, "public_tags", set)
     assert script.main([]) == 2
-    assert script.main(["release", "x"]) == 2
+    assert script.main(["stable", "x"]) == 2
     assert script.main(["check", "x"]) == 2
     assert script.main(["sync", "x"]) == 2
-    assert script.main(["release"]) == 2
-    assert "not a beta" in capsys.readouterr().err
+    assert script.main(["bump", "minor"]) == 2
+    assert script.main(["beta"]) == 2
+    assert script.main(["stable"]) == 2
+    assert "already leads to a stable" in capsys.readouterr().err
     assert script.main(["beta", "minor"]) == 0
-    assert "0.1.0-beta.1" in capsys.readouterr().out
+    assert "0.1.0-beta.1.dev1" in capsys.readouterr().out
     assert script.main(["check"]) == 0
-    assert script.main(["bump"]) == 2
-    assert script.main(["release"]) == 0
+    assert script.main(["bump"]) == 0
+    assert "0.1.0-beta.1.dev2" in capsys.readouterr().out
+    assert script.main(["stable"]) == 0
     assert script.main(["check"]) == 0
-    assert "0.1.0 consistent" in capsys.readouterr().out
+    assert "0.1.0-dev3 consistent" in capsys.readouterr().out
+    assert script.main(["beta", "build"]) == 2

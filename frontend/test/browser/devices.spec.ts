@@ -475,3 +475,43 @@ test("without devices outside Zigbee2MQTT there is no origin filter and no note 
     await expect(page.getByLabel("Herkunft filtern")).toHaveCount(0);
     await expect(page.locator("[data-outside-note]")).toHaveCount(0);
 });
+
+for (const width of [390, 1280]) {
+    test(`devices outside Zigbee2MQTT can be hidden everywhere, after saving (${width} px)`, async ({ page }) => {
+        await page.setViewportSize({ width, height: 900 });
+        await page.goto("/azd/settings/instances?mode=ha");
+        await page.evaluate(() => {
+            const api = (window as unknown as { azdTest: TestApi }).azdTest;
+            Object.assign(api.server.deviceList[4] ?? {}, { in_inventory: false, name: null, type: null });
+        });
+        const card = page.locator("[data-outside-setting]");
+        const box = card.getByRole("checkbox", { name: "Überall ausblenden" });
+        const save = card.getByRole("button", { name: "Speichern" });
+        await expect(save).toBeDisabled();
+        await box.check();
+        // Chosen is not saved yet: the list still has every device.
+        const count = () =>
+            page.evaluate(
+                () =>
+                    (window as unknown as { azdTest: { server: { hideOutside: boolean } } }).azdTest.server.hideOutside,
+            );
+        expect(await count()).toBe(false);
+        await save.click();
+        await expect(card.getByRole("status")).toHaveText("Gespeichert.");
+        await expect(save).toBeDisabled();
+        await page.getByRole("link", { name: "Geräte" }).filter({ visible: true }).first().click();
+        await expect(rows(page)).toHaveCount(23);
+        const note = page.locator("[data-hidden-note]");
+        await expect(note).toContainText("1 Gerät, das Zigbee2MQTT nicht kennt, ist ausgeblendet.");
+        await expect(page.locator("[data-outside-note]")).toHaveCount(0);
+        // Back again: the setting can be undone.
+        await note.getByRole("link", { name: "Ändern" }).click();
+        await expect(box).toBeChecked();
+        await box.uncheck();
+        await save.click();
+        await expect(card.getByRole("status")).toHaveText("Gespeichert.");
+        await page.getByRole("link", { name: "Geräte" }).filter({ visible: true }).first().click();
+        await expect(rows(page)).toHaveCount(24);
+        await expect(note).toHaveCount(0);
+    });
+}

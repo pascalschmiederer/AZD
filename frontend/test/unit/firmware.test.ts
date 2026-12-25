@@ -8,10 +8,10 @@ import type { CompareFigure } from "../../src/api/firmware-types.ts";
 import { Translator } from "../../src/i18n.ts";
 import {
     compareParams,
-    defaultPeriods,
     diffText,
     localInput,
     parseLocalInput,
+    presetTime,
     SETTLE_MS,
     sideText,
     versionText,
@@ -53,17 +53,19 @@ test("difference with sign and percentage", () => {
     assert.equal(diffText(de, { ...figure, diff: null }), "–");
 });
 
-test("periods: equally long, after starts once settled, order and past are checked", () => {
+test("periods: equally long around one time, after starts once settled, the past is checked", () => {
     const at = Date.UTC(2026, 11, 22, 12, 0);
-    const { beforeEnd, afterStart } = defaultPeriods(at);
-    assert.equal(afterStart - beforeEnd, SETTLE_MS);
-    const ok = compareParams("i", beforeEnd, afterStart, 3_600_000, at + 86_400_000);
-    assert.deepEqual(ok, {
-        params: { instance_id: "i", before_from: at - 3_600_000, after_from: afterStart, span_ms: 3_600_000 },
+    const now = at + 86_400_000;
+    assert.deepEqual(compareParams("i", at, 3_600_000, now), {
+        params: { instance_id: "i", before_from: at - 3_600_000, after_from: at + SETTLE_MS, span_ms: 3_600_000 },
     });
-    assert.deepEqual(compareParams("i", afterStart, beforeEnd, 1, at + 86_400_000), { problem: "fw.problem.order" });
-    assert.deepEqual(compareParams("i", beforeEnd, afterStart, 1, afterStart), { problem: "fw.problem.future" });
-    assert.deepEqual(compareParams("i", null, afterStart, 1, at), { problem: "fw.problem.time" });
+    assert.deepEqual(compareParams("i", at, 1, at + SETTLE_MS), { problem: "fw.problem.future" });
+    assert.deepEqual(compareParams("i", null, 1, at), { problem: "fw.problem.time" });
+    // Without a detected change the preset gives two complete periods.
+    const preset = compareParams("i", presetTime(now, 3_600_000), 3_600_000, now);
+    assert.ok("params" in preset);
+    assert.equal(Number(preset.params.after_from) + 3_600_000, now);
+    assert.equal(parseLocalInput("0002-12-20T12:00"), null);
     assert.equal(parseLocalInput(localInput(at)), at);
     assert.equal(parseLocalInput("gestern"), null);
 });

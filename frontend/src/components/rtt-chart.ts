@@ -15,7 +15,7 @@ import {
 } from "lit";
 import type { SeriesPoint, SeriesResult } from "../api/metrics-types.ts";
 import type { Translator } from "../i18n.ts";
-import { segments, valueAxis } from "./chart-scale.ts";
+import { segments, timeLabels, valueAxis } from "./chart-scale.ts";
 import { cssProps } from "./css-props.ts";
 
 const HEIGHT = 220;
@@ -266,12 +266,6 @@ export class AzdRttChart extends LitElement {
         return series.requested_end - series.requested_start;
     }
 
-    private timeFormat(span: number): Intl.DateTimeFormat {
-        return span <= DAY
-            ? new Intl.DateTimeFormat(this.i18n.language, { hour: "2-digit", minute: "2-digit" })
-            : new Intl.DateTimeFormat(this.i18n.language, { day: "2-digit", month: "2-digit" });
-    }
-
     protected override render(): TemplateResult {
         const series = this.series;
         if (!series || !this.i18n) return html``;
@@ -301,7 +295,7 @@ export class AzdRttChart extends LitElement {
         // Ticks on local clock times (whole hours, midnight).
         for (let t = Math.ceil((series.start - offset) / step) * step + offset; t <= series.end; t += step)
             ticksX.push(t);
-        const format = this.timeFormat(this.requestedSpan(series));
+        const labels = timeLabels(ticksX, step, this.requestedSpan(series) > DAY, i18n.language);
         const line = (points: SeriesPoint[], key: "p50" | "p95") =>
             points.map((p, i) => `${i ? "L" : "M"}${mid(p).toFixed(1)},${y(p[key] as number).toFixed(1)}`).join("");
         const lines: SVGTemplateResult[] = [];
@@ -366,7 +360,7 @@ export class AzdRttChart extends LitElement {
                 ${lines}
                 <g class="axis">
                     ${ticksY.map((v) => svg`<text x=${MARGIN.left - 6} y=${y(v) + 4} text-anchor="end">${this.fmtMs(v)}</text>`)}
-                    ${ticksX.map((t) => svg`<text x=${x(t)} y=${HEIGHT - 8} text-anchor="middle">${format.format(new Date(t))}</text>`)}
+                    ${ticksX.map((t, i) => svg`<text class="time" x=${x(t)} y=${HEIGHT - 8} text-anchor="middle">${labels[i]}</text>`)}
                 </g>
                 ${active ? svg`<line class="cross" x1=${mid(active)} x2=${mid(active)} y1=${MARGIN.top} y2=${base}></line>` : nothing}
                 ${

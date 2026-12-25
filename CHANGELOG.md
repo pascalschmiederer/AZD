@@ -6,6 +6,27 @@ All notable changes to AZD for users. The format follows [Keep a Changelog](http
 
 ## [Unreleased]
 
+## [1.0.0-beta.10] - 2026-12-25
+
+### Added
+
+- **Hide devices outside Zigbee2MQTT:** a switch under Settings → Instances leaves them out of all lists and counts. Recording goes on, and the device list says how many are hidden.
+
+### Changed
+
+- **Page "Tests":** all three kinds of test use the same device list with search, and "Start test" always stays in the same place. No device is preselected any more; devices without a name come last.
+- **"Firmware comparison":** instead of two points in time, "Updated on" is enough. The field is always filled in, and an error only appears after "Compare".
+- Help texts are much shorter in 26 places.
+- "MQTT connected since" and "offline since" name the time instead of "since 3 hours ago".
+
+### Fixed
+
+- Pages show the current state when opened again, also if something changed while they were closed.
+- After confirming a test, AZD reliably changes to the page of that test. Before, the view sometimes jumped straight back.
+- **Overview, "Disturbed right now":** the links ("2 devices with warnings") lead to exactly these devices. Before, the list was often empty, because the card counts the running rating over 24 hours while the diagnosis uses the period chosen above.
+- The time axis of the response times also names the time for ranges a little over a day, instead of repeating the date.
+- "Active routers" are sorted by the number of devices, which the bars show too.
+
 ## [1.0.0-beta.9] - 2026-12-25
 
 1.0.0-beta.8 was not published; all its changes are listed here.

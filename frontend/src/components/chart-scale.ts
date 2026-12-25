@@ -24,3 +24,22 @@ export function segments(points: SeriesPoint[], key: "p50" | "p95"): SeriesPoint
     if (current.length) out.push(current);
     return out;
 }
+
+/**
+ * Labels of the time axis: the clock while ticks lie less than a day apart, with the date
+ * where a new day begins (and at the first tick of a range over several days).
+ */
+export function timeLabels(ticks: readonly number[], step: number, manyDays: boolean, language: string): string[] {
+    const clock = new Intl.DateTimeFormat(language, { hour: "2-digit", minute: "2-digit" });
+    const date = new Intl.DateTimeFormat(language, { day: "2-digit", month: "2-digit" });
+    const day = (t: number): string => new Date(t).toDateString();
+    return ticks.map((t, i) => {
+        const at = new Date(t);
+        if (step >= 86_400_000) return date.format(at);
+        const midnight = at.getHours() === 0 && at.getMinutes() === 0;
+        const before = ticks[i - 1];
+        const newDay = before === undefined ? manyDays : day(before) !== day(t);
+        if (!newDay) return clock.format(at);
+        return midnight ? date.format(at) : `${date.format(at)} ${clock.format(at)}`;
+    });
+}

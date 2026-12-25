@@ -693,6 +693,7 @@ Gespeichert als `engine` im Abschnitt `diagnostics` der Konfiguration (HA `.stor
 | `path_varies_min_frames` | 20 | 1–100000 | Anzahl | former | Mindestzahl Frames mit letztem Hop für `path_varies` |
 | `path_varies_share_pct` | 70 | 1–100 | % | former | `path_varies`, wenn kein letzter Hop diesen Anteil erreicht |
 | `short_view_changes` | 20 | 1–10000 | Anzahl | decision | Routenwechsel in 2 h, ab denen die Pfadansicht automatisch 2 h zeigt |
+| `outside_devices` | `show` | `show`, `hide` | – | decision | Geräte, die nur der Sammler kennt: zeigen oder aus Listen, Bewertungen und Zählungen weglassen; aufgezeichnet werden sie weiter. Gilt erst, wenn das Inventar von Zigbee2MQTT da ist |
 
 ### Testbewertung
 

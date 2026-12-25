@@ -25,9 +25,9 @@ export function versionText(i18n: Translator, version: FirmwareVersion | null | 
     return release ?? revision ?? i18n.t("fw.unknown");
 }
 
-/** Default periods around an update at ``at``: before ends at it, after starts once settled. */
-export function defaultPeriods(at: number): { beforeEnd: number; afterStart: number } {
-    return { beforeEnd: at, afterStart: at + SETTLE_MS };
+/** Preset time without a detected change: early enough that both periods are over. */
+export function presetTime(now: number, span: number): number {
+    return now - span - SETTLE_MS;
 }
 
 /** ``ms`` as the value of an ``<input type="datetime-local">`` (local time, minutes). */
@@ -37,26 +37,32 @@ export function localInput(ms: number): string {
     return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
+/** No Zigbee coordinator was updated before this. */
+const EARLIEST_MS = Date.UTC(2010, 0, 1);
+
 /** Value of a datetime-local input as UTC milliseconds; ``null`` if empty or invalid. */
 export function parseLocalInput(value: string): number | null {
     if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value)) return null;
     const ms = new Date(value).getTime();
-    return Number.isFinite(ms) ? ms : null;
+    // A half-typed year ("0002") is a valid date for the browser, but no update.
+    return Number.isFinite(ms) && ms >= EARLIEST_MS ? ms : null;
 }
 
-/** Parameters of firmware/compare, or the key of the text why they are not valid. */
+/**
+ * Parameters of firmware/compare for an update at ``at``, or the key of the text why it is
+ * not valid: "before" ends at the update, "after" starts once the network has settled.
+ */
 export function compareParams(
     instanceId: string,
-    beforeEnd: number | null,
-    afterStart: number | null,
+    at: number | null,
     span: number,
     now: number,
 ): { params: Record<string, unknown> } | { problem: string } {
-    if (beforeEnd === null || afterStart === null) return { problem: "fw.problem.time" };
-    if (beforeEnd > afterStart) return { problem: "fw.problem.order" };
+    if (at === null) return { problem: "fw.problem.time" };
+    const afterStart = at + SETTLE_MS;
     if (afterStart >= now) return { problem: "fw.problem.future" };
     return {
-        params: { instance_id: instanceId, before_from: beforeEnd - span, after_from: afterStart, span_ms: span },
+        params: { instance_id: instanceId, before_from: at - span, after_from: afterStart, span_ms: span },
     };
 }
 

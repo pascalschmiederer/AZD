@@ -21,7 +21,7 @@ import { ApiCallError, type DeviceEntry, type TaskInfo } from "../api/types.ts";
 import { cssProps } from "../components/css-props.ts";
 import { appLink } from "../components/links.ts";
 import { SafeElement } from "../components/safe-element.ts";
-import { banner, inputChecked, inputValue, options as selectOptions } from "../components/ui.ts";
+import { banner, inputChecked } from "../components/ui.ts";
 import type { AppContext } from "../context.ts";
 import { mdiAccessPoint, mdiInformationOutline, mdiPlay, mdiSleep, mdiSpeedometer } from "../icons.ts";
 import type { Route } from "../router.ts";
@@ -46,11 +46,10 @@ const NOT_ASKED = ["not_readable", "needs_collector"];
 
 /** Choice on the page; kept while the page is open. ``routers``: selection of the
  * router test (empty: all routers). */
-const choice: { kind: Kind; ieee: string; routers: Set<string>; pickOpen: boolean } = {
+const choice: { kind: Kind; ieee: string; routers: Set<string> } = {
     kind: "device",
     ieee: "",
     routers: new Set(),
-    pickOpen: false,
 };
 
 // -- shared helpers (page and device detail) ---------------------------------------------
@@ -280,12 +279,6 @@ export class AzdTests extends SafeElement {
                 align-items: center;
                 margin-top: 12px;
             }
-            .start select {
-                min-height: 36px;
-                min-width: 220px;
-                max-width: 100%;
-                font: inherit;
-            }
             ul.list {
                 list-style: none;
                 margin: 0;
@@ -465,20 +458,20 @@ export class AzdTests extends SafeElement {
 
     // -- "Test starten" -------------------------------------------------------------------
 
+    /** Devices of a test: every one for the device test, battery ones for the wake-up test. */
     private options(instanceId: string, kind: Kind): DeviceEntry[] {
-        const list = this.devices(instanceId).filter(
-            (d) => d.in_inventory && d.type !== "Coordinator" && d.disabled !== true,
+        return this.devices(instanceId).filter(
+            (d) =>
+                d.in_inventory &&
+                d.type !== "Coordinator" &&
+                d.disabled !== true &&
+                (kind === "device" || (d.battery_powered === true) === (kind === "wake")),
         );
-        const wanted =
-            kind === "wake"
-                ? list.filter((d) => d.battery_powered === true)
-                : list.filter((d) => d.battery_powered !== true);
-        return wanted.sort((a, b) => (a.name ?? a.ieee).localeCompare(b.name ?? b.ieee));
     }
 
     /** Routers the router test may ask (like the core: mains powered, not disabled). */
     private routerOptions(instanceId: string): DeviceEntry[] {
-        return this.options(instanceId, "device").filter((d) => d.type === "Router");
+        return this.options(instanceId, "network").filter((d) => d.type === "Router");
     }
 
     /** Chosen routers that still exist; empty: all routers. */
@@ -505,8 +498,7 @@ export class AzdTests extends SafeElement {
                 <span class="small">${help}</span>
             </button>`;
         const devices = choice.kind === "network" ? [] : this.options(instanceId, choice.kind);
-        if (choice.kind !== "network" && !devices.some((d) => d.ieee === choice.ieee))
-            choice.ieee = devices[0]?.ieee ?? "";
+        if (choice.kind !== "network" && !devices.some((d) => d.ieee === choice.ieee)) choice.ieee = ""; // nothing chosen for the user: a test sends queries
         const retry = status.network_test_retry_at;
         const locked = choice.kind === "network" && retry !== null && retry > Date.now();
         const chosen = choice.kind === "network" ? this.chosenRouters(instanceId) : [];
@@ -522,7 +514,6 @@ export class AzdTests extends SafeElement {
                 ${tile("wake", mdiSleep, i18n.t("tests.kind.wake_help", { samples: status.limits.wake_samples }))}
             </div>
             <div class="start">
-                ${this.renderTarget(status, chosen, devices)}
                 <button
                     class="btn"
                     ?disabled=${this.busy || locked || (choice.kind !== "network" && !choice.ieee)}
@@ -531,43 +522,27 @@ export class AzdTests extends SafeElement {
                     <azd-icon .path=${mdiPlay}></azd-icon>${i18n.t("tests.start.button")}
                     ${impactBadge(this.ctx, START[choice.kind])}
                 </button>
+                <span class="grow" role="status">${this.targetText(status, chosen, devices)}</span>
             </div>
             <p class="line">
                 ${this.radioText(status)}
                 ${locked && retry ? html` · ${i18n.t("tests.refused.too_soon", { time: i18n.dateTime(retry) })}` : nothing}
             </p>
-            ${this.renderKindNotes(status, instanceId)}
+            ${this.renderPick(instanceId, devices)}
+            ${this.renderKindNotes(status)}
             ${renderMessage(this.ctx, this.message, this.startedTask())}
         </azd-card>`;
     }
 
-    /** Target of the test: the number of routers of the network test, or the device to test. */
-    private renderTarget(status: TestStatus, chosen: string[], devices: DeviceEntry[]): TemplateResult {
+    /** What the test asks: all or the chosen routers, or the chosen device. */
+    private targetText(status: TestStatus, chosen: string[], devices: DeviceEntry[]): string {
         const { i18n } = this.ctx;
         if (choice.kind === "network")
-            return html`<span class="grow" role="status"
-                >${
-                    chosen.length
-                        ? i18n.t("tests.start.routers_chosen", { count: chosen.length })
-                        : i18n.t("tests.start.routers", { count: status.routers })
-                }</span
-            >`;
-        return html`<label>
-            <span class="visually-hidden">${i18n.t("tests.start.device")}</span>
-            <select
-                aria-label=${i18n.t("tests.start.device")}
-                .value=${choice.ieee}
-                @change=${(e: Event) => {
-                    choice.ieee = inputValue(e);
-                    this.requestUpdate();
-                }}
-            >
-                ${selectOptions(
-                    devices.map((d) => [d.ieee, deviceName(i18n, d.name, d.ieee)]),
-                    choice.ieee,
-                )}
-            </select>
-        </label>`;
+            return chosen.length
+                ? i18n.t("tests.start.routers_chosen", { count: chosen.length })
+                : i18n.t("tests.start.routers", { count: status.routers });
+        const device = devices.find((d) => d.ieee === choice.ieee);
+        return device ? deviceName(i18n, device.name, device.ieee) : i18n.t("tests.start.choose");
     }
 
     private radioText(status: TestStatus): string {
@@ -580,12 +555,10 @@ export class AzdTests extends SafeElement {
         });
     }
 
-    /** Router choice and note of the network test, free slots of the wake test. */
-    private renderKindNotes(status: TestStatus, instanceId: string): TemplateResult | typeof nothing {
+    /** Note of the network test, free slots of the wake test. */
+    private renderKindNotes(status: TestStatus): TemplateResult | typeof nothing {
         const { i18n } = this.ctx;
-        if (choice.kind === "network")
-            return html`${this.renderRouterPick(instanceId)}
-                <p class="line">${i18n.t("tests.start.network_note")}</p>`;
+        if (choice.kind === "network") return html`<p class="line">${i18n.t("tests.start.network_note")}</p>`;
         if (choice.kind === "wake")
             return html`<p class="line">
                 ${i18n.t("tests.wake.slots", { used: status.wake_slots.used, limit: status.wake_slots.limit })}
@@ -600,28 +573,27 @@ export class AzdTests extends SafeElement {
         return this.watch(this.ctx.store.query<TaskInfo>("task/get", { id })).data ?? null;
     }
 
-    /** Selection of single routers for the router test (API: ``ieees``). */
-    private renderRouterPick(instanceId: string): TemplateResult {
+    /**
+     * The same list with search for every kind of test: one device, or any number of
+     * routers (API: ``ieees``; none chosen: all).
+     */
+    private renderPick(instanceId: string, devices: DeviceEntry[]): TemplateResult {
         const { i18n } = this.ctx;
-        return html`<details
-            class="pick"
-            .open=${choice.pickOpen}
-            @toggle=${(e: Event) => {
-                choice.pickOpen = (e.target as HTMLDetailsElement).open;
-            }}
-        >
-            <summary>${i18n.t("tests.start.pick_routers")}</summary>
-            <p class="line">${i18n.t("tests.start.pick_hint")}</p>
+        const many = choice.kind === "network";
+        return html`<div class="pick" role="group" aria-label=${i18n.t(many ? "tests.start.pick_routers" : "tests.start.device")}>
+            ${many ? html`<p class="line">${i18n.t("tests.start.pick_hint")}</p>` : nothing}
             <azd-device-picker
                 .i18n=${i18n}
-                .devices=${this.routerOptions(instanceId)}
-                .selected=${choice.routers}
+                .single=${!many}
+                .devices=${many ? this.routerOptions(instanceId) : devices}
+                .selected=${many ? choice.routers : new Set(choice.ieee ? [choice.ieee] : [])}
                 @selection-changed=${(e: CustomEvent<Set<string>>) => {
-                    choice.routers = e.detail;
+                    if (many) choice.routers = e.detail;
+                    else choice.ieee = [...e.detail][0] ?? "";
                     this.requestUpdate();
                 }}
             ></azd-device-picker>
-        </details>`;
+        </div>`;
     }
 
     private async start(instanceId: string): Promise<void> {

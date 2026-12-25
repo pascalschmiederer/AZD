@@ -93,6 +93,7 @@ export class FakeMetrics {
                       qualifier: null,
                       stable: false,
                       disturbed_since: disturbedSince,
+                      rating_period: "24h",
                       open: [
                           {
                               type: "device_rating",
