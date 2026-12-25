@@ -6,7 +6,9 @@ All notable changes to AZD for users. The format follows [Keep a Changelog](http
 
 ## [Unreleased]
 
-## [1.0.0-beta.8] - 2026-12-25
+## [1.0.0-beta.9] - 2026-12-25
+
+1.0.0-beta.8 was not published; all its changes are listed here.
 
 ### Added
 
@@ -22,6 +24,7 @@ All notable changes to AZD for users. The format follows [Keep a Changelog](http
 - "Refresh" on the network map no longer gets stuck on a silent router: it is asked again after the others (with the collector).
 - The menu has the same order everywhere: Overview, Devices, Routers, Diagnosis, then the other pages. On phones, "Routers" is now in the bar at the bottom and the network map under "More".
 - The card "Stable since" is now called "Stable for" and shows only the duration ("5 hours" instead of "5 hours ago").
+- Settings → Storage: input typed while saving is no longer lost.
 
 ## [1.0.0-beta.7] - 2026-12-24
 

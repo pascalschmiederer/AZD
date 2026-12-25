@@ -1,6 +1,6 @@
 {
   "name": "azd-frontend",
-  "version": "1.0.0-beta.8",
+  "version": "1.0.0-beta.9",
   "private": true,
   "description": "Web interface of Advanced Zigbee Diagnostics (Home Assistant panel and Lovelace card).",
   "type": "module",

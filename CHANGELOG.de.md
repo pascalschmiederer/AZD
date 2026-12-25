@@ -6,7 +6,9 @@ Alle wichtigen Änderungen an AZD für Nutzer. Das Format folgt [Keep a Changelo
 
 ## [Unveröffentlicht]
 
-## [1.0.0-beta.8] - 2026-12-25
+## [1.0.0-beta.9] - 2026-12-25
+
+1.0.0-beta.8 wurde nicht veröffentlicht; alle Änderungen stehen hier.
 
 ### Neu
 
@@ -22,6 +24,7 @@ Alle wichtigen Änderungen an AZD für Nutzer. Das Format folgt [Keep a Changelo
 - „Aktualisieren“ auf der Netzwerkkarte bleibt nicht mehr an einem stummen Router hängen: Er wird nach den anderen noch einmal gefragt (mit dem Sammler).
 - Das Menü hat überall dieselbe Reihenfolge: Übersicht, Geräte, Router, Diagnose, danach die übrigen Seiten. Auf dem Handy steht dadurch „Router“ unten in der Leiste und die Netzwerkkarte unter „Mehr“.
 - Die Kachel „Stabil seit“ zeigt nur die Dauer („5 Stunden“ statt „vor 5 Stunden“).
+- Einstellungen → Speicher: Was man während des Speicherns eintippt, geht nicht mehr verloren.
 
 ## [1.0.0-beta.7] - 2026-12-24
 

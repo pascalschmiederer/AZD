@@ -429,9 +429,11 @@ export class AzdSettings extends SafeElement {
         await this.whileBusy(async () => {
             try {
                 await this.ctx.platform.client.call("storage/settings/update", changes);
-                this.storageDraft = null;
                 this.storageMessage = { kind: "ok", text: this.ctx.i18n.t("storage.saved") };
+                // Read first, so the fields never fall back to the values before saving.
                 await this.ctx.store.storage.refresh();
+                // Typed on while saving: that input stays as the new draft.
+                if (this.storageDraft === draft) this.storageDraft = null;
             } catch (err) {
                 this.storageMessage = { kind: "error", text: describeError(this.ctx.i18n, err) };
             }

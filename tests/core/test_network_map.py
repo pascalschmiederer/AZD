@@ -883,7 +883,7 @@ def test_rest_states_of_an_older_arrangement_are_arranged_anew_once() -> None:
     old["positions"] = {R1: [1.0, 2.0, False], R2: [3.0, 4.0, True]}
     old["settled"] = [R1, R2]
     assert InstanceMap.from_dict(old).settled == {R1, R2}
-    del old["arrangement"]  # written before beta.8
+    del old["arrangement"]  # written before beta.9
     loaded = InstanceMap.from_dict(old)
     assert loaded.settled == {R2}  # placed by hand: stays
     assert set(loaded.positions) == {R1, R2}

@@ -443,3 +443,20 @@ test("storage profile: picking 'SD-Karte schonen' fills both fields, saving send
     await expect(page.getByLabel(/Rohdaten aufbewahren/)).toHaveValue("48");
     await expect(page.getByLabel(/Schreibintervall/)).toHaveValue("120");
 });
+
+test("storage: input typed while saving is kept as a new draft", async ({ page }) => {
+    await page.goto("/azd/settings/storage?mode=ha");
+    const interval = page.getByLabel(/Schreibintervall/);
+    await expect(interval).toHaveValue("120");
+    await page.evaluate(() => {
+        const test = (window as unknown as { azdTest: { server: { latency: Record<string, number> } } }).azdTest;
+        test.server.latency["storage/settings/update"] = 800;
+    });
+    await interval.fill("300");
+    await page.getByRole("button", { name: "Speichern" }).click();
+    await interval.fill("200"); // the answer is still on its way
+    await expect(page.getByText("Gespeichert")).toBeVisible();
+    await expect(interval).toHaveValue("200");
+    await expect(page.locator("select[name=profile]")).toHaveValue("custom");
+    await expect(page.getByRole("button", { name: "Speichern" })).toBeEnabled();
+});
