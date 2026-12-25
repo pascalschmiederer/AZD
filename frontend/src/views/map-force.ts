@@ -1,10 +1,12 @@
 // Force layout of the network map: connections pull like springs, nodes push each
-// other away, end devices gather around their parent and connected groups draw together.
+// other away, end devices gather around their parent. Routers follow the tree of their
+// main paths (map-tree.ts); the many other links between them hardly pull.
 // Pure computation without DOM, deterministic (no chance: the same input gives the same
 // rest state), unit tested. Repulsion uses a Barnes-Hut quadtree and collisions a grid,
 // so 1,500 nodes settle within the time limit.
 
 import type { MapEdge, MapNode, NodeRole } from "../api/network-map-types.ts";
+import { routerTree, treePositions } from "./map-tree.ts";
 
 export interface ForceNodeInput {
     id: string;
@@ -22,6 +24,8 @@ export interface ForceLinkInput {
     distance: number;
     /** Stiffness from 0 to 1 (observed paths pull harder than possible links). */
     strength: number;
+    /** A link between routers beside their main path: hardly pulls. */
+    side?: boolean;
 }
 
 /** Below this "temperature" the simulation is at rest and stops. */
@@ -51,6 +55,8 @@ const COLLIDE_STRENGTH = 0.7;
 /** Pull towards the centre; nodes without any connection are pulled harder (to the rim). */
 const GRAVITY = 0.04;
 const GRAVITY_LOOSE = 0.09;
+/** Share of the stiffness of links between routers beside the main paths. */
+const SIDE_SHARE = 0.03;
 /** Spring lengths: between routers and from an end device to its router. */
 export const ROUTER_DISTANCE = 150;
 export const DEVICE_DISTANCE = 34;
@@ -130,7 +136,8 @@ export class ForceLayout {
             const share = hub ? Math.sqrt(Math.min(hubCount[a] ?? 1, hubCount[b] ?? 1)) : 1;
             return { a, b, distance, strength: strength / share, bias: ca / (ca + cb) };
         });
-        for (let i = 0; i < n; i++) this.gravity[i] = (count[i] ?? 0) > 0 ? GRAVITY : GRAVITY_LOOSE;
+        // An end device follows its router only, so it may stay on the outer side.
+        for (let i = 0; i < n; i++) this.gravity[i] = (count[i] ?? 0) === 0 ? GRAVITY_LOOSE : this.hub[i] ? GRAVITY : 0;
         const c = centre ?? meanOf(this.x, this.y);
         this.cx = c.x;
         this.cy = c.y;
@@ -582,7 +589,7 @@ function keepLinks(
         kept.push({ a, b, distance: link.distance, strength: link.strength, hub });
         count[a] = (count[a] ?? 0) + 1;
         count[b] = (count[b] ?? 0) + 1;
-        if (hub) {
+        if (hub && !link.side) {
             hubCount[a] = (hubCount[a] ?? 0) + 1;
             hubCount[b] = (hubCount[b] ?? 0) + 1;
         }
@@ -624,21 +631,35 @@ function jiggle(a: number, b: number): number {
 /**
  * Springs of the map: drawn connections by kind and the known parent of an end device.
  * Observed paths pull hardest, possible links less (weak or unmeasured ones even less),
- * historical and unknown ones hardly at all.
+ * historical and unknown ones hardly at all. Between routers only the main path of each
+ * router pulls, at the length the tree gives it; otherwise a well meshed net ends as one
+ * tangle in which every router is held by all its neighbours at once.
  */
 export function forceLinks(nodes: readonly MapNode[], edges: readonly MapEdge[]): ForceLinkInput[] {
     const role = new Map(nodes.map((n) => [n.ieee, n.role]));
     const coordinator = nodes.find((n) => n.role === "coordinator")?.ieee;
+    const tree = routerTree(nodes, edges);
+    const spots = treePositions(nodes, edges);
     const out = new Map<string, ForceLinkInput>();
     const add = (a: string, b: string, strength: number): void => {
         if (a === b || !role.has(a) || !role.has(b) || strength <= 0) return;
         const key = a < b ? `${a}|${b}` : `${b}|${a}`;
         const device = role.get(a) === "end_device" || role.get(b) === "end_device";
-        const distance = device ? DEVICE_DISTANCE : ROUTER_DISTANCE;
         const before = out.get(key);
-        if (!before || before.strength < strength) out.set(key, { a, b, distance, strength });
+        if (before && before.strength >= strength) return;
+        if (device) {
+            out.set(key, { a, b, distance: DEVICE_DISTANCE, strength });
+        } else if (tree.get(a) === b || tree.get(b) === a) {
+            const [p, q] = [spots.get(a), spots.get(b)];
+            const distance = p && q ? Math.hypot(p.x - q.x, p.y - q.y) : ROUTER_DISTANCE;
+            out.set(key, { a, b, distance, strength: Math.max(strength, 0.5) });
+        } else {
+            out.set(key, { a, b, distance: ROUTER_DISTANCE, strength: strength * SIDE_SHARE, side: true });
+        }
     };
     for (const e of edges) add(e.a, e.b, edgeStrength(e));
+    // The path of a router counts even if no connection is drawn for its first hop.
+    for (const [id, up] of tree) add(id, up, 0.5);
     for (const n of nodes) {
         if (n.role !== "end_device") continue;
         const value = n.parent?.value;

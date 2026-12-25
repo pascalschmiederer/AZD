@@ -577,11 +577,13 @@ def test_medium_detection(
     question = med.setup_retention(found)
     if medium in ("sd_card", "usb"):
         assert hint is not None
-        assert hint["code"] == "shorter_raw_retention"
+        assert hint["code"] == "sd_card_profile"
+        assert hint["suggested"] == {"raw_retention_hours": 24, "flush_interval_s": 300}
         # only here the first setup preselects a shorter retention.
         assert question is not None
         assert question["suggested"] == 24
         assert question["suggested"] in question["choices"]
+        assert question["flush_interval_s"] == 300
     else:
         assert hint is None
         assert question is None

@@ -284,7 +284,9 @@ def test_wrong_page_old_refusals_and_final_codes() -> None:
         task_id = started["task"]["id"]
         await h.until(lambda: h.task_state(task_id) == "succeeded")
         asked = [(r["ieee"], r["start"]) for r in h.z2m.reads]
-        assert asked[:3] == [(COORD, 0), (COORD, 0), (COORD, 2)]  # wrong page: once more
+        # Wrong page: once more, after the other online routers.
+        assert [a for a in asked if a[0] == COORD] == [(COORD, 0), (COORD, 0), (COORD, 2)]
+        assert asked[1][0] != COORD
         assert asked.count((R1, 0)) == 1
         assert asked.count((R2, 0)) == 1
         tables = h.core.network_map.state.of(INSTANCE_ID).tables

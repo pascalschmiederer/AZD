@@ -339,7 +339,12 @@ export class AzdDevice extends SafeElement {
                 .rev=${this.rev}
                 .instanceId=${this.instanceId}
                 .ieee=${this.ieee}
-                .device=${{ name: this.value(d, "name") as string | null, type, battery: this.value(d, "power_source") === "Battery" }}
+                .device=${{
+                    name: this.value(d, "name") as string | null,
+                    type,
+                    battery: this.value(d, "power_source") === "Battery",
+                    readable: d.readable && [...d.readable, ...(d.direct_readable ?? [])],
+                }}
             ></azd-device-actions>
             <div class="grid">
                 <div class="col-7">

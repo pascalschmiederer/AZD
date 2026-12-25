@@ -278,6 +278,17 @@ test("the device page shows chips, diagnostics with origin, installed firmware a
     expect(errors).toEqual([]);
 });
 
+test("a device without a readable value is only pinged and says so", async ({ page }) => {
+    await page.goto(`/azd/devices/${HOME}/0x00158d0000000004/manage?mode=ha&readable=none`);
+    const actions = page.locator("azd-device-actions");
+    await expect(actions.getByRole("button", { name: /Vom Gerät abrufen/ })).toBeEnabled();
+    await expect(actions.locator("[data-nothing-readable]")).toContainText("nur, ob es antwortet");
+    // With a readable value the button works and the note is absent.
+    await page.goto(`/azd/devices/${HOME}/0x00158d0000000004/manage?mode=ha`);
+    await expect(actions.getByRole("button", { name: /Vom Gerät abrufen/ })).toBeEnabled();
+    await expect(actions.locator("[data-nothing-readable]")).toHaveCount(0);
+});
+
 test("offline device shows its notice; long texts are shortened and can be expanded", async ({ page }) => {
     await page.goto(`/azd/devices/${HOME}/0x00158d0000000001?mode=ha`);
     await expect(page.locator(".banner.warn", { hasText: "Laut Zigbee2MQTT offline" })).toBeVisible();

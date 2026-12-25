@@ -6,6 +6,23 @@ Alle wichtigen Änderungen an AZD für Nutzer. Das Format folgt [Keep a Changelo
 
 ## [Unveröffentlicht]
 
+## [1.0.0-beta.8] - 2026-12-25
+
+### Neu
+
+- **Speicherprofil „SD-Karte schonen“:** Unter Einstellungen → Speicher setzt die Auswahl „Profil“ Aufbewahrung und Schreibintervall auf einmal („Standard“, „SD-Karte schonen“: Rohdaten 24 h und Schreiben alle 5 Minuten, oder „Eigene Werte“). Auf einer SD-Karte oder bei unsicherer Erkennung bietet die erste Einrichtung es an, und die Seite System weist darauf hin. Ohne Speichern ändert sich nichts.
+
+### Behoben
+
+- Die Netzwerkkarte zeigt einen Parent als „möglicherweise veraltet“, wenn eine spätere Nachricht über einen anderen Router kam, wie es die Geräteseite schon tat. Vorher konnte die Karte ihn noch als gemessen zeigen.
+- **„Vom Gerät abrufen“ und „Gerät testen“ fragen sofort, auch bei Batteriegeräten.** Vorher wartete AZD bei ihnen bis zu 10 Minuten auf eine Meldung, obwohl viele (etwa Thermostate) gleich antworten. Schläft das Gerät wirklich, fragt AZD, sobald es sich wieder meldet; per Funk wecken lässt es sich nicht.
+- **Sensoren ohne in Zigbee2MQTT abrufbaren Wert:** „Vom Gerät abrufen“ liest Temperatur, Feuchte, Luftdruck, Helligkeit, Anwesenheit und Batterie direkt vom Gerät, wenn es das zulässt. Sonst prüft der Knopf, ob das Gerät antwortet (braucht den Sammler).
+- Ein Klick auf ein einzelnes Gerät wartet nicht mehr auf das Ende eines Routertests oder Kartenscans, sondern kommt zwischen zwei Geräten dran.
+- **Netzwerkkarte: Router sind nach ihrem Weg gruppiert.** Jeder Router steht bei dem Router, über den seine Nachrichten laufen, und jeder Zweig bleibt zusammen; vorher zogen alle Verbindungen gleichzeitig und es entstand ein Knäuel. Mögliche Verbindungen neben den Hauptwegen sind blasser. Die Karte ordnet sich nach dem Update einmal neu an; von Hand gesetzte Geräte bleiben stehen.
+- „Aktualisieren“ auf der Netzwerkkarte bleibt nicht mehr an einem stummen Router hängen: Er wird nach den anderen noch einmal gefragt (mit dem Sammler).
+- Das Menü hat überall dieselbe Reihenfolge: Übersicht, Geräte, Router, Diagnose, danach die übrigen Seiten. Auf dem Handy steht dadurch „Router“ unten in der Leiste und die Netzwerkkarte unter „Mehr“.
+- Die Kachel „Stabil seit“ zeigt nur die Dauer („5 Stunden“ statt „vor 5 Stunden“).
+
 ## [1.0.0-beta.7] - 2026-12-24
 
 ### Neu

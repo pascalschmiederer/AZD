@@ -38,9 +38,13 @@
       },
       "storage": {
         "title": "Aufbewahrung der Rohdaten",
-        "description": "Home Assistant speichert auf einer SD-Karte oder auf einem Speicher, der sich nicht sicher erkennen ließ. Häufiges Schreiben nutzt SD-Karten ab. Hebst du Rohdaten kürzer auf, wird weniger geschrieben; verdichtete Werte und Ereignisse bleiben länger. Du kannst das später in den AZD-Einstellungen ändern.",
+        "description": "Home Assistant speichert auf einer SD-Karte oder auf einem Speicher, der sich nicht sicher erkennen ließ. Häufiges Schreiben nutzt SD-Karten ab. Vorgewählt ist das Profil „SD-Karte schonen“: Rohdaten kürzer aufheben und nur alle {minutes} Minuten schreiben. Nach einem harten Absturz fehlen dann bis zu {minutes} Minuten Daten. Du kannst das später in den AZD-Einstellungen unter Speicher ändern.",
         "data": {
-          "raw_retention_hours": "Rohdaten aufbewahren für"
+          "raw_retention_hours": "Rohdaten aufbewahren für",
+          "write_less_often": "Nur alle paar Minuten schreiben"
+        },
+        "data_description": {
+          "write_less_often": "Sammelt die Werte im Speicher und schreibt sie gesammelt. Schont die Karte am meisten; nach einem Stromausfall fehlen die letzten Minuten."
         }
       }
     },

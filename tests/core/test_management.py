@@ -27,7 +27,6 @@ from azd_core.bridge_requests import (
 from azd_core.management import (
     TIMEOUTS_S,
     classify_failure,
-    parse_get_failure,
     parse_publish_failure,
 )
 from azd_core.ports import InboundMessage, Principal, TransportKind, TransportState
@@ -480,17 +479,15 @@ def test_get_failure_with_and_without_the_log_namespace() -> None:
     )
     for prefix in ("", "z2m: ", "z2m:controller: "):
         payload = json.dumps({"level": "error", "message": prefix + tail}).encode()
-        failure = parse_get_failure(_Mirror(), payload)  # type: ignore[arg-type]
+        failure = parse_publish_failure(_Mirror(), payload)  # type: ignore[arg-type]
         assert failure is not None, prefix
-        assert failure[:2] == ("state", LAMP)
-        assert failure[2]["code"] == "timeout"
+        assert failure[:3] == ("get", "state", LAMP)
+        assert failure[3]["code"] == "timeout"
     foreign = "zh: Publish 'get' 'state' to 'Flur Lampe' failed: 'x'"
     other = json.dumps({"level": "error", "message": foreign})
-    assert parse_get_failure(_Mirror(), other.encode()) is None  # type: ignore[arg-type]
-    # A failed /set (the basic read of the tests) is no failed read of "Vom Gerät abrufen".
+    assert parse_publish_failure(_Mirror(), other.encode()) is None  # type: ignore[arg-type]
     set_line = tail.replace("Publish 'get' 'state'", "Publish 'set' 'read'")
     payload = json.dumps({"level": "error", "message": set_line}).encode()
-    assert parse_get_failure(_Mirror(), payload) is None  # type: ignore[arg-type]
     published = parse_publish_failure(_Mirror(), payload)  # type: ignore[arg-type]
     assert published is not None
     assert published[:3] == ("set", "read", LAMP)
@@ -517,39 +514,120 @@ def test_read_failure_reason_and_no_answer(make_core: CoreFactory) -> None:
     _run(make_core, body)
 
 
-def test_read_battery_device_waits_for_wake_up(make_core: CoreFactory) -> None:
+async def _read_until(h: Harness, ieee: str, *states: str) -> Any:
+    async with asyncio.timeout(5):
+        while True:
+            result = await h.ok("device/read/result", ieee=ieee)
+            if result["state"] in states:
+                return result
+            await asyncio.sleep(0.005)
+
+
+def test_read_battery_device_is_asked_at_once(make_core: CoreFactory) -> None:
+    """A thermostat polls its parent all the time: no waiting for its next report."""
+
     async def body(h: Harness) -> None:
         h.z2m.get_answer = lambda name, keys: [(name, dict.fromkeys(keys, 55.5))]
         started = await h.ok("device/read", ieee=SENSOR)
-        assert started["state"] == "waiting"
+        assert started["state"] == "running"
         assert started["battery"] is True
         assert started["attributes"]["total"] == 1  # only "temperature" can be read
+        result = await _read_until(h, SENSOR, "answered")
+        assert result["ping"]["ok"] is True
+        assert h.z2m.gets == [("Bad Sensor", ["temperature"])] * 2  # ping, then the values
+        states = [e.data["read"]["state"] for e in h.events if e.type == "device_read_changed"]
+        assert "waiting" not in states
+
+    _run(make_core, body)
+
+
+def test_read_sleeping_battery_device_is_asked_again_on_wake_up(make_core: CoreFactory) -> None:
+    async def body(h: Harness) -> None:
+        await h.ok("device/read", ieee=SENSOR)  # no answer: it sleeps
+        result = await _read_until(h, SENSOR, "waiting")
+        assert result["ping"] == {"ok": False, "ms": None, "code": "timeout"}
+        assert result["expires_at"] is not None
         assert (await h.ok("device/read", ieee=SENSOR))["state"] == "waiting"  # one at a time
         await asyncio.sleep(0.02)
-        assert h.z2m.gets == []  # nothing sent while the device sleeps
-        await h.z2m.send("Bad Sensor", {"humidity": 55.5})  # the device wakes up
-        for _ in range(100):
-            await asyncio.sleep(0.005)
-            result = await h.ok("device/read/result", ieee=SENSOR)
-            if result["state"] not in ("running", "waiting"):
-                break
-        assert result["state"] == "answered"
-        assert h.z2m.gets == [("Bad Sensor", ["temperature"])]
+        assert len(h.z2m.gets) == 1  # nothing more is sent while it sleeps
+        # Awake for a moment, but too short: AZD keeps waiting for the next time.
+        await h.z2m.send("Bad Sensor", {"humidity": 55.5})
+        await _read_until(h, SENSOR, "running")
+        await _read_until(h, SENSOR, "waiting")
+        h.z2m.get_answer = lambda name, keys: [(name, dict.fromkeys(keys, 55.5))]
+        await h.z2m.send("Bad Sensor", {"humidity": 55.5})
+        result = await _read_until(h, SENSOR, "answered")
+        assert result["attributes"]["answered"] == 1
+        assert len(h.z2m.gets) == 3
         # Waiting expires: "not awake" (wait_s is scaled in the test).
         h.z2m.get_answer = None
         await h.ok("device/read", ieee=SENSOR, wait_s=60)
-        for _ in range(200):
-            await asyncio.sleep(0.005)
-            result = await h.ok("device/read/result", ieee=SENSOR)
-            if result["state"] != "waiting":
-                break
-        assert result["state"] == "expired"
+        result = await _read_until(h, SENSOR, "expired")
         assert result["reason"]["code"] == "not_awake"
-        # Cancel works and sends nothing.
+        # Cancel works and sends nothing more.
         await h.ok("device/read", ieee=SENSOR)
-        result = await h.ok("device/read/cancel", ieee=SENSOR)
-        assert result["state"] == "cancelled"
-        assert len(h.z2m.gets) == 1
+        await _read_until(h, SENSOR, "waiting")
+        sent = len(h.z2m.gets)
+        assert (await h.ok("device/read/cancel", ieee=SENSOR))["state"] == "cancelled"
+        await h.z2m.send("Bad Sensor", {"humidity": 55.5})
+        assert len(h.z2m.gets) == sent
+
+    _run(make_core, body)
+
+
+def _climate_sensor() -> dict[str, Any]:
+    """A sensor whose values ``/get`` cannot read, but its clusters can."""
+    return {
+        "ieee_address": SENSOR,
+        "friendly_name": "Bad Sensor",
+        "type": "EndDevice",
+        "power_source": "Battery",
+        "definition": {
+            "model": "S",
+            "vendor": "V",
+            "exposes": [
+                {"type": "numeric", "property": "temperature", "access": 1},
+                {"type": "numeric", "property": "humidity", "access": 1},
+                {"type": "numeric", "property": "battery", "access": 1},
+                {"type": "numeric", "property": "pressure", "access": 1},
+            ],
+        },
+        "endpoints": {
+            "1": {"clusters": {"input": ["genBasic", "msTemperatureMeasurement"], "output": []}},
+            "2": {"clusters": {"input": ["msRelativeHumidity", "genPowerCfg"], "output": []}},
+        },
+    }
+
+
+def test_values_without_get_are_read_from_their_clusters(make_core: CoreFactory) -> None:
+    async def body(h: Harness) -> None:
+        await h.z2m.send("bridge/devices", [_climate_sensor()], retained=True)
+        detail = await h.ok("device/get", ieee=SENSOR)
+        assert detail["readable"] == []
+        assert detail["direct_readable"] == ["temperature", "humidity", "battery"]
+        names = {"msTemperatureMeasurement": "temperature", "msRelativeHumidity": "humidity"}
+
+        def answer(name: str, body: dict[str, Any]) -> list[tuple[str, Any]]:
+            key = names.get(body["read"]["cluster"])
+            if key is not None:
+                return [("Bad Sensor", {key: 21.437})]
+            text = (
+                "z2m: Publish 'set' 'read' to 'Bad Sensor' failed: 'Error: Read failed "
+                "(Status 'UNSUPPORTED_ATTRIBUTE')'"
+            )
+            return [("bridge/logging", {"level": "error", "message": text})]
+
+        h.z2m.set_answer = answer
+        await h.ok("device/read", ieee=SENSOR)
+        result = await _read_until(h, SENSOR, "answered")
+        assert result["direct"] is True
+        assert result["attributes"]["answered_names"] == ["temperature", "humidity"]
+        assert result["attributes"]["failed_names"] == ["battery"]
+        assert [name for name, _ in h.z2m.sets] == ["Bad Sensor", "Bad Sensor/2", "Bad Sensor/2"]
+        # It only ever reads: no other key than ``read`` is sent.
+        assert all(list(body) == ["read"] for _, body in h.z2m.sets)
+        assert h.z2m.gets == []
+        assert "21.437" not in json.dumps(result)
 
     _run(make_core, body)
 

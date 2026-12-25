@@ -40,7 +40,7 @@ const START: Record<Kind, string> = {
     wake: "test/wake/start",
 };
 /** Input errors of the core that send the user to the other test. */
-const REDIRECTS = ["battery_device", "mains_device", "not_readable", "needs_collector", "no_routers"];
+const REDIRECTS = ["mains_device", "not_readable", "needs_collector", "no_routers"];
 /** Codes that say why a device was not asked; shown as text, not as a radio code. */
 const NOT_ASKED = ["not_readable", "needs_collector"];
 
@@ -1280,28 +1280,40 @@ export class AzdDeviceTest extends SafeElement {
     ];
 
     protected renderSafe(): TemplateResult | typeof nothing {
-        const { i18n, store } = this.ctx;
+        const { store } = this.ctx;
         if (writeState(this.ctx) !== "write" || !this.instanceId) return nothing;
         const status = this.watch(store.query<TestStatus>("test/status", { instance_id: this.instanceId })).data;
-        const type = this.battery ? "wake_test" : "device_test";
-        const command = this.battery ? "test/wake/start" : "test/device/start";
-        const running = status?.tasks.find((t) => t.type === type && t.target.ieee === this.ieee) ?? null;
-        const last = running ?? this.lastTest(status, type);
+        const mine = status?.tasks.filter((t) => t.target.ieee === this.ieee) ?? [];
+        // A battery device has both: the ping asks at once, the wake-up test measures.
+        const types = this.battery ? (["device_test", "wake_test"] as const) : (["device_test"] as const);
         return html`<div class="box">
-            <div class="row buttons flush">
-                ${running ? html`<span class="line">${i18n.t(this.battery ? "tests.device.wake_running" : "tests.device.running")}</span>` : this.renderStartButton(command)}
+            ${types.map((type) => this.renderTest(type, mine.find((t) => t.type === type) ?? null, this.lastTest(status, type)))}
+            ${renderMessage(this.ctx, this.message?.phase === "ok" ? null : this.message)}
+        </div>`;
+    }
+
+    private renderTest(
+        type: "wake_test" | "device_test",
+        running: TaskInfo | null,
+        finished: TaskInfo | null,
+    ): TemplateResult {
+        const { i18n } = this.ctx;
+        const wake = type === "wake_test";
+        const last = running ?? finished;
+        const asleep = running?.wait?.code === "device_asleep";
+        const text = wake ? "tests.device.wake_running" : asleep ? "tests.device.asleep" : "tests.device.running";
+        return html`<div class="row buttons flush">
+                ${running ? html`<span class="line">${i18n.t(text)}</span>` : this.renderStartButton(wake)}
                 ${
                     running && this.battery
-                        ? html`<button class="btn secondary" ?disabled=${this.busy} @click=${() => this.cancelWake()}>
-                              ${i18n.t("tests.device.wake_cancel")}
+                        ? html`<button class="btn secondary" ?disabled=${this.busy} @click=${() => this.cancel(running, wake)}>
+                              ${i18n.t(wake ? "tests.device.wake_cancel" : "tests.device.cancel")}
                           </button>`
                         : nothing
                 }
                 ${last ? appLink(this.ctx, { view: "tests", taskId: last.id }, i18n.t("tests.device.details")) : nothing}
             </div>
-            ${running ? nothing : this.renderLast(last)}
-            ${renderMessage(this.ctx, this.message?.phase === "ok" ? null : this.message)}
-        </div>`;
+            ${running ? nothing : this.renderLast(last)}`;
     }
 
     /** The last finished test of this device, recent ones first. */
@@ -1313,11 +1325,12 @@ export class AzdDeviceTest extends SafeElement {
         );
     }
 
-    private renderStartButton(command: string): TemplateResult {
+    private renderStartButton(wake: boolean): TemplateResult {
         const { i18n } = this.ctx;
+        const command = wake ? "test/wake/start" : "test/device/start";
         return html`<button class="btn secondary" ?disabled=${this.busy} @click=${() => this.start(command)}>
-            <azd-icon .path=${this.battery ? mdiSleep : mdiPlay}></azd-icon>${i18n.t(
-                this.battery ? "tests.device.wake_button" : "tests.device.button",
+            <azd-icon .path=${wake ? mdiSleep : mdiPlay}></azd-icon>${i18n.t(
+                wake ? "tests.device.wake_button" : "tests.device.button",
             )}
             ${impactBadge(this.ctx, command)}
         </button>`;
@@ -1346,13 +1359,15 @@ export class AzdDeviceTest extends SafeElement {
         });
     }
 
-    private async cancelWake(): Promise<void> {
+    private async cancel(task: TaskInfo, wake: boolean): Promise<void> {
         await this.whileBusy(async () => {
             try {
-                await this.ctx.platform.client.call("test/wake/cancel", {
-                    instance_id: this.instanceId,
-                    ieee: this.ieee,
-                });
+                if (wake)
+                    await this.ctx.platform.client.call("test/wake/cancel", {
+                        instance_id: this.instanceId,
+                        ieee: this.ieee,
+                    });
+                else await this.ctx.platform.client.call("task/cancel", { id: task.id });
             } catch (err) {
                 this.message = { phase: "bad", text: callErrorText(this.ctx, err) };
             }

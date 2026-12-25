@@ -35,7 +35,7 @@ from .api import (
     Impact,
     command,
 )
-from .bridge import MAX_TEXT, BridgeMirror
+from .bridge import MAX_TEXT, BridgeMirror, DirectRead
 from .bridge_requests import (
     BridgeBusyError,
     BridgeClosedError,
@@ -45,6 +45,7 @@ from .bridge_requests import (
 )
 from .model import ObservationKind
 from .operations import (
+    PRIORITY_URGENT,
     TYPE_NETWORK_MAP,
     TaskContext,
     TaskPlan,
@@ -76,6 +77,22 @@ READ_ANSWER_WAIT_S = 10.0
 #: wake-up test's ``wake_test_max_s``, the shared limit of waiting devices
 #: ``max_wake_waiting`` and the reads at the same time ``max_active_reads`` (settings).
 MIN_WAKE_WAIT_S = 60
+#: A battery device woken up longer ago than this is pinged before all values are read.
+WAKE_FRESH_MS = 3000.0
+#: Codes that fit a sleeping device: AZD asks again when it wakes up.
+ASLEEP_CODES = frozenset(
+    {
+        "timeout",
+        "no_answer",
+        "no_route",
+        "mac_no_ack",
+        "aps_no_ack",
+        "transaction_expired",
+        "delivery_failed",
+    }
+)
+#: Options of a cluster read: once, without Zigbee2MQTT's repetitions and queue.
+DIRECT_READ_OPTIONS = {"sendPolicy": "immediate", "disableRecovery": True, "timeout": 10_000}
 MAX_WAKE_WAIT_S = 900
 #: Task type of "Vom Gerät abrufen" in the operations framework.
 TASK_DEVICE_READ = "device_read"
@@ -142,20 +159,6 @@ def parse_publish_failure(
     return kind, key, mirror.ieee_for_name(name), classify_failure(error)
 
 
-def parse_get_failure(
-    mirror: BridgeMirror, payload: bytes
-) -> tuple[str, str | None, dict[str, Any]] | None:
-    """``(attribute, device IEEE, reason)`` of a failed ``/get`` on ``bridge/logging``.
-
-    Used by "Vom Gerät abrufen"; the active tests use :func:`parse_publish_failure`.
-    """
-    failure = parse_publish_failure(mirror, payload)
-    if failure is None or failure[0] != "get":
-        return None
-    _kind, attribute, ieee, reason = failure
-    return attribute, ieee, reason
-
-
 @dataclass(slots=True)
 class ReadJob:
     """One "Vom Gerät abrufen" of one device."""
@@ -175,6 +178,12 @@ class ReadJob:
     answered: dict[str, float] = field(default_factory=dict)
     failed: dict[str, dict[str, Any]] = field(default_factory=dict)
     reason: dict[str, Any] | None = None
+    #: Cluster reads per attribute, for a device without anything readable over ``/get``.
+    direct: Mapping[str, DirectRead] = field(default_factory=dict)
+    #: Last ping ``{ok, ms, code}``; ``None``: not pinged.
+    ping: dict[str, Any] | None = None
+    #: Time spent waiting for the device to wake up.
+    wake_ms: float = 0.0
     #: Task of the operations framework running this read.
     task_id: str | None = None
     #: Wall clock of the first ``/get`` and the radio time reported by the collector.
@@ -209,6 +218,8 @@ class ReadJob:
                 "unanswered_names": unanswered,
             },
             "reason": self.reason,
+            "ping": self.ping,
+            "direct": bool(self.direct),
             "task_id": self.task_id,
         }
 
@@ -311,10 +322,10 @@ class Management:
         job = self._jobs.get((instance_id, ieee)) if ieee else None
         if job is None or job.state not in READ_STATES_ACTIVE:
             return
-        if job.state == "waiting":
+        if job.state == "waiting" or not job.sent:
             job.woke.set()
             return
-        data = json_object(message.payload, 256 * 1024) if job.sent else None
+        data = json_object(message.payload, 256 * 1024)
         if data is None:
             return
         self._on_answer(job, data)
@@ -358,12 +369,20 @@ class Management:
             job.complete.set()
 
     def _on_logging(self, instance_id: str, mirror: BridgeMirror, payload: bytes) -> None:
-        failure = parse_get_failure(mirror, payload)
+        failure = parse_publish_failure(mirror, payload)
         if failure is None:
             return
-        attribute, ieee, reason = failure
+        kind, attribute, ieee, reason = failure
         job = self._jobs.get((instance_id, ieee)) if ieee else None
-        if job is None or job.state != "running" or attribute not in job.sent:
+        if job is None or job.state != "running":
+            return
+        if kind == "set":
+            if attribute != "read" or not job.direct:
+                return
+            # The line does not name the cluster; Zigbee2MQTT asks one device in order.
+            open_reads = (a for a in job.sent if a not in job.answered and a not in job.failed)
+            attribute = next(open_reads, "")
+        if attribute not in job.sent:
             return
         if attribute not in job.answered:
             job.failed[attribute] = reason
@@ -465,25 +484,20 @@ class Management:
         active = [j for j in self._jobs.values() if j.state in READ_STATES_ACTIVE]
         if len(active) >= settings.max_active_reads:
             raise ApiUnavailableError("too many device reads are running; try again later")
-        max_waiting = settings.max_wake_waiting
-        # One limit for wake-up tests and waiting reads together.
-        if battery and self._core.active_tests.wake_slots_used() >= max_waiting:
-            raise ApiUnavailableError(
-                f"{max_waiting} battery devices are already waiting to wake up"
-            )
         now = self._core.services.clock.now_ms()
-        job = ReadJob(instance_id, ieee, battery, mirror.readable_of(ieee), now)
+        direct = mirror.direct_reads_of(ieee)
+        attributes = mirror.readable_of(ieee) or tuple(direct)
+        job = ReadJob(instance_id, ieee, battery, attributes, now, direct=direct)
         self._remember(job)
-        if not job.attributes:
+        tests = self._core.active_tests
+        if not attributes and tests.probe_for(instance_id, mirror, ieee) is None:
             job.reason = {"code": "not_readable", "status": None}
             self._finish(job, "not_readable")
             return job.to_dict()
-        if battery:
-            job.state = "waiting"
-            job.expires_at = now + int(wait_s * 1000)
         blocks = -(-len(job.attributes) // READ_BLOCK)
         budget = (wait_s if battery else 0) + RADIO_WAIT_S + self.read_answer_wait_s
-        budget += blocks * self.read_block_delay_s + 60
+        # The first try, and one that starts just before the wait ends.
+        budget += 2 * (blocks * self.read_block_delay_s + tests.query_timeout_s(None) + 30)
         plan = TaskPlan(
             type=TASK_DEVICE_READ,
             instance_id=instance_id,
@@ -492,6 +506,7 @@ class Management:
             run=lambda ctx: self._run_read(job, mirror, wait_s, ctx),
             key=f"{TASK_DEVICE_READ}:{instance_id}:{ieee}",
             max_duration_s=budget * self.time_scale,
+            priority=PRIORITY_URGENT,
             min_interval_s=self._core.config.operations.device_read_min_interval_s,
         )
         try:
@@ -560,15 +575,23 @@ class Management:
     async def _run_read(
         self, job: ReadJob, mirror: BridgeMirror, wait_s: float, ctx: TaskContext
     ) -> None:
+        """Ask at once; a sleeping battery device is asked again as soon as it wakes up.
+
+        Many battery devices (e.g. thermostats) poll their parent every few seconds and
+        answer right away. One that sleeps deeply cannot be woken over the radio.
+        """
         job.ctx = ctx
         try:
             self._push(job)
-            if job.battery and not await self._await_wake(job, wait_s, ctx):
-                return
-            async with ctx.radio():
-                # Only now the requests go out: time in the radio queue is not counted
-                # as response time of the device.
-                await self._read_on_radio(job, mirror, ctx)
+            done = await self._attempt(job, mirror, ctx, ping=job.battery or not job.attributes)
+            if not done:
+                clock = self._core.services.clock
+                deadline = clock.monotonic_ms() + wait_s * 1000 * self.time_scale
+                job.expires_at = clock.now_ms() + int(wait_s * 1000)
+                while not done:
+                    if not await self._await_wake(job, deadline, ctx):
+                        return
+                    done = await self._attempt(job, mirror, ctx, ping=not job.attributes)
         except ApiUnavailableError, SafetyError:
             job.reason = {"code": "not_sent", "status": None}
             self._finish(job, "failed")
@@ -589,29 +612,108 @@ class Management:
             _task_outcome(job, ctx)
             job.ctx = None
 
-    async def _await_wake(self, job: ReadJob, wait_s: float, ctx: TaskContext) -> bool:
+    async def _await_wake(self, job: ReadJob, deadline: float, ctx: TaskContext) -> bool:
         """Wait for a battery device; holds no radio. ``False``: do not read."""
+        if job.state not in READ_STATES_ACTIVE:
+            return False  # cancelled meanwhile
+        clock = self._core.services.clock
+        limit = self._core.config.operations.max_wake_waiting
+        # One limit for wake-up tests and waiting reads together.
+        if self._core.active_tests.wake_slots_used() >= limit:
+            job.reason = {"code": "wake_limit", "status": None}
+            self._finish(job, "expired")
+            return False
+        job.state = "waiting"
+        self._push(job)
         ctx.waiting("device_asleep", expires_at=job.expires_at)
-        wake_start = self._core.services.clock.monotonic_ms()
+        wake_start = clock.monotonic_ms()
         try:
-            async with asyncio.timeout(wait_s * self.time_scale):
+            async with asyncio.timeout(max(0.0, deadline - wake_start) / 1000):
                 await job.woke.wait()
         except TimeoutError:
             job.reason = {"code": "not_awake", "status": None}
             self._finish(job, "expired")
             return False
         finally:
-            wake_ms = self._core.services.clock.monotonic_ms() - wake_start
-            ctx.set_times(wake_ms=round(wake_ms))
+            job.wake_ms += clock.monotonic_ms() - wake_start
+            ctx.set_times(wake_ms=round(job.wake_ms))
         return job.state == "waiting"  # else cancelled meanwhile
 
-    async def _read_on_radio(self, job: ReadJob, mirror: BridgeMirror, ctx: TaskContext) -> None:
-        if job.state not in READ_STATES_ACTIVE:
-            return  # cancelled while waiting for the radio: send nothing
-        job.state = "running"
-        job.started_at = self._core.services.clock.now_ms()
-        self._push(job)
-        ctx.progress(0, len(job.attributes))
+    async def _attempt(
+        self, job: ReadJob, mirror: BridgeMirror, ctx: TaskContext, *, ping: bool
+    ) -> bool:
+        """Ask once, holding the radio. ``False``: a battery device sleeps, ask again later."""
+        clock = self._core.services.clock
+        start = clock.monotonic_ms()
+        async with ctx.radio():
+            # Only now the requests go out: time in the radio queue is not counted
+            # as response time of the device.
+            if job.state not in READ_STATES_ACTIVE:
+                return True  # cancelled while waiting for the radio: send nothing
+            if job.battery and clock.monotonic_ms() - start > WAKE_FRESH_MS * self.time_scale:
+                ping = True  # it may sleep again: one ping instead of all reads
+            job.state = "running"
+            job.reason = None
+            job.started_at = job.started_at or clock.now_ms()
+            job.woke.clear()
+            self._push(job)
+            ctx.progress(0, len(job.attributes))
+            if ping and not await self._ping(job, mirror):
+                return job.state not in READ_STATES_ACTIVE
+            if job.state != "running":
+                return True
+            if not job.attributes:
+                self._finish(job, "answered")
+                return True
+            await self._read_on_radio(job, mirror)
+        return job.state not in READ_STATES_ACTIVE
+
+    async def _ping(self, job: ReadJob, mirror: BridgeMirror) -> bool:
+        """The fastest small query for this device; ``False``: no answer.
+
+        Over the collector one read without repetitions; without it one readable property.
+        """
+        from .active_tests.probe import COLLECTOR_READ  # noqa: PLC0415 - import cycle
+
+        tests = self._core.active_tests
+        probe = tests.probe_for(job.instance_id, mirror, job.ieee)
+        if probe is None or (job.direct and probe.query != COLLECTOR_READ):
+            return True  # the reads themselves are the question
+        answer = await tests.prober.query(
+            mirror,
+            job.instance_id,
+            job.ieee,
+            probe,
+            tests.query_timeout_s(probe) * self.time_scale,
+            read_timeout_ms=self._core.config.operations.test_answer_timeout_s * 1000,
+        )
+        result = answer.to_dict()
+        job.ping = {key: result[key] for key in ("ok", "ms", "code")}
+        if job.state != "running":
+            return False
+        if answer.ok:
+            job.woke.clear()  # the answer itself is no wake-up
+            if not job.attributes:
+                job.response_ms, job.radio_ms = answer.response_ms, answer.radio_ms
+            return True
+        reason = dict(answer.error or {"code": "other", "status": None})
+        if reason["code"] in ("channel_timeout", "channel_error") and job.attributes:
+            return True  # says nothing about the device: read without the channel
+        self._unanswered(job, "failed", reason)
+        return False
+
+    def _unanswered(self, job: ReadJob, state: str, reason: dict[str, Any]) -> None:
+        """No answer: a battery device that may sleep stays active, anything else ends."""
+        if job.battery and reason["code"] in ASLEEP_CODES:
+            job.sent.clear()
+            job.failed.clear()
+            job.complete.clear()
+            job.first_sent = job.first_sent_at = None
+            return
+        job.reason = reason
+        self._finish(job, state)
+
+    async def _read_on_radio(self, job: ReadJob, mirror: BridgeMirror) -> None:
         await self._send_reads(job, mirror)
         if job.state != "running":
             return
@@ -623,16 +725,11 @@ class Management:
         if job.state != "running":
             return
         if job.answered:
-            state = "answered"
+            self._finish(job, "answered")
         elif job.failed:
-            state = "failed"
+            self._unanswered(job, "failed", _main_reason(job.failed))
         else:
-            state = "no_answer"
-        if job.failed and not job.answered:
-            job.reason = _main_reason(job.failed)
-        elif not job.answered:
-            job.reason = {"code": "no_answer", "status": None}
-        self._finish(job, state)
+            self._unanswered(job, "no_answer", {"code": "no_answer", "status": None})
 
     def on_collector(self, observations: Any) -> None:
         """Radio round trip times of the collector for running or just finished reads."""
@@ -674,6 +771,9 @@ class Management:
                 job.reason = {"code": "not_in_inventory", "status": None}
                 self._finish(job, "failed")
                 return
+            if job.direct:
+                await self._send_direct(job, mirror, name)
+                return
             block = names[index : index + READ_BLOCK]
             now = self._core.services.clock.monotonic_ms()
             for attribute in block:
@@ -683,6 +783,25 @@ class Management:
                 job.first_sent_at = self._core.services.clock.now_ms()
             payload = json.dumps(dict.fromkeys(block, ""), separators=(",", ":")).encode()
             await self._publish(job.instance_id, f"{mirror.base_topic}/{name}/get", payload)
+
+    async def _send_direct(self, job: ReadJob, mirror: BridgeMirror, name: str) -> None:
+        """Read each value from its cluster (Zigbee2MQTT's ``read``; it never writes)."""
+        job.first_sent = self._core.services.clock.monotonic_ms()
+        job.first_sent_at = self._core.services.clock.now_ms()
+        job.sent.update(dict.fromkeys(job.attributes, job.first_sent))
+        for read in job.direct.values():
+            endpoint = "" if read.endpoint is None else f"/{read.endpoint}"
+            body = {
+                "read": {
+                    "cluster": read.cluster,
+                    "attributes": [read.attribute],
+                    "options": DIRECT_READ_OPTIONS,
+                }
+            }
+            payload = json.dumps(body, separators=(",", ":")).encode()
+            await self._publish(
+                job.instance_id, f"{mirror.base_topic}/{name}{endpoint}/set", payload
+            )
 
 
 def _progress(job: ReadJob) -> None:

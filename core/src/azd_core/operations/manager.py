@@ -169,6 +169,24 @@ class TaskContext:
     async def radio(self) -> AsyncIterator[None]:
         """Hold the radio of the instance for the block; waiting time is ``queue_ms``."""
         manager, task = self._manager, self.task
+        await self._take_radio()
+        try:
+            yield
+        finally:
+            self.holds_radio = False
+            manager.radio.release(task.instance_id, task.id)
+            manager.changed_radio(task.instance_id)
+
+    async def yield_radio(self) -> None:
+        """Between two devices of a series: let a click on one device go first."""
+        manager, task = self._manager, self.task
+        while self.holds_radio and manager.radio.urgent_waiting(task.instance_id):
+            self.holds_radio = False
+            manager.radio.release(task.instance_id, task.id)
+            await self._take_radio(resume=True)
+
+    async def _take_radio(self, *, resume: bool = False) -> None:
+        manager, task = self._manager, self.task
         start = manager.monotonic_ms()
 
         def on_wait(holder: dict[str, Any]) -> None:
@@ -179,7 +197,12 @@ class TaskContext:
             manager.changed(task, persist=True)
 
         await manager.radio.acquire(
-            task.instance_id, task.id, task.type, priority=self._plan.priority, on_wait=on_wait
+            task.instance_id,
+            task.id,
+            task.type,
+            priority=self._plan.priority,
+            on_wait=on_wait,
+            resume=resume,
         )
         if self.ended:
             # Cancelled or stopped while waiting: hand the radio on, send nothing.
@@ -190,12 +213,6 @@ class TaskContext:
         task.times["queue_ms"] = round(task.times.get("queue_ms", 0) + queued)
         self.running()
         manager.changed_radio(task.instance_id)
-        try:
-            yield
-        finally:
-            self.holds_radio = False
-            manager.radio.release(task.instance_id, task.id)
-            manager.changed_radio(task.instance_id)
 
 
 class OperationsManager:

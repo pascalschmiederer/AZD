@@ -41,6 +41,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from ..api import ApiEvent
+from ..config import storage_profile
 from ..metrics.compute import Disturbance
 from ..model import Certainty, DiagnosticEvent, EventQuery, EventType, ObservationKind
 from ..model.observation import Observation
@@ -1184,7 +1185,7 @@ class InfrastructureMonitor:
             "writes": medium_mod.write_rate(self._writes_first, self._writes_last)
             if medium is not None
             else None,
-            "hint": medium_mod.hint(medium, storage.raw_retention_hours)
+            "hint": medium_mod.hint(medium, storage.raw_retention_hours, storage_profile(storage))
             if medium is not None
             else None,
             "disk_life": self.disk_life,

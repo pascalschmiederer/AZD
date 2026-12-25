@@ -29,8 +29,9 @@ from azd_core.networkmap.scan import (
     order_targets,
     scan_bound_s,
 )
+from azd_core.networkmap.state import InstanceMap
 from azd_core.networkmap.tables import SOURCE_Z2M_OBSERVED, Table, parse_z2m_map
-from azd_core.networkmap.view import MapInput, build, device_path
+from azd_core.networkmap.view import MapInput, build, device_path, parent_of
 from azd_core.ports import Principal
 from azd_core.routing.state import DeviceRouting
 from azd_core.runtime import Core, CoreServices, RuntimeMode
@@ -385,16 +386,19 @@ def test_streamed_scan_order_pauses_repeats_pages_and_memory() -> None:
     )
     report = asyncio.run(scan.run())
     lqi_calls = [(c[1], c[2]) for c in channel.calls if c[0] == "lqi"]
-    assert lqi_calls == [(COORD, 0), (COORD, 2), (R1, 0), (R1, 0), (R2, 0), (R3, 0)]
+    assert lqi_calls == [(COORD, 0), (COORD, 2), (R1, 0), (R2, 0), (R1, 0), (R3, 0)]
     assert all(c[3] == 10.0 for c in channel.calls)  # Z-Stack answer timeout
     assert sleeps.count(RETRY_PAUSE_S) == 1  # one repeat (R1), none for offline R3
     assert sleeps.count(PAUSE_S) >= 4  # one pause before each router
-    assert [t.owner for t in tables] == [COORD, R1, R2, R3]
+    # The silent R1 does not hold up R2: it is asked again after the online routers.
+    assert [t.owner for t in tables] == [COORD, R2, R1, R3]
     assert tables[0].neighbors[-1]["ieee"] == E1  # every page read
-    assert tables[2].routes_status == "not_supported"
+    assert tables[1].routes_status == "not_supported"
     assert R2 in unsupported
     assert tables[3].status == "failed"
+    assert tables[2].status == "ok"
     assert report.repeats == 1
+    assert (report.asked, report.answered) == (4, 3)
     assert report.failed == [R3]
     # Remembered: the next scan does not ask R2 for its routing table again.
     channel.calls.clear()
@@ -435,8 +439,8 @@ def test_streamed_scan_skips_offline_and_answers_end_devices_at_once() -> None:
     )
     asyncio.run(scan.run())
     assert channel.calls == []
-    assert tables[0].status == "offline_skipped"
-    assert (tables[1].status, tables[1].reason) == ("failed", "end_device")
+    assert (tables[0].status, tables[0].reason) == ("failed", "end_device")
+    assert tables[1].status == "offline_skipped"  # offline routers come last
 
 
 @pytest.mark.parametrize(
@@ -872,6 +876,19 @@ def test_layout_settle_keeps_the_rest_state_in_one_write(tmp_path: Path) -> None
     _run(second, path)
 
 
+def test_rest_states_of_an_older_arrangement_are_arranged_anew_once() -> None:
+    old = InstanceMap(
+        positions={R1: [1.0, 2.0, False], R2: [3.0, 4.0, True]}, settled={R1, R2}
+    ).to_dict()
+    old["positions"] = {R1: [1.0, 2.0, False], R2: [3.0, 4.0, True]}
+    old["settled"] = [R1, R2]
+    assert InstanceMap.from_dict(old).settled == {R1, R2}
+    del old["arrangement"]  # written before beta.8
+    loaded = InstanceMap.from_dict(old)
+    assert loaded.settled == {R2}  # placed by hand: stays
+    assert set(loaded.positions) == {R1, R2}
+
+
 def test_commands_are_registered_with_impact() -> None:
     async def body(h: H) -> None:
         info = await h.ok("system/info")
@@ -1044,3 +1061,24 @@ def test_layout_is_kept_only_after_the_first_tables(tmp_path: Path) -> None:
     assert kept_positions() == {R3: [5.0, 6.0, True]}
     _run(with_tables, path)
     assert set(kept_positions()) == {COORD, R1, R2, R3, E1, E2}
+
+
+def test_map_parent_marks_a_contradicted_route_record_like_the_device_page() -> None:
+    """A later frame over another last relay makes the route record's parent only
+    "possibly stale", on the map as on the device page."""
+    relay, other = "0x00124b00000000a1", "0x00124b00000000a2"
+    fresh = DeviceRouting(
+        route={"relays": [relay], "at": 1_000, "first_seen": 1_000, "records": 1, "cleaned": False},
+        last_hop={"value": relay, "at": 2_000, "hops": 2, "estimated": False},
+    )
+    parent = parent_of("0x00124b00000000e1", fresh, [], None)
+    assert parent is not None
+    assert (parent["value"], parent["reliability"]) == (relay, "confirmed")
+    stale = DeviceRouting(
+        route={"relays": [relay], "at": 1_000, "first_seen": 1_000, "records": 1, "cleaned": False},
+        last_hop={"value": other, "at": 2_000, "hops": 3, "estimated": False},
+    )
+    assert stale.route_stale()
+    parent = parent_of("0x00124b00000000e1", stale, [], None)
+    assert parent is not None
+    assert (parent["value"], parent["reliability"]) == (relay, "possibly_stale")

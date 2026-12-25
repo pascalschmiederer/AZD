@@ -38,9 +38,13 @@
       },
       "storage": {
         "title": "Raw data retention",
-        "description": "Home Assistant stores its data on an SD card or on a medium that couldn't be identified for sure. Frequent writes wear SD cards out. Keeping raw data for less time means fewer writes; condensed values and events are kept longer. You can change this later in the AZD settings.",
+        "description": "Home Assistant stores its data on an SD card or on a medium that couldn't be identified for sure. Frequent writes wear SD cards out. The profile \"Spare the SD card\" is preselected: raw data are kept for less time and AZD writes only every {minutes} minutes. After a hard crash up to {minutes} minutes of data are missing. You can change this later in the AZD settings under Storage.",
         "data": {
-          "raw_retention_hours": "Keep raw data for"
+          "raw_retention_hours": "Keep raw data for",
+          "write_less_often": "Write only every few minutes"
+        },
+        "data_description": {
+          "write_less_often": "Collects the values in memory and writes them in one go. Spares the card most; after a power cut the last minutes are missing."
         }
       }
     },

@@ -211,7 +211,15 @@ export type MediumKind = "sd_card" | "emmc" | "nvme" | "ssd" | "hdd" | "usb" | "
 export interface CoreSelfDiagnosis {
     medium: { medium: MediumKind; certain: boolean; disk: string | null; reason: string | null } | null;
     writes: { bytes_per_day: number | null; reason: string | null; scope: string } | null;
-    hint: { code: string; medium: MediumKind; raw_retention_hours: number } | null;
+    hint: {
+        code: string;
+        medium: MediumKind;
+        raw_retention_hours: number;
+        /** Profile in use: "standard", "sd_card" or "custom". */
+        profile?: string | null;
+        /** Values of the suggested profile "sd_card". */
+        suggested?: { raw_retention_hours: number; flush_interval_s: number };
+    } | null;
     /** Disk wear in percent from the HA Supervisor (HA OS only). */
     disk_life: { disk_life_time: number; source: string } | null;
     evaluations: number;

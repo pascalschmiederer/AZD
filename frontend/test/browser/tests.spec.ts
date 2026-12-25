@@ -239,6 +239,8 @@ test("router test with chosen routers; the running query shows its waited time a
 test("wake-up test from the device page waits without radio and can be cancelled", async ({ page }) => {
     const errors = errorsOf(page);
     await page.goto(`/azd/devices/${HOME}/${id(1)}/manage?mode=ha`);
+    // A battery device can be asked at once, too.
+    await expect(page.getByRole("button", { name: /^Gerät testen\s+aktiv$/ })).toBeVisible();
     await page.getByRole("button", { name: /^Wake-up-Test\s+aktiv$/ }).click();
     await expect(page.getByText("Wake-up-Test wartet auf das Gerät …")).toBeVisible();
     await page.getByRole("link", { name: "Testergebnis" }).click();

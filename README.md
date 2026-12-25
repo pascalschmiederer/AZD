@@ -11,7 +11,7 @@
 ## At a glance
 
 - **Route to the coordinator:** For every device the whole route via parent and relays to the coordinator, with the signal strength on every hop (LQI, with ZeroStack also RSSI) and where each value comes from. Plus the history: which routes the device took in the period, how often it switched, how long a route held, and whether the last hop at the coordinator matches the stored route.
-- **Overview:** See at a glance whether everything is running, which devices are acting up and how long the network has been calm ("Stable since"). Plus response times, unanswered requests and the state of MQTT, Zigbee2MQTT and the coordinator.
+- **Overview:** See at a glance whether everything is running, which devices are acting up and how long the network has been calm ("Stable for"). Plus response times, unanswered requests and the state of MQTT, Zigbee2MQTT and the coordinator.
 - **Diagnosis per device:** Critical, warning, worth a look or fine, always with a reason, for example "Not answering · 9 of 12 unanswered". The limits behind it are under "Details and limits". Battery devices, sleeping devices and plugs are rated by their own profiles.
 - **Routers and bottlenecks:** Which routers the devices send through, which routers carry too many devices, and which devices hang on a single router.
 - **Network map:** A moving map with coordinator, routers and end devices, observed routes, weak links and earlier routes.

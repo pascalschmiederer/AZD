@@ -167,7 +167,7 @@ export function showMetric(i18n: Translator, key: string, metric: Metric | undef
                 };
             }
             return {
-                value: i18n.ago(metric.since as number),
+                value: i18n.span(Date.now() - (metric.since as number)),
                 detail: i18n.t(metric.qualifier === "at_least" ? "metric.stable.at_least" : "metric.stable.exact", {
                     time: i18n.dateTime(metric.since as number),
                 }),

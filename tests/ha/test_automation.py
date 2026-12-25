@@ -18,7 +18,7 @@ import pytest
 from homeassistant.const import STATE_UNKNOWN
 from homeassistant.core import Context, HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
-from homeassistant.exceptions import ServiceValidationError, Unauthorized
+from homeassistant.exceptions import Unauthorized
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
@@ -382,11 +382,21 @@ async def test_actions_check_the_caller(
     assert path.parent == Path(hass.config.path("azd", "exports"))
     size = await hass.async_add_executor_job(lambda: path.stat().st_size)
     assert size == exported["size"]
-    # A battery device cannot be tested actively: a clear validation error.
-    with pytest.raises(ServiceValidationError):
-        await hass.services.async_call(
-            DOMAIN, "test_device", {"ieee": SENSOR}, blocking=True, return_response=True
-        )
+    # A battery device is accepted: asked at once, otherwise when it wakes up.
+    started = await hass.services.async_call(
+        DOMAIN,
+        "test_device",
+        {"ieee": SENSOR, "wait": False},
+        blocking=True,
+        return_response=True,
+        context=admin,
+    )
+    assert started is not None
+    assert started["started"] is True
+    hub = hass.data[HUB_KEY]
+    writer = Principal("test", "Test", frozenset(Permission))
+    cancel = ApiRequest("1", "task/cancel", {"id": started["task_id"]})
+    assert (await hub.core.api.handle(cancel, writer)).ok
 
 
 async def test_automation_starts_a_test_and_uses_the_result(hass: HomeAssistant, mqtt: Any) -> None:

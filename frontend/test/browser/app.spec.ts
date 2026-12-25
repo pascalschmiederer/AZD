@@ -317,7 +317,7 @@ test("phones: bottom bar with four views and 'Mehr'; the sheet closes with Esc, 
     await ready(page);
     const bar = page.getByRole("navigation", { name: "AZD-Navigation" }).filter({ visible: true });
     await expect(bar).toHaveCount(1);
-    await expect(bar.getByRole("link")).toHaveText(["Übersicht", "Geräte", "Diagnose", "Karte"]);
+    await expect(bar.getByRole("link")).toHaveText(["Übersicht", "Geräte", "Router", "Diagnose"]);
     await expect(bar.getByRole("link", { name: "Übersicht" })).toHaveAttribute("aria-current", "page");
     // Header in one line: the title and refresh side by side.
     const title = await headline(page).boundingBox();
@@ -353,7 +353,7 @@ test("phones: bottom bar with four views and 'Mehr'; the sheet closes with Esc, 
     await more.click();
     await expect(sheet).toBeVisible();
     await expect(sheet.getByRole("link")).toHaveText([
-        "Router",
+        "Netzwerkkarte",
         "Funkanalyse",
         "Tests",
         "Aufgaben",
@@ -390,9 +390,9 @@ test("phones: bottom bar with four views and 'Mehr'; the sheet closes with Esc, 
 
     // A view from the sheet: navigates, the sheet is gone, "Mehr" marks the place.
     await more.click();
-    await sheet.getByRole("link", { name: "Router" }).click();
+    await sheet.getByRole("link", { name: "Netzwerkkarte" }).click();
     await expect(sheet).toBeHidden();
-    await expect(headline(page)).toHaveText("Router");
+    await expect(headline(page)).toHaveText("Netzwerkkarte");
     await expect(more).toHaveAttribute("aria-current", "page");
     await expect(bar.getByRole("link", { name: "Übersicht" })).toHaveAttribute("aria-current", "false");
     // Back leads to the previous view, not into the sheet again.
@@ -407,4 +407,39 @@ test("wide screens: side navigation, no bottom bar", async ({ page }) => {
     await ready(page);
     await expect(page.locator("azd-app .bottom-nav")).toBeHidden();
     await expect(page.locator("azd-app aside")).toBeVisible();
+    // The same order as on phones.
+    await expect(page.locator("azd-app aside").getByRole("link")).toHaveText([
+        "Übersicht",
+        "Geräte",
+        "Router",
+        "Diagnose",
+        "Netzwerkkarte",
+        "Funkanalyse",
+        "Tests",
+        "Aufgaben",
+        "Ereignisse",
+        "Z2M-Log",
+        "Einstellungen",
+    ]);
+});
+
+test("storage profile: picking 'SD-Karte schonen' fills both fields, saving sends them", async ({ page }) => {
+    await page.goto("/azd/settings/storage?mode=ha");
+    const profile = page.locator("select[name=profile]");
+    await expect(profile).toHaveValue("standard");
+    await profile.selectOption("sd_card");
+    await expect(page.getByLabel(/Rohdaten aufbewahren/)).toHaveValue("24");
+    await expect(page.getByLabel(/Schreibintervall/)).toHaveValue("300");
+    await expect(page.getByText("Nach einem harten Absturz fehlen bis zu 5 Minuten Daten.")).toBeVisible();
+    // Nothing is saved by picking; saving asks because the retention gets shorter.
+    expect(await calls(page, "storage/settings/update")).toBe(0);
+    await page.getByRole("button", { name: "Speichern" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Speichern" }).click();
+    await expect.poll(() => calls(page, "storage/settings/update")).toBe(1);
+    // A changed field makes it "Eigene Werte"; "Standard" fills the defaults back in.
+    await page.getByLabel(/Schreibintervall/).fill("200");
+    await expect(profile).toHaveValue("custom");
+    await profile.selectOption("standard");
+    await expect(page.getByLabel(/Rohdaten aufbewahren/)).toHaveValue("48");
+    await expect(page.getByLabel(/Schreibintervall/)).toHaveValue("120");
 });

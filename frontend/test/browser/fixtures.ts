@@ -146,6 +146,11 @@ export function storageSettings(): StorageSettingsResult {
             buffer_limit: 50000,
         },
         limits: Object.fromEntries(Object.entries(limits).map(([k, [min, max]]) => [k, { min, max }])),
+        profiles: {
+            standard: { raw_retention_hours: 48, flush_interval_s: 120 },
+            sd_card: { raw_retention_hours: 24, flush_interval_s: 300 },
+        },
+        profile: "standard",
     };
 }
 
@@ -286,6 +291,7 @@ export function deviceDetail(entry: DeviceEntry, now: number = NOW): DeviceDetai
         ],
         groups: [{ id: 1, name: "Erdgeschoss Licht", endpoint: 1 }],
         address_changes: 1,
+        readable: ["state"],
     };
 }
 

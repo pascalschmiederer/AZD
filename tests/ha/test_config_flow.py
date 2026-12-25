@@ -299,17 +299,37 @@ async def test_first_setup_on_an_sd_card_asks_for_the_raw_retention(
     result = await _manual(hass)
     assert result["type"] is FlowResultType.FORM
     assert result["step_id"] == "storage"
-    field = next(iter(result["data_schema"].schema))
-    assert str(field) == "raw_retention_hours"
-    assert field.default() == "24"
+    fields = {str(f): f for f in result["data_schema"].schema}
+    assert list(fields) == ["raw_retention_hours", "write_less_often"]
+    assert fields["raw_retention_hours"].default() == "24"
+    # Profile "sd_card": writing less often is preselected, the user confirms it.
+    assert fields["write_less_often"].default() is True
+    assert result["description_placeholders"] == {"minutes": "5"}
     with patch("custom_components.azd.async_setup_entry", return_value=True):
         result = await hass.config_entries.flow.async_configure(
-            result["flow_id"], {"raw_retention_hours": "12"}
+            result["flow_id"], {"raw_retention_hours": "12", "write_less_often": True}
         )
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["data"][CONF_BASE_TOPIC] == "lab/z2m"
     stored = hass_storage[SETTINGS_STORE_KEY]["data"]
-    assert stored == {"metrics": {"kept": True}, "storage": {"raw_retention_hours": 12}}
+    assert stored == {
+        "metrics": {"kept": True},
+        "storage": {"raw_retention_hours": 12, "flush_interval_s": 300},
+    }
+
+
+async def test_first_setup_keeps_the_write_interval_without_the_tick(
+    hass: HomeAssistant, mqtt: Any, certain_ssd: MagicMock, hass_storage: dict[str, Any]
+) -> None:
+    certain_ssd.return_value = Medium("usb", False, "sdc", None, None)
+    result = await _manual(hass)
+    assert result["step_id"] == "storage"
+    with patch("custom_components.azd.async_setup_entry", return_value=True):
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {"raw_retention_hours": "24", "write_less_often": False}
+        )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert hass_storage[SETTINGS_STORE_KEY]["data"] == {"storage": {"raw_retention_hours": 24}}
 
 
 async def test_retention_question_only_once_and_only_when_needed(

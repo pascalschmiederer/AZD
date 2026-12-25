@@ -392,7 +392,8 @@ export class FakeNetworkMap {
                     parent: known
                         ? {
                               value: parent.ieee,
-                              reliability: "confirmed",
+                              // The third end device: a later frame contradicts its route record.
+                              reliability: i === 2 ? "possibly_stale" : "confirmed",
                               source: "neighbor_table",
                               observed_at: now - 600_000,
                           }

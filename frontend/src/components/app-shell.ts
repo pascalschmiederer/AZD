@@ -38,7 +38,7 @@ import { onPlainClick } from "./links.ts";
 import { banner } from "./ui.ts";
 
 /** Views in the bottom bar on phones (the rest is under "Mehr"). */
-const BAR_KEYS: readonly string[] = ["nav.overview", "nav.devices", "nav.diagnosis", "nav.map"];
+const BAR_KEYS: readonly string[] = ["nav.overview", "nav.devices", "nav.routers", "nav.diagnosis"];
 
 /** Views whose content follows the period; the header shows the period control there. */
 const PERIOD_VIEWS: ReadonlyArray<Route["view"]> = ["overview", "diagnosis", "device"];
@@ -626,9 +626,9 @@ export class AzdApp extends LitElement {
         const items: Array<{ route: Route; key: string; icon: string }> = [
             { route: { view: "overview" }, key: "nav.overview", icon: mdiViewDashboardOutline },
             { route: { view: "devices", tab: "list" }, key: "nav.devices", icon: mdiDevices },
-            { route: { view: "diagnosis", stop: "devices" }, key: "nav.diagnosis", icon: mdiStethoscope },
             // Router page = stop "Relais/Router" of the diagnosis with an own entry.
             { route: { view: "diagnosis", stop: "routers" }, key: "nav.routers", icon: mdiRouterWireless },
+            { route: { view: "diagnosis", stop: "devices" }, key: "nav.diagnosis", icon: mdiStethoscope },
             { route: { view: "map" }, key: "nav.map", icon: mdiMapMarkerPath },
             { route: { view: "radio" }, key: "nav.radio", icon: mdiSineWave },
             // Active tests: device, network, wake-up and end-to-end tests.

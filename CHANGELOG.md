@@ -6,6 +6,23 @@ All notable changes to AZD for users. The format follows [Keep a Changelog](http
 
 ## [Unreleased]
 
+## [1.0.0-beta.8] - 2026-12-25
+
+### Added
+
+- **Storage profile "Spare the SD card":** under Settings → Storage a "Profile" choice fills retention and write interval at once ("Standard", "Spare the SD card": raw data 24 h and writing every 5 minutes, or "Own values"). On an SD card or uncertain storage the first setup offers it, and the System page points to it. Nothing changes without saving.
+
+### Fixed
+
+- The network map marks a parent as "possibly stale" when a later message came over another router, as the device page already did. Before, the map could still call it measured.
+- **"Ask the device" and "Test device" ask at once, battery devices included.** Before, AZD waited up to 10 minutes for a report from them, although many (such as thermostats) answer right away. If the device really is asleep, AZD asks as soon as it reports again; it cannot be woken over the radio.
+- **Sensors without a readable value in Zigbee2MQTT:** "Ask the device" reads temperature, humidity, pressure, illuminance, occupancy and battery straight from the device if it allows that. Otherwise the button checks whether the device answers (needs the collector).
+- A click on a single device no longer waits for the end of a router test or map scan; it gets its turn between two devices.
+- **Network map: routers are grouped by their path.** Each router sits next to the router its messages run over, and each branch stays together; before, all links pulled at once and the map became a tangle. Possible links beside the main paths are fainter. The map arranges itself anew once after the update; devices placed by hand stay where they are.
+- "Refresh" on the network map no longer gets stuck on a silent router: it is asked again after the others (with the collector).
+- The menu has the same order everywhere: Overview, Devices, Routers, Diagnosis, then the other pages. On phones, "Routers" is now in the bar at the bottom and the network map under "More".
+- The card "Stable since" is now called "Stable for" and shows only the duration ("5 hours" instead of "5 hours ago").
+
 ## [1.0.0-beta.7] - 2026-12-24
 
 ### Added

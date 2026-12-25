@@ -380,7 +380,15 @@ export class FakeInfrastructure {
                 ? { medium: "sd_card", certain: true, disk: "mmcblk0", reason: null }
                 : { medium: "ssd", certain: true, disk: "sda", reason: null },
             writes: { bytes_per_day: 1_400_000_000, reason: null, scope: "device" },
-            hint: sd ? { code: "shorter_raw_retention", medium: "sd_card", raw_retention_hours: 168 } : null,
+            hint: sd
+                ? {
+                      code: "sd_card_profile",
+                      medium: "sd_card",
+                      raw_retention_hours: 168,
+                      profile: "standard",
+                      suggested: { raw_retention_hours: 24, flush_interval_s: 300 },
+                  }
+                : null,
             disk_life: null,
             evaluations: 120,
             failures: 0,

@@ -44,9 +44,9 @@ from ..api import (
 )
 from ..bridge import BridgeMirror
 from ..diagnosis.rules import rate_test
-from ..management import RADIO_WAIT_S, _battery
+from ..management import ASLEEP_CODES, RADIO_WAIT_S, _battery
 from ..model import CapabilityState
-from ..operations import TaskContext, TaskPlan, TaskRefused, TaskState
+from ..operations import PRIORITY_URGENT, TaskContext, TaskPlan, TaskRefused, TaskState
 from ..operations.manager import Refusal
 from ..operations.model import Origin
 from ..params import ieee_param, text_param
@@ -269,8 +269,13 @@ class ActiveTests:
         return 0.0 if probe is not None and probe.query == COLLECTOR_READ else LATE_DRAIN_S
 
     def wake_slots_used(self) -> int:
-        """Wake-up tests plus battery reads waiting to wake up (shared limit)."""
-        return len(self.wake_tests()) + self.core.management.waiting_reads()
+        """Wake-up tests plus battery reads and pings waiting to wake up (shared limit)."""
+        pings = sum(
+            1
+            for t in self.core.operations.active()
+            if t.type == TYPE_DEVICE_TEST and (t.wait or {}).get("code") == "device_asleep"
+        )
+        return len(self.wake_tests()) + self.core.management.waiting_reads() + pings
 
     # -- checks before a start ---------------------------------------------------------
 
@@ -306,10 +311,7 @@ class ActiveTests:
 
     async def start_device(self, params: Mapping[str, Any]) -> dict[str, Any]:
         instance_id, ieee, mirror, device = self._device(params)
-        if _battery(device):
-            raise ApiInputError(
-                "battery_device: a battery device sleeps; use the wake-up test (test/wake/start)"
-            )
+        battery = _battery(device)
         probe = self.probe_for(instance_id, mirror, ieee)
         if probe is None:
             raise ApiInputError(
@@ -320,16 +322,84 @@ class ActiveTests:
         queries = self.settings.device_test_queries
         timeout_s = self.query_timeout_s(probe)
         bound = queries * (timeout_s + self.late_s(probe) + QUERY_GAP_S) + RADIO_WAIT_S + 30
+        if battery:
+            bound += self.settings.wake_test_max_s + timeout_s
         plan = TaskPlan(
             type=TYPE_DEVICE_TEST,
             instance_id=instance_id,
             impact=Impact.ACTIVE.value,
             target={"ieee": ieee, **probe.to_dict(), "queries": queries},
-            run=lambda ctx: self._run_devices(ctx, mirror, [ieee], probe_of={ieee: probe}),
+            run=lambda ctx: (
+                self._run_battery(ctx, mirror, ieee, probe)
+                if battery
+                else self._run_devices(ctx, mirror, [ieee], probe_of={ieee: probe})
+            ),
             key=f"{TYPE_DEVICE_TEST}:{instance_id}:{ieee}",
             max_duration_s=bound * self.time_scale,
+            priority=PRIORITY_URGENT,
         )
         return self._submit(plan)
+
+    async def _run_battery(
+        self, ctx: TaskContext, mirror: BridgeMirror, ieee: str, probe: Probe
+    ) -> None:
+        """Device test of a battery device: ask at once; asleep, ask when it wakes up."""
+        instance_id = ctx.task.instance_id
+        s = self.settings
+        clock = self.core.services.clock
+        started = ctx.now_ms()
+        expires_at = started + s.wake_test_max_s * 1000
+        deadline = clock.monotonic_ms() + s.wake_test_max_s * 1000 * self.time_scale
+        answers: list[Answer] = []
+        switched = False
+        asleep = True
+        code = "timeout"
+        while asleep:
+            async with ctx.radio():
+                answers = []
+                for query in range(s.device_test_queries):
+                    if query:
+                        await asyncio.sleep(QUERY_GAP_S * self.time_scale)
+                    ctx.progress(
+                        0,
+                        1,
+                        ieee=ieee,
+                        query=query + 1,
+                        queries=s.device_test_queries,
+                        since=ctx.now_ms(),
+                        timeout_ms=int(self.query_timeout_s(probe) * 1000),
+                        late_ms=0,
+                    )
+                    answer = await self._ask(mirror, instance_id, ieee, probe, late_s=0.0)
+                    fallback = self._fallback_probe(instance_id, mirror, ieee)
+                    if _channel_silent(answer) and fallback is not None:
+                        probe, switched = fallback, True
+                        answer = await self._ask(mirror, instance_id, ieee, probe, late_s=0.0)
+                    answers.append(answer)
+                    if not answer.ok:
+                        break
+            asleep = not answers[0].ok and (answers[0].error or {}).get("code") in ASLEEP_CODES
+            if not asleep:
+                break
+            if self.wake_slots_used() >= s.max_wake_waiting:
+                code = "wake_limit"
+                break
+            remaining = deadline - clock.monotonic_ms()
+            if remaining <= 0:
+                break
+            ctx.waiting("device_asleep", expires_at=expires_at)
+            if await self.prober.wait_wake(instance_id, ieee, remaining / 1000) is None:
+                break
+        await self.prober.settle(instance_id, self.time_scale)
+        row = self._row(instance_id, ieee, probe, answers, started, wake=True, switched=switched)
+        if asleep:
+            row["verdict"] = None  # a sleeping device is no failing one
+        result = _summary([row], s.device_test_queries, 1)
+        ctx.set_times(**_times([row]))
+        if asleep:
+            ctx.finish(TaskState.TIMED_OUT, result=result, reason={"code": code, "status": None})
+        else:
+            ctx.finish(TaskState.SUCCEEDED, result=result)
 
     # -- network test ---------------------------------------------------------
 
@@ -444,6 +514,7 @@ class ActiveTests:
             for index, ieee in enumerate(targets):
                 if index:
                     await asyncio.sleep(DEVICE_GAP_S * self.time_scale)
+                    await ctx.yield_radio()
                 probe = probe_of.get(ieee)
                 switched = False
                 if channel_lost and probe is not None and probe.query == COLLECTOR_READ:
@@ -710,6 +781,7 @@ class ActiveTests:
             run=lambda ctx: self._run_wake(ctx, mirror, ieee, probe),
             key=f"{TYPE_WAKE_TEST}:{instance_id}:{ieee}",
             max_duration_s=bound * self.time_scale,
+            priority=PRIORITY_URGENT,
         )
         return self._submit(plan)
 

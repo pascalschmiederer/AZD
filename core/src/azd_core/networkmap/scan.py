@@ -8,10 +8,12 @@ Two ways, chosen per instance by :class:`~.service.NetworkMapService`:
   registered with :meth:`~.service.NetworkMapService.register_channel`. It follows the
   pattern of the Zigbee2MQTT network map (output/RECHERCHE_ROUTEN_UND_PARENT.md 4.2):
   routers strictly one after the other, 1 s pause before each, every query (each page)
-  repeated once after 5 s, answer timeout of the adapter (Z-Stack 10 s, Ember 15 s).
-  On top of that, routers that answered ``Mgmt_Rtg`` with ``NOT_SUPPORTED`` are
-  remembered and not asked again, and offline routers come last with one try and no
-  repetition, or are skipped. Every table is handed on as soon as it is complete.
+  repeated once after at least 5 s, answer timeout of the adapter (Z-Stack 10 s, Ember
+  15 s). A router that stays silent on its first query is asked again after the other
+  online routers, so it does not hold up the map. On top of that, routers that answered
+  ``Mgmt_Rtg`` with ``NOT_SUPPORTED`` are remembered and not asked again, and offline
+  routers come last with one try and no repetition, or are skipped. Every table is handed
+  on as soon as it is complete.
 * **Not streamed** (:func:`z2m_timeout_s`): Zigbee2MQTT's own
   ``bridge/request/networkmap`` walks all routers itself and answers once; the map then
   gets everything at the end ("nicht gestreamt").
@@ -179,6 +181,10 @@ def order_targets(targets: list[Target], coordinator: str | None) -> list[Target
     return sorted(targets, key=key)
 
 
+class _SilentError(Exception):
+    """The first query of a router stayed unanswered: ask it again after the others."""
+
+
 class StreamedScan:
     """One streamed scan over a :class:`TableChannel`."""
 
@@ -194,6 +200,7 @@ class StreamedScan:
         on_progress: Callable[[int, int, dict[str, Any] | None], None],
         rtg_unsupported: set[str],
         on_rtg_unsupported: Callable[[str, int], None],
+        between: Callable[[], Awaitable[None]] | None = None,
     ) -> None:
         self.channel = channel
         self.targets = targets
@@ -204,13 +211,36 @@ class StreamedScan:
         self.on_progress = on_progress
         self.rtg_unsupported = rtg_unsupported
         self.on_rtg_unsupported = on_rtg_unsupported
+        #: Called before each router: a click on one device may use the radio first.
+        self.between = between
         self.report = ScanReport()
 
     async def run(self) -> ScanReport:
         total = len(self.targets)
         self.on_progress(0, total, None)
-        for done, target in enumerate(self.targets):
-            if target.offline and self.options.skip_offline:
+        done = 0
+        online = [t for t in self.targets if not t.offline]
+        silent: list[Target] = []
+        for target in online:
+            table = await self._turn(target, done, total)
+            if table is None:
+                silent.append(target)
+                continue
+            done += 1
+            self._finish(table, done, total)
+        if silent:
+            self.on_progress(done, total, None)
+            await self.sleep(RETRY_PAUSE_S)
+        for target in silent:
+            self.report.repeats += 1
+            table = await self._turn(target, done, total, again=True)
+            done += 1
+            if table is not None:  # always: a second silence ends the router
+                self._finish(table, done, total)
+        for target in self.targets:
+            if not target.offline:
+                continue
+            if self.options.skip_offline:
                 table = Table(
                     owner=target.ieee,
                     at=self.now_ms(),
@@ -219,18 +249,32 @@ class StreamedScan:
                     reason="offline",
                 )
                 self.report.skipped_offline.append(target.ieee)
-                self.on_table(table)
-                self.on_progress(done + 1, total, None)
-                continue
-            await self.sleep(PAUSE_S)
-            table = await self._router(target, done, total)
-            self.on_table(table)
-            self.on_progress(done + 1, total, None)
+            else:
+                table = await self._turn(target, done, total)
+            done += 1
+            if table is not None:  # always: offline routers get one try
+                self._finish(table, done, total)
         return self.report
 
-    async def _router(self, target: Target, done: int, total: int) -> Table:
+    def _finish(self, table: Table, done: int, total: int) -> None:
+        self.on_table(table)
+        self.on_progress(done, total, None)
+
+    async def _turn(
+        self, target: Target, done: int, total: int, *, again: bool = False
+    ) -> Table | None:
+        """One router; ``None``: silent on its first query, it gets a second turn."""
+        await self.sleep(PAUSE_S)
+        if self.between is not None:
+            await self.between()
+        try:
+            return await self._router(target, done, total, again)
+        except _SilentError:
+            return None
+
+    async def _router(self, target: Target, done: int, total: int, again: bool) -> Table:
         report = self.report
-        report.asked += 1
+        report.asked += 0 if again else 1
         table = Table(owner=target.ieee, at=self.now_ms(), source=SOURCE_SCAN)
         if target.role == "end_device":
             # An end device keeps no neighbour table of routers: a reason, no timeout.
@@ -238,7 +282,7 @@ class StreamedScan:
             report.failed.append(target.ieee)
             return table
         try:
-            table.neighbors = await self._pages(target, "lqi", done, total)
+            table.neighbors = await self._pages(target, "lqi", done, total, again)
             table.at = self.now_ms()
             report.answered += 1
         except ChannelError as err:
@@ -255,7 +299,7 @@ class StreamedScan:
             return table
         await self.sleep(PAUSE_S)
         try:
-            table.routes = await self._pages(target, "rtg", done, total)
+            table.routes = await self._pages(target, "rtg", done, total, again)
             table.routes_status, table.routes_at = STATUS_OK, self.now_ms()
             report.routes_answered += 1
         except ChannelError as err:
@@ -271,12 +315,12 @@ class StreamedScan:
         return table
 
     async def _pages(
-        self, target: Target, query: str, done: int, total: int
+        self, target: Target, query: str, done: int, total: int, again: bool
     ) -> list[dict[str, Any]]:
         entries: list[dict[str, Any]] = []
         start = 0
         for page_number in range(MAX_PAGES):
-            page = await self._ask(target, query, start, page_number, done, total)
+            page = await self._ask(target, query, start, page_number, done, total, again)
             entries.extend(page.entries[: MAX_ENTRIES - len(entries)])
             sent = page.count if page.count is not None else len(page.entries)
             start += sent
@@ -285,10 +329,20 @@ class StreamedScan:
         return entries
 
     async def _ask(
-        self, target: Target, query: str, start: int, page: int, done: int, total: int
+        self,
+        target: Target,
+        query: str,
+        start: int,
+        page: int,
+        done: int,
+        total: int,
+        again: bool,
     ) -> Page:
+        # The very first query decides whether the router answers at all: its repetition
+        # waits until the others had their turn. A router that talks is repeated at once.
+        first = query == "lqi" and start == 0
         attempts = 1 if target.offline else 2
-        for attempt in range(1, attempts + 1):
+        for attempt in range(2 if first and again else 1, attempts + 1):
             self.report.queries += 1
             self.on_progress(
                 done,
@@ -316,6 +370,8 @@ class StreamedScan:
             except TimeoutError as err:
                 if attempt == attempts:
                     raise ChannelError(CODE_TIMEOUT) from err
+            if first:
+                raise _SilentError
             self.report.repeats += 1
             await self.sleep(RETRY_PAUSE_S)
         raise ChannelError(CODE_ERROR)  # not reached

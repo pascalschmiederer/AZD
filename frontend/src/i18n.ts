@@ -77,6 +77,18 @@ export class Translator {
         return this.dates.format(new Date(ms));
     }
 
+    /** "5 Stunden": a length of time in its largest fitting unit. */
+    span(ms: number): string {
+        const minutes = Math.max(1, Math.round(ms / 60_000));
+        const [value, unit] =
+            minutes < 60
+                ? [minutes, "minute"]
+                : minutes < 1440
+                  ? [Math.round(minutes / 60), "hour"]
+                  : [Math.round(minutes / 1440), "day"];
+        return new Intl.NumberFormat(this.language, { style: "unit", unit, unitDisplay: "long" }).format(value);
+    }
+
     /** "vor 5 Minuten" relative to ``now``. */
     ago(ms: number, now: number = Date.now()): string {
         const seconds = Math.round((ms - now) / 1000);

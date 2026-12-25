@@ -129,6 +129,8 @@ test("selection shows details and the path; Esc clears it; search counts hits (A
         `/azd/diagnosis/devices/${HOME}/${ieee(4)}`,
     );
     expect(await canvas(page).locator("line.hl").count()).toBeGreaterThan(0);
+    // Same wording as the device page for a contradicted route record.
+    await expect(detail.locator("[data-parent-stale]")).toHaveText("möglicherweise veraltet");
     await page.keyboard.press("Escape");
     await expect(detail.getByText("Übersicht")).toBeVisible();
     const search = view(page).getByRole("searchbox", { name: "Gerät suchen" });

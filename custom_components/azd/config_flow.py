@@ -285,6 +285,9 @@ class AzdConfigFlow(ConfigFlow, domain=DOMAIN):
             stored = await store.async_load() or {}
             storage = dict(stored.get("storage") or {})
             storage["raw_retention_hours"] = hours
+            # Writing less often is what saves an SD card; only with the user's tick.
+            if user_input.get("write_less_often"):
+                storage["flush_interval_s"] = int(self._retention["flush_interval_s"])
             await store.async_save({**stored, "storage": storage})
             base, title = self._pending
             data = {CONF_BASE_TOPIC: base, CONF_INSTANCE_ID: await self._instance_id(base)}
@@ -299,10 +302,17 @@ class AzdConfigFlow(ConfigFlow, domain=DOMAIN):
                         mode=SelectSelectorMode.LIST,
                         translation_key="raw_retention_hours",
                     )
-                )
+                ),
+                vol.Required("write_less_often", default=True): BooleanSelector(),
             }
         )
-        return self.async_show_form(step_id="storage", data_schema=schema)
+        return self.async_show_form(
+            step_id="storage",
+            data_schema=schema,
+            description_placeholders={
+                "minutes": str(round(int(self._retention["flush_interval_s"]) / 60))
+            },
+        )
 
     @staticmethod
     @callback

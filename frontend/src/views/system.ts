@@ -199,9 +199,18 @@ export class AzdSystemStatus extends SafeElement {
             ])}
             ${
                 core?.hint
-                    ? html`<p class="banner" role="note">
-                          ${i18n.t("sys.medium.hint", { hours: i18n.number(core.hint.raw_retention_hours) })}
-                          ${appLink(this.ctx, { view: "settings", section: "storage" }, i18n.t("sys.medium.hint_link"))}
+                    ? html`<p class="banner" role="note" data-medium-hint>
+                          ${
+                              core.hint.profile === "sd_card"
+                                  ? i18n.t("sys.medium.profile_active")
+                                  : html`${i18n.t("sys.medium.hint", {
+                                        hours: i18n.number(core.hint.suggested?.raw_retention_hours ?? 24),
+                                        minutes: i18n.number(
+                                            Math.round((core.hint.suggested?.flush_interval_s ?? 300) / 60),
+                                        ),
+                                    })}
+                                    ${appLink(this.ctx, { view: "settings", section: "storage" }, i18n.t("sys.medium.hint_link"))}`
+                          }
                       </p>`
                     : nothing
             }

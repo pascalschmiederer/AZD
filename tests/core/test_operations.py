@@ -230,7 +230,8 @@ def test_device_read_runs_as_task_and_lands_in_the_history() -> None:
 
 def test_task_keeps_running_without_any_page_and_cancel_is_safe() -> None:
     async def body(h: H) -> None:
-        read = await h.read(SENSOR)  # battery: waits for the device, holds no radio
+        h.z2m.get_answer = None
+        read = await h.read(SENSOR)  # sleeps: waits for the device, holds no radio
         task_id = read["task_id"]
         await h.until(lambda: _asleep(h.last(task_id)))
         assert (await h.ok("task/list"))["radio"] == {}
@@ -243,7 +244,7 @@ def test_task_keeps_running_without_any_page_and_cancel_is_safe() -> None:
         again = await h.ok("task/cancel", id=task_id)
         assert again["cancelled"] is False
         assert (await h.call("task/cancel", id="nope"))[1] == "not_found"
-        assert h.z2m.gets == []
+        assert len(h.z2m.gets) == 1  # the one question at the start
 
     _run(body)
 
@@ -345,6 +346,44 @@ def test_radio_priority_manual_before_background() -> None:
         assert radio.holders() == {}
 
     asyncio.run(main())
+
+
+def test_a_click_goes_between_two_devices_of_a_series() -> None:
+    """A device read does not wait for the end of a network test or map scan."""
+
+    async def body(h: H) -> None:
+        turn = asyncio.Event()
+        order: list[str] = []
+
+        async def series(ctx: TaskContext) -> None:
+            async with ctx.radio():
+                await turn.wait()
+                order.append("first device")
+                await ctx.yield_radio()
+                assert ctx.holds_radio
+                order.append("second device")
+
+        async def other(ctx: TaskContext) -> None:
+            async with ctx.radio():
+                order.append("other series")
+
+        def answer(name: str, keys: list[str]) -> list[tuple[str, Any]]:
+            order.append("read")
+            return [(name, dict.fromkeys(keys, 1))]
+
+        h.z2m.get_answer = answer
+        scan = h.core.operations.submit(_plan(series, key="scan"))
+        await h.until(lambda: h.last(scan.id)["state"] == "running")
+        waiting = h.core.operations.submit(_plan(other, key="other"))
+        read = await h.read()
+        await h.until(lambda: (h.last(read["task_id"]).get("wait") or {}) != {})
+        turn.set()
+        await h.ended(waiting.id)
+        assert order == ["first device", "read", "second device", "other series"]
+        assert h.last(scan.id)["state"] == "succeeded"
+        assert h.core.operations.radio.holders() == {}
+
+    _run(body)
 
 
 # -- reset in every ending ------------------------------------------------------------
@@ -524,11 +563,15 @@ def test_limits_refuse_with_a_reason() -> None:
 def test_battery_wait_limit_and_read_interval_are_configurable() -> None:
     async def body(h: H) -> None:
         await h.ok("operations/settings/update", max_wake_waiting=1, device_read_min_interval_s=5)
-        await h.read(SENSOR)
-        # A second battery device would be the second one waiting: refused.
+        answer = h.z2m.get_answer
+        h.z2m.get_answer = None
+        first = (await h.read(SENSOR))["task_id"]
+        await h.until(lambda: _asleep(h.last(first)))
+        # A second battery device is asked too, but does not wait as the second one.
         await h.z2m.send("bridge/devices", _battery_inventory(), retained=True)
-        _, code = await h.call("device/read", instance_id=INSTANCE_ID, ieee=SWITCH)
-        assert code == "unavailable"
+        second = await h.ended((await h.read(SWITCH))["task_id"])
+        assert second["reason"]["code"] == "wake_limit"
+        h.z2m.get_answer = answer
         read = await h.read(LAMP)
         await h.ended(read["task_id"])
         _, code = await h.call("device/read", instance_id=INSTANCE_ID, ieee=LAMP)
@@ -583,6 +626,7 @@ def test_crash_during_a_task_is_recovered_as_cancelled(tmp_path: Path) -> None:
 
     async def main() -> None:
         h = await _start(_core(db))
+        h.z2m.get_answer = None  # it sleeps
         read = await h.read(SENSOR)
         await h.until(lambda: _asleep(h.last(read["task_id"])))
         path = tmp_path / "azd-operations.json"
@@ -616,6 +660,7 @@ def test_stop_and_instance_removal_end_tasks_and_keep_the_history(tmp_path: Path
 
     async def main() -> None:
         h = await _start(_core(db))
+        h.z2m.get_answer = None  # it sleeps
         read = await h.read(SENSOR)
         await h.until(lambda: _asleep(h.last(read["task_id"])))
         await h.core.remove_instance(INSTANCE_ID, persist=False)
@@ -627,6 +672,7 @@ def test_stop_and_instance_removal_end_tasks_and_keep_the_history(tmp_path: Path
         h2 = await _start(_core(db))
         history = await h2.ok("task/history")
         assert [t["id"] for t in history["tasks"]] == [read["task_id"]]
+        h2.z2m.get_answer = None  # it sleeps
         read2 = await h2.read(SENSOR)
         await h2.until(lambda: _asleep(h2.last(read2["task_id"])))
         await h2.core.stop()  # graceful stop: cancelled (restart) right away

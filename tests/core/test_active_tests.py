@@ -252,6 +252,18 @@ def test_replay_refuses_every_test(kind: str) -> None:
 # -- device test ----------------------------------------------------
 
 
+def test_device_get_lists_what_can_be_read_on_demand() -> None:
+    """``device/get`` names the readable properties; empty when there are none."""
+
+    async def body(h: H) -> None:
+        lamp = await h.ok("device/get", ieee=LAMP)
+        switch = await h.ok("device/get", ieee=SWITCH)
+        assert lamp["readable"] == ["state"]
+        assert switch["readable"] == []
+
+    _run(body)
+
+
 def test_device_test_only_reads_and_lists_every_answer() -> None:
     async def body(h: H) -> None:
         task_id = await h.start("test/device/start", ieee=LAMP)
@@ -290,10 +302,8 @@ def test_device_test_only_reads_and_lists_every_answer() -> None:
     _run(body)
 
 
-def test_battery_and_mains_devices_are_sent_to_the_right_test() -> None:
+def test_tests_refuse_devices_they_cannot_ask() -> None:
     async def body(h: H) -> None:
-        _result, code = await h.call("test/device/start", ieee=SENSOR)
-        assert code == "invalid_request"
         _result, code = await h.call("test/wake/start", ieee=LAMP)
         assert code == "invalid_request"
         _result, code = await h.call("test/device/start", ieee=SWITCH)
@@ -1101,8 +1111,11 @@ def test_wake_test_limits_duplicates_cancel_and_timeout() -> None:
         full = await h.ok("test/wake/start", ieee=SENSOR)
         assert full["reason"] in ("already_running", "wake_limit")
         assert h.core.active_tests.wake_slots_used() == 2
-        # A battery read shares the limit (Vom Gerät abrufen waits like a wake-up test).
-        assert (await h.call("device/read", ieee=SENSOR))[1] == "unavailable"
+        # A ping of a sleeping device shares the limit: asked once, then it does not wait.
+        h.silent.add("Bad Sensor")
+        ping = await h.ended(await h.start("test/device/start", ieee=SENSOR))
+        assert ping["reason"]["code"] == "wake_limit"
+        sent = len(h.z2m.gets)
         cancelled = await h.ok("test/wake/cancel", ieee=SENSOR)
         assert cancelled == {"cancelled": True, "task_id": first}
         assert (await h.ended(first))["state"] == "cancelled"
@@ -1113,7 +1126,7 @@ def test_wake_test_limits_duplicates_cancel_and_timeout() -> None:
         task = await h.ended(task_id)
         assert task["state"] == "timed_out"
         assert task["reason"]["code"] == "timeout"
-        assert h.z2m.gets == []
+        assert len(h.z2m.gets) == sent  # a wake-up test alone sends nothing
 
     _run(body)
 
@@ -1647,6 +1660,59 @@ def test_unknown_device_and_lost_read_are_no_device_failure() -> None:
         ]
         assert row["verdict"]["failures"] == 0
         assert row["offline_suspected"] is None
+
+    _run(body)
+
+
+def test_device_test_asks_a_battery_device_at_once() -> None:
+    async def body(h: H) -> None:
+        task = await h.ended(await h.start("test/device/start", ieee=SENSOR))
+        assert task["state"] == "succeeded"
+        assert task["result"]["answered"] == 3
+        assert not any((t["wait"] or {}).get("code") == "device_asleep" for t in h.tasks)
+
+    _run(body)
+
+
+def test_device_test_of_a_sleeping_device_asks_again_on_wake_up() -> None:
+    async def body(h: H) -> None:
+        def sleeps(task_id: str) -> bool:
+            return (h.last(task_id).get("wait") or {}).get("code") == "device_asleep"
+
+        h.silent.add("Bad Sensor")
+        task_id = await h.start("test/device/start", ieee=SENSOR)
+        await h.until(partial(sleeps, task_id))
+        assert len(h.z2m.gets) == 1
+        assert h.core.active_tests.wake_slots_used() == 1
+        h.silent.clear()
+        await h.z2m.send("Bad Sensor", {"battery": 80})
+        task = await h.ended(task_id)
+        assert task["state"] == "succeeded"
+        row = task["result"]["rows"][0]
+        assert (row["answered"], row["total"]) == (3, 3)  # the try while asleep does not count
+        # It never wakes up: time limit, and no verdict about a sleeping device.
+        h.silent.add("Bad Sensor")
+        task = await h.ended(await h.start("test/device/start", ieee=SENSOR))
+        assert task["state"] == "timed_out"
+        assert task["result"]["rows"][0]["verdict"] is None
+
+    _run(body)
+
+
+def test_reading_a_device_without_values_pings_it_over_the_collector() -> None:
+    async def body(h: H) -> None:
+        h.core.management.time_scale = 0.002
+        assert (await h.ok("device/read", ieee=SWITCH))["state"] == "not_readable"
+        await _channel_on(h)
+        h.z2m.read_answer = lambda req: [("bridge/azd/response", _response(req))]
+        read = await h.ok("device/read", ieee=SWITCH)
+        assert (await h.ended(read["task_id"]))["state"] == "succeeded"
+        result = await h.ok("device/read/result", ieee=SWITCH)
+        assert result["state"] == "answered"
+        assert result["ping"]["ok"] is True
+        assert result["attributes"]["total"] == 0
+        assert [r["ieee"] for r in h.z2m.reads] == [SWITCH]
+        assert (h.z2m.gets, h.z2m.sets) == ([], [])
 
     _run(body)
 

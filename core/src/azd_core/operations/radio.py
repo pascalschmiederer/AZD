@@ -4,8 +4,10 @@ Each Zigbee2MQTT instance is one network with one coordinator. A task that sends
 series of requests (device read, test, map scan) holds the radio of its instance for
 the whole series, so nothing else (in particular no background check) slips in
 between. Others wait in order: manual tasks before background tasks, otherwise first
-come, first served. The time spent waiting here is measured separately and never
-counted as response time of a device.
+come, first served. A click on one device (:data:`PRIORITY_URGENT`) goes first: a series
+over many devices hands the radio over between two devices
+(:meth:`TaskContext.yield_radio`) and gets it back right after. The time spent waiting
+here is measured separately and never counted as response time of a device.
 """
 
 from __future__ import annotations
@@ -17,6 +19,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 #: Priorities: lower runs first.
+PRIORITY_URGENT = -1
 PRIORITY_MANUAL = 0
 PRIORITY_BACKGROUND = 1
 
@@ -72,6 +75,11 @@ class RadioCoordinator:
                 return index + 1
         return None
 
+    def urgent_waiting(self, instance_id: str) -> bool:
+        """A task for one device the user just asked for waits for this radio."""
+        channel = self._channels.get(instance_id)
+        return channel is not None and any(w.priority <= PRIORITY_URGENT for w in channel.queue)
+
     async def acquire(
         self,
         instance_id: str,
@@ -80,8 +88,13 @@ class RadioCoordinator:
         *,
         priority: int = PRIORITY_MANUAL,
         on_wait: Callable[[dict[str, Any]], None] | None = None,
+        resume: bool = False,
     ) -> None:
-        """Wait for the radio of ``instance_id``; cancelling the caller leaves the queue."""
+        """Wait for the radio of ``instance_id``; cancelling the caller leaves the queue.
+
+        ``resume``: the caller just handed it to an urgent task and goes on before
+        every other waiter of its priority.
+        """
         channel = self._channels.setdefault(instance_id, _Channel())
         if channel.holder == task_id:
             raise RuntimeError(f"task {task_id} already holds the radio")
@@ -90,7 +103,7 @@ class RadioCoordinator:
             return
         waiter = _Waiter(
             priority,
-            next(self._seq),
+            -1 if resume else next(self._seq),
             task_id,
             task_type,
             asyncio.get_running_loop().create_future(),

@@ -3,16 +3,16 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { MapNode } from "../../src/api/network-map-types.ts";
+import type { MapEdge, MapNode } from "../../src/api/network-map-types.ts";
 import {
     ForceLayout,
     type ForceLinkInput,
     type ForceNodeInput,
     forceLinks,
     neighbourhood,
-    ROUTER_DISTANCE,
 } from "../../src/views/map-force.ts";
 import { fitTransform, visibleLabels } from "../../src/views/map-model.ts";
+import { routerTree, treePositions } from "../../src/views/map-tree.ts";
 import {
     deviceParent,
     REAL_COORDINATOR,
@@ -27,11 +27,16 @@ import {
 
 const NOW = 1_800_000_000_000;
 
-function settled(nodes: MapNode[], links: ForceLinkInput[]): ForceLayout {
-    const input: ForceNodeInput[] = nodes.map((n) => ({ id: n.ieee, role: n.role, x: n.x, y: n.y, fixed: false }));
+function settled(nodes: MapNode[], links: ForceLinkInput[], edges: readonly MapEdge[]): ForceLayout {
+    // Like the map: arranged from scratch, the routers start as the tree of their paths.
+    const spots = treePositions(nodes, edges);
+    const input: ForceNodeInput[] = nodes.map((n) => {
+        const { x, y } = spots.get(n.ieee) ?? n;
+        return { id: n.ieee, role: n.role, x, y, fixed: false };
+    });
     const centre = nodes.find((n) => n.role === "coordinator");
     const layout = new ForceLayout(input, links, centre);
-    layout.start();
+    layout.start(0.3);
     layout.settle();
     return layout;
 }
@@ -42,11 +47,13 @@ function at(layout: ForceLayout, id: string): { x: number; y: number } {
     return p;
 }
 
+type Spot = { x: number; y: number };
+
 const dist = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y);
 
 test("end devices gather around their parent; connected routers lie closer (criterion 1)", () => {
     const { nodes, edges } = realMap(NOW);
-    const layout = settled(nodes, forceLinks(nodes, edges));
+    const layout = settled(nodes, forceLinks(nodes, edges), edges);
     const routers = Array.from({ length: REAL_ROUTERS }, (_, i) => realRouter(i));
     const hubs = [REAL_COORDINATOR, ...routers];
     let nearest = 0;
@@ -87,7 +94,7 @@ test("end devices gather around their parent; connected routers lie closer (crit
 test("groups keep room: minimum distances, short links, loose routers near the main group", () => {
     const { nodes, edges } = realMap(NOW);
     const links = forceLinks(nodes, edges);
-    const layout = settled(nodes, links);
+    const layout = settled(nodes, links, edges);
     const role = new Map(nodes.map((n) => [n.ieee, n.role]));
     let minAll = Number.POSITIVE_INFINITY;
     let minHubs = Number.POSITIVE_INFINITY;
@@ -100,11 +107,14 @@ test("groups keep room: minimum distances, short links, loose routers near the m
         }
     assert.ok(minAll >= 16, `closest nodes ${minAll}`);
     assert.ok(minHubs >= 60, `closest routers ${minHubs}`);
-    // Springs shorten long links: no router link much longer than its rest length.
+    // Springs shorten long links: no main path much longer than its rest length.
+    const hub = (id: string) => role.get(id) !== "end_device";
     const longest = Math.max(
-        ...links.filter((l) => l.distance === ROUTER_DISTANCE).map((l) => dist(at(layout, l.a), at(layout, l.b))),
+        ...links
+            .filter((l) => !l.side && hub(l.a) && hub(l.b))
+            .map((l) => dist(at(layout, l.a), at(layout, l.b)) / l.distance),
     );
-    assert.ok(longest < 3 * ROUTER_DISTANCE, `longest router link ${longest}`);
+    assert.ok(longest < 1.6, `longest main path: ${longest} times its rest length`);
     // Loose routers sit at the rim of the main group, not scattered far away.
     const centre = at(layout, REAL_COORDINATOR);
     const loose = new Set(Array.from({ length: REAL_LOOSE }, (_, i) => realRouter(REAL_ROUTERS - REAL_LOOSE + i)));
@@ -119,7 +129,7 @@ test("groups keep room: minimum distances, short links, loose routers near the m
 
 test("router labels hardly overlap at the fitted view (finding 2026-12-23)", () => {
     const { nodes, edges } = realMap(NOW);
-    const layout = settled(nodes, forceLinks(nodes, edges));
+    const layout = settled(nodes, forceLinks(nodes, edges), edges);
     const placed = nodes.map((n) => ({ ...n, ...at(layout, n.ieee) }));
     const t = fitTransform(placed, 1100, 700);
     const shown = visibleLabels(placed, t, null, new Set());
@@ -130,8 +140,8 @@ test("router labels hardly overlap at the fitted view (finding 2026-12-23)", () 
 
 test("the same input gives the same rest state, in any order (A9.8)", () => {
     const { nodes, edges } = realMap(NOW);
-    const a = settled(nodes, forceLinks(nodes, edges));
-    const b = settled([...nodes].reverse(), forceLinks(nodes, [...edges].reverse()));
+    const a = settled(nodes, forceLinks(nodes, edges), edges);
+    const b = settled([...nodes].reverse(), forceLinks(nodes, [...edges].reverse()), [...edges].reverse());
     for (const n of nodes) assert.deepEqual(at(a, n.ieee), at(b, n.ieee));
 });
 
@@ -151,7 +161,7 @@ test("fixed nodes do not move; the others settle around them", () => {
 test("a held node keeps the net moving; letting go comes to rest", () => {
     const { nodes, edges } = realMap(NOW);
     const links = forceLinks(nodes, edges);
-    const layout = settled(nodes, links);
+    const layout = settled(nodes, links, edges);
     const router = realRouter(2);
     const around = neighbourhood(links, router, 2);
     assert.ok(around.size > 3 && around.size < nodes.length);
@@ -214,4 +224,70 @@ test("springs: observed pull harder than possible; end devices tie to their pare
     assert.ok(lone);
     const only = forceLinks(nodes, []).filter((l) => l.a === lone.ieee || l.b === lone.ieee);
     assert.equal(only.length, 1);
+});
+
+/** Do the segments a-b and c-d cross? */
+function crosses(a: Spot, b: Spot, c: Spot, d: Spot): boolean {
+    const side = (p: Spot, q: Spot, r: Spot) => (r.y - p.y) * (q.x - p.x) > (q.y - p.y) * (r.x - p.x);
+    return side(a, c, d) !== side(b, c, d) && side(a, b, c) !== side(a, b, d);
+}
+
+test("routers group by their main path, even in a net where everybody hears everybody", () => {
+    const real = realMap(NOW);
+    const routers = Array.from({ length: REAL_ROUTERS - REAL_LOOSE }, (_, i) => realRouter(i));
+    const known = new Set(real.edges.map((e) => e.id));
+    const sample = real.edges[0] as MapEdge;
+    // Every router also has weaker possible links across the whole net.
+    const extra: MapEdge[] = [];
+    routers.forEach((a, i) => {
+        for (const step of [3, 7, 11]) {
+            const [x, y] = [a, routers[(i + step) % routers.length] as string].sort() as [string, string];
+            if (known.has(`${x}|${y}`)) continue;
+            known.add(`${x}|${y}`);
+            extra.push({
+                ...sample,
+                id: `${x}|${y}`,
+                a: x,
+                b: y,
+                kind: "possible",
+                measured: true,
+                weak: true,
+                lqi: 40,
+            });
+        }
+    });
+    const edges = [...real.edges, ...extra];
+    const tree = routerTree(real.nodes, edges);
+    assert.equal(tree.size, routers.length);
+    const layout = settled(real.nodes, forceLinks(real.nodes, edges), edges);
+    const paths = [...tree].map(([a, b]) => [at(layout, a), at(layout, b), a, b] as const);
+    let crossed = 0;
+    paths.forEach(([a, b, ia, ib], i) => {
+        for (const [c, d, ic, id] of paths.slice(i + 1))
+            if (new Set([ia, ib, ic, id]).size === 4 && crosses(a, b, c, d)) crossed += 1;
+    });
+    assert.ok(crossed <= 2, `${crossed} main paths cross`);
+});
+
+test("the path a router uses decides its group, not the strongest neighbour", () => {
+    const { nodes, edges } = realMap(NOW);
+    const router = realRouter(9);
+    const via = realRouter(5);
+    const moved = nodes.map((n) =>
+        n.ieee === router
+            ? {
+                  ...n,
+                  path: {
+                      kind: "route_record" as const,
+                      nodes: [router, via, REAL_COORDINATOR],
+                      observed_at: NOW,
+                      gap: null,
+                      estimated: false,
+                      reliability: "confirmed",
+                  },
+              }
+            : n,
+    );
+    assert.equal(routerTree(nodes, edges).get(router), realRouter(0));
+    assert.equal(routerTree(moved, edges).get(router), via);
 });

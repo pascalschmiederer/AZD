@@ -199,9 +199,23 @@ def neighbor_parent_claims(
 def parent_of(
     ieee: str, stored: Any, child_claims: list[Claim], coordinator: str | None
 ) -> dict[str, Any] | None:
-    """Parent of an end device from route record, join, last hop and child entries."""
+    """Parent of an end device from route record, join, last hop and child entries.
+
+    Same rules as the device page (``routing/service.py``): a confirmed route record that a
+    later frame over another last relay contradicts is only "possibly stale". Unlike there,
+    an estimated hop count never names the parent here: whether route records confirmed
+    the radius needs the raw values of the period, which the map does not read per device;
+    the map then shows no parent rather than another one.
+    """
     claims = [*child_claims, *(stored.parent_claims() if stored is not None else [])]
     resolved = resolve_parent(claims)
+    stale = (
+        stored is not None
+        and stored.route_stale()
+        and resolved.winner is not None
+        and resolved.winner.rank is Rank.ROUTE_RECORD
+        and resolved.reliability is Reliability.CONFIRMED
+    )
     if resolved.value is None:
         if resolved.reliability is Reliability.CONTRADICTORY:
             return {
@@ -217,7 +231,7 @@ def parent_of(
     data = resolved.to_dict()
     return {
         "value": value,
-        "reliability": data["reliability"],
+        "reliability": Reliability.POSSIBLY_STALE.value if stale else data["reliability"],
         "source": data["source"],
         "observed_at": data["observed_at"],
     }

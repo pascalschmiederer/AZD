@@ -33,10 +33,12 @@ from .collector_install import register_collector_commands
 from .config import (
     CONFIG_SCHEMA_VERSION,
     STORAGE_LIMITS,
+    STORAGE_PROFILES,
     ConfigError,
     CoreConfig,
     InstanceConfig,
     parse_config,
+    storage_profile,
 )
 from .device_history import register_device_history_command
 from .diagnosis.commands import register_diagnosis_commands
@@ -933,6 +935,9 @@ class Core:
         return {
             "settings": self._config.to_dict()["storage"],
             "limits": {k: {"min": lo, "max": hi} for k, (lo, hi) in STORAGE_LIMITS.items()},
+            # Named sets of settings and the one the current settings match (or "custom").
+            "profiles": {name: dict(values) for name, values in STORAGE_PROFILES.items()},
+            "profile": storage_profile(self._config.storage),
             # Retention the size limit actually leaves (None per kind: setting holds).
             "effective_retention": self.services.storage.stats().get("effective_retention"),
         }

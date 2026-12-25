@@ -197,7 +197,8 @@ class FakeServer {
                         ? { ...this.deviceList[0], ieee: COORDINATOR, name: "Coordinator", type: "Coordinator" }
                         : undefined);
                 if (!entry) throw new ApiCallError("not_found", "unknown device");
-                return deviceDetail(entry);
+                const detail = deviceDetail(entry);
+                return query.get("readable") === "none" ? { ...detail, readable: [] } : detail;
             }
             case "device/bindings":
                 return deviceBindings(this.deviceList);

@@ -289,6 +289,47 @@ def readable_properties(item: Mapping[str, Any]) -> tuple[str, ...]:
     return tuple(names)
 
 
+#: Sensor values read straight from their cluster when ``/get`` offers nothing: property ->
+#: cluster and attribute. Zigbee2MQTT publishes the answer (``readResponse``) like a report.
+DIRECT_READS = {
+    "temperature": ("msTemperatureMeasurement", "measuredValue"),
+    "humidity": ("msRelativeHumidity", "measuredValue"),
+    "pressure": ("msPressureMeasurement", "measuredValue"),
+    "illuminance": ("msIlluminanceMeasurement", "measuredValue"),
+    "occupancy": ("msOccupancySensing", "occupancy"),
+    "battery": ("genPowerCfg", "batteryPercentageRemaining"),
+}
+
+
+@dataclass(frozen=True, slots=True)
+class DirectRead:
+    """One cluster attribute behind an exposed property."""
+
+    cluster: str
+    attribute: str
+    #: Endpoint number, ``None`` for the first (default) endpoint.
+    endpoint: int | None
+
+
+def direct_reads(item: Mapping[str, Any], endpoints: list[dict[str, Any]]) -> dict[str, DirectRead]:
+    """Exposed properties whose cluster the device has (names only, no values)."""
+    definition = item.get("definition")
+    exposes = definition.get("exposes") if isinstance(definition, Mapping) else None
+    if not isinstance(exposes, list):
+        return {}
+    exposed = {e.get("property") for e in exposes[:MAX_LIST] if isinstance(e, Mapping)}
+    found: dict[str, DirectRead] = {}
+    for name, (cluster, attribute) in DIRECT_READS.items():
+        if name not in exposed:
+            continue
+        for index, endpoint in enumerate(endpoints):
+            if cluster in endpoint["input"]:
+                number = None if index == 0 else endpoint["endpoint"]
+                found[name] = DirectRead(cluster, attribute, number)
+                break
+    return found
+
+
 def _battery_powered(device: Mapping[str, Any] | None) -> bool | None:
     source = device.get("power_source") if device else None
     if not isinstance(source, str):
@@ -331,6 +372,8 @@ class BridgeMirror:
         self._by_name: dict[str, str] = {}
         #: IEEE -> names of readable properties; names only, no values.
         self._readable: dict[str, tuple[str, ...]] = {}
+        #: IEEE -> cluster reads of a device without readable properties.
+        self._direct: dict[str, dict[str, DirectRead]] = {}
         #: IEEE -> category tokens of the exposes for profile assignment.
         self._profile_tokens: dict[str, tuple[str, ...]] = {}
         #: Availability by device name (it may arrive before the inventory).
@@ -449,6 +492,7 @@ class BridgeMirror:
     def _on_devices(self, data: list[Any], now: int) -> list[BridgeChange]:
         devices: dict[str, dict[str, Any]] = {}
         readable: dict[str, tuple[str, ...]] = {}
+        direct: dict[str, dict[str, DirectRead]] = {}
         tokens: dict[str, tuple[str, ...]] = {}
         for item in data:
             if not isinstance(item, Mapping):
@@ -461,9 +505,12 @@ class BridgeMirror:
                 break
             devices[device["ieee"]] = device
             readable[device["ieee"]] = readable_properties(item)
+            if not readable[device["ieee"]]:
+                direct[device["ieee"]] = direct_reads(item, device["endpoints"])
             tokens[device["ieee"]] = expose_tokens(item)
         self.devices_at = now
         self._readable = readable
+        self._direct = direct
         self._profile_tokens = tokens
         if devices == self.devices:
             return []
@@ -571,6 +618,10 @@ class BridgeMirror:
     def readable_of(self, ieee: str) -> tuple[str, ...]:
         """Properties of a device that ``<device>/get`` can read (names only)."""
         return self._readable.get(ieee, ())
+
+    def direct_reads_of(self, ieee: str) -> Mapping[str, DirectRead]:
+        """Cluster reads per property for a device ``/get`` can read nothing of."""
+        return self._direct.get(ieee, {})
 
     def profile_tokens_of(self, ieee: str) -> tuple[str, ...]:
         """Category tokens of a device's exposes for profile assignment (no values)."""
@@ -746,6 +797,10 @@ class BridgeMirror:
             "addresses": list(extras.addresses),
             "groups": groups,
             "address_changes": extras.address_changes,
+            # Names of the properties "Read from device" can ask for (no values): over
+            # ``/get``, else straight from the cluster; both empty: it only pings.
+            "readable": list(self.readable_of(ieee)),
+            "direct_readable": list(self.direct_reads_of(ieee)),
         }
 
     def _target(self, binding: Mapping[str, Any]) -> dict[str, Any]:

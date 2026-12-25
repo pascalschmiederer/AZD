@@ -2,8 +2,10 @@
 // page), storage retention and size, export and system state.
 
 import { css, html, nothing, type TemplateResult } from "lit";
+import type { StorageSettingsResult } from "../api/types.ts";
 import { followLink } from "../components/links.ts";
 import { SafeElement } from "../components/safe-element.ts";
+import { options } from "../components/ui.ts";
 import {
     mdiCogOutline,
     mdiDatabaseExportOutline,
@@ -299,6 +301,7 @@ export class AzdSettings extends SafeElement {
             <p class="muted">${i18n.t("storage.intro")}</p>
             ${platform.canWrite ? nothing : html`<p class="muted">${i18n.t("state.read_only")}</p>`}
             <form @submit=${(e: Event) => this.saveStorage(e)}>
+                ${this.renderStorageProfile(data, draft)}
                 ${keys.map((key) => {
                     const limit = data.limits[key];
                     const label = i18n.textOr(`storage.setting.${key}`, key);
@@ -344,6 +347,49 @@ export class AzdSettings extends SafeElement {
                 ${this.storageMessage ? html`<p class="full ${this.storageMessage.kind === "error" ? "error-box" : ""}" role="status">${this.storageMessage.text}</p>` : nothing}
             </form>
         </azd-card>`;
+    }
+
+    /** Profile choice: picking "standard" or "sd_card" fills its fields; saving stays a
+     *  separate step, so nothing changes by itself. */
+    private renderStorageProfile(
+        data: StorageSettingsResult,
+        draft: Record<string, string>,
+    ): TemplateResult | typeof nothing {
+        const { i18n, platform } = this.ctx;
+        const profiles = data.profiles;
+        if (!profiles) return nothing;
+        const matches = (values: Record<string, number>) =>
+            Object.entries(values).every(([key, value]) => Number(draft[key]) === value);
+        const current = Object.keys(profiles).find((name) => matches(profiles[name] ?? {})) ?? "custom";
+        const sd = profiles.sd_card;
+        return html`<label class="field full"
+            >${i18n.t("storage.profile")}<select
+                name="profile"
+                ?disabled=${!platform.canWrite}
+                @change=${(e: Event) => {
+                    const values = profiles[(e.target as HTMLSelectElement).value];
+                    if (!values) return;
+                    this.storageDraft = {
+                        ...draft,
+                        ...Object.fromEntries(Object.entries(values).map(([k, v]) => [k, String(v)])),
+                    };
+                }}
+            >
+                ${options(
+                    [...Object.keys(profiles), "custom"].map(
+                        (name) => [name, i18n.textOr(`storage.profile.${name}`, name)] as [string, string],
+                    ),
+                    current,
+                )}
+            </select>
+            ${
+                current === "sd_card" && sd
+                    ? html`<span class="hint" role="note"
+                          >${i18n.t("storage.profile.sd_card_price", { minutes: i18n.number(Math.round((sd.flush_interval_s ?? 300) / 60)) })}</span
+                      >`
+                    : nothing
+            }</label
+        >`;
     }
 
     private async saveStorage(event: Event): Promise<void> {

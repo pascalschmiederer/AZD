@@ -286,6 +286,8 @@ def test_state_keeps_only_diagnostic_fields(make_core: CoreFactory) -> None:
         details = await h.call("device/get", instance_id=INSTANCE_ID, ieee=SENSOR)
         assert details["battery_low"] is True
         assert details["fields"]["software_build_id"]["value"] == "1.2"
+        # No exposes with get access in the inventory: nothing to read on demand.
+        assert details["readable"] == []
         everything = [e.to_dict() for e in h.events]
         for command in ("device/list", "device/get", "device/state"):
             params: dict[str, Any] = {"instance_id": INSTANCE_ID}

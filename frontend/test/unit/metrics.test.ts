@@ -68,6 +68,14 @@ test("a missing value shows its state and reason, never 0", () => {
     assert.equal(showMetric(de, "stable_since", undefined).ok, false);
 });
 
+test("stable for: only the length of time, in its largest fitting unit", () => {
+    const shown = showMetric(de, "stable_since", metric({ since: Date.now() - 5 * 3_600_000 }));
+    assert.equal(shown.value, "5 Stunden");
+    assert.equal(de.span(10_000), "1 Minute");
+    assert.equal(de.span(3_600_000), "1 Stunde");
+    assert.equal(de.span(3 * 86_400_000), "3 Tage");
+});
+
 test("values carry unit, reference amount, provenance and period", () => {
     const rtt = showMetric(de, "response_time", metric({ p50: 42, p95: 110.5, n: 120 }));
     assert.equal(rtt.value, "42 ms");

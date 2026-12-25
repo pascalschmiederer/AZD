@@ -151,7 +151,10 @@ test("settings 'System': self-diagnosis per instance, SD card hint, diagnosis se
     const errors = errorsOf(page);
     await page.goto("/azd/settings/system?mode=ha&infra=sd");
     await expect(system(page)).toContainText("SD-Karte");
-    await expect(system(page)).toContainText("kürzere Aufbewahrung der Rohdaten (jetzt 168 h)");
+    await expect(system(page).locator("[data-medium-hint]")).toContainText(
+        "schont das Profil „SD-Karte schonen“ den Datenträger: Rohdaten 24 h, Schreiben alle 5 min",
+    );
+    await expect(system(page).locator("[data-medium-hint]").getByRole("link", { name: "Profil wählen" })).toBeVisible();
     const home = system(page).locator("azd-card", { hasText: "Zuhause" }).first();
     for (const text of [
         "Verbunden",

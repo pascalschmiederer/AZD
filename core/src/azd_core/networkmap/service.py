@@ -33,7 +33,15 @@ from ..api import (
 )
 from ..bridge_requests import BridgeClosedError, BridgeTimeoutError
 from ..model import ModelError, normalize_ieee
-from ..operations import TYPE_NETWORK_MAP, TaskContext, TaskPlan, TaskRefused, TaskState
+from ..operations import (
+    PRIORITY_MANUAL,
+    PRIORITY_URGENT,
+    TYPE_NETWORK_MAP,
+    TaskContext,
+    TaskPlan,
+    TaskRefused,
+    TaskState,
+)
 from ..params import bool_param, ieee_param, instance_param
 from ..ports import SafetyError, TransportKind
 from ..profiles.model import instance_layers
@@ -720,6 +728,8 @@ class NetworkMapService:
             max_duration_s=(bound + RADIO_WAIT_S) * self.time_scale,
             # The lock time is checked above (with the remaining time), not twice.
             min_interval_s=0.0,
+            # One router the user just asked for goes before a series over many devices.
+            priority=PRIORITY_URGENT if target_ieee is not None else PRIORITY_MANUAL,
         )
         running = self._running.get(instance_id)
         if running is not None:
@@ -885,6 +895,7 @@ class NetworkMapService:
             on_progress=on_progress,
             rtg_unsupported=set(inst.rtg_unsupported),
             on_rtg_unsupported=on_unsupported,
+            between=ctx.yield_radio,
         )
         report = (await scan.run()).to_dict()
         result = {

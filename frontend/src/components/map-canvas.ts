@@ -16,6 +16,7 @@ import {
     neighbourhood,
 } from "../views/map-force.ts";
 import { centreOn, fitTransform, labelText, type Transform, visibleLabels, zoomAt } from "../views/map-model.ts";
+import { treePositions } from "../views/map-tree.ts";
 
 /** Below this width the map shows a section around the selection. */
 const NARROW_PX = 600;
@@ -34,6 +35,8 @@ const DRAG_HOPS = 2;
 /** Temperature while a node is held, after a drag and when a filter changes. */
 const DRAG_ALPHA = 0.3;
 const FILTER_ALPHA = 0.5;
+/** Temperature of a map arranged from scratch: the tree is nearly right already. */
+const TREE_ALPHA = 0.3;
 
 /** Position of a node at rest, sent to the core to keep it (``layout-settle``). */
 export interface RestPosition {
@@ -108,6 +111,8 @@ export class AzdMapCanvas extends LitElement {
     /** Layout of the visible nodes while a filter hides some (not kept). */
     private view: ForceLayout | null = null;
     private links: ForceLinkInput[] = [];
+    /** Links between routers beside their main paths (``a|b``), drawn fainter. */
+    private sideLinks: ReadonlySet<string> = new Set();
     /** Core value of each node the layout started from (``x,y,pinned,settled,zone``). */
     private readonly consumed = new Map<string, string>();
     /** Nodes that moved freely since the last rest (sent with ``layout-settle``). */
@@ -166,6 +171,10 @@ export class AzdMapCanvas extends LitElement {
         }
         line.possible.medium {
             stroke: color-mix(in srgb, var(--success-color, #43a047) 55%, var(--warning-color, #ffa600));
+        }
+        /* Possible links beside the main paths step back, so the groups stand out. */
+        line.possible.side:not(.weak) {
+            opacity: 0.4;
         }
         line.weak {
             stroke: var(--warning-color, #ffa600);
@@ -333,18 +342,22 @@ export class AzdMapCanvas extends LitElement {
     private syncMain(): void {
         const prev = this.main;
         this.links = forceLinks(this.nodes, this.edges);
+        this.sideLinks = new Set(this.links.filter((l) => l.side).map((l) => `${l.a}|${l.b}`));
         const ids = new Set(this.nodes.map((n) => n.ieee));
         for (const id of [...this.consumed.keys()]) if (!ids.has(id)) this.consumed.delete(id);
         const input: ForceNodeInput[] = [];
         let free = false;
         /** Nodes with new start values from the core (new device, "Neu anordnen"). */
         let fresh = false;
+        /** Nodes that already have their place, beside those placed by hand. */
+        let kept = false;
         for (const n of this.nodes) {
             const signature = `${n.x},${n.y},${n.pinned},${n.settled},${n.zone}`;
             const same = this.consumed.get(n.ieee) === signature && !!prev?.has(n.ieee);
             this.consumed.set(n.ieee, signature);
             const position = (same && prev?.position(n.ieee)) || { x: n.x, y: n.y };
             if (n.pinned) this.dropped.delete(n.ieee);
+            else kept ||= (same || n.settled) && n.zone === "map";
             let fixed: boolean;
             if (n.ieee === this.held || this.dropped.has(n.ieee)) fixed = true;
             else if (n.pinned || n.zone !== "map") fixed = true;
@@ -357,11 +370,22 @@ export class AzdMapCanvas extends LitElement {
             }
             input.push({ id: n.ieee, role: n.role, x: position.x, y: position.y, fixed });
         }
+        // Arranged from scratch: the routers start as the tree of their main paths.
+        const root = input.find((n) => n.role === "coordinator");
+        const scratch = fresh && !kept && root !== undefined;
+        if (scratch) {
+            const spots = treePositions(this.nodes, this.edges, { x: root.x, y: root.y });
+            for (const n of input) {
+                const spot = spots.get(n.id);
+                if (spot && !n.fixed) [n.x, n.y] = [spot.x, spot.y];
+            }
+        }
         const layout = new ForceLayout(input, this.links, this.centre());
         if (free) {
             // New start values settle freely (unfolding); otherwise the running net goes
             // on with its temperature, so live data do not heat it up again.
-            if (fresh || !prev?.running) layout.start(1);
+            if (scratch) layout.start(TREE_ALPHA);
+            else if (fresh || !prev?.running) layout.start(1);
             else layout.continueFrom(prev);
             if (this.held) layout.alphaTarget = DRAG_ALPHA;
         }
@@ -833,6 +857,7 @@ export class AzdMapCanvas extends LitElement {
             else if (e.weak) parts.push("weak");
             else if (e.level) parts.push(e.level);
         }
+        if (this.sideLinks.has(`${e.a}|${e.b}`)) parts.push("side");
         if (e.faded) parts.push("faded");
         if (this.highlight.has(e.id)) parts.push("hl");
         else if (this.dimmed && (this.dimmed.has(e.a) || this.dimmed.has(e.b))) parts.push("dim");

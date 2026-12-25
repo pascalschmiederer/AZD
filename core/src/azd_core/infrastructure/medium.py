@@ -17,6 +17,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from ..config import STORAGE_PROFILES
+
 #: Media on which AZD suggests a shorter raw retention.
 HINT_MEDIA = frozenset({"sd_card", "usb", "unknown"})
 #: Writes per day are extrapolated only after this long (ms).
@@ -172,8 +174,10 @@ def write_rate(first: tuple[int, int] | None, last: tuple[int, int] | None) -> d
 
 #: Raw retentions offered at the first setup on an SD card or an uncertain medium.
 SETUP_RETENTION_CHOICES = (6, 12, 24, 48)
-#: Preselected there: half the default of 48 h (assumption; to be checked against real data).
-SETUP_RETENTION_SUGGESTED = 24
+#: Preselected there: the raw retention of the profile "sd_card" (half the default of 48 h).
+SETUP_RETENTION_SUGGESTED = STORAGE_PROFILES["sd_card"]["raw_retention_hours"]
+#: Write interval the first setup offers there (profile "sd_card").
+SETUP_FLUSH_SUGGESTED = STORAGE_PROFILES["sd_card"]["flush_interval_s"]
 
 
 def setup_retention(medium: Medium) -> dict[str, Any] | None:
@@ -188,17 +192,24 @@ def setup_retention(medium: Medium) -> dict[str, Any] | None:
         "medium": medium.medium,
         "choices": list(SETUP_RETENTION_CHOICES),
         "suggested": SETUP_RETENTION_SUGGESTED,
+        "flush_interval_s": SETUP_FLUSH_SUGGESTED,
     }
 
 
-def hint(medium: Medium, raw_retention_hours: int) -> dict[str, Any] | None:
-    """Suggestion for an SD card or an uncertain detection; never applied by itself."""
+def hint(
+    medium: Medium, raw_retention_hours: int, profile: str | None = None
+) -> dict[str, Any] | None:
+    """Suggestion of the profile "sd_card" for an SD card or an uncertain detection; never
+    applied by itself. ``profile`` is the profile in use (``standard``, ``sd_card`` or
+    ``custom``); with ``sd_card`` the hint only says that it is active."""
     if medium.medium not in HINT_MEDIA and medium.certain:
         return None
     if medium.medium == "virtual":
         return None
     return {
-        "code": "shorter_raw_retention",
+        "code": "sd_card_profile",
         "medium": medium.medium,
         "raw_retention_hours": raw_retention_hours,
+        "profile": profile,
+        "suggested": dict(STORAGE_PROFILES["sd_card"]),
     }

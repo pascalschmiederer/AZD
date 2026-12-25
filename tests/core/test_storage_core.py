@@ -434,6 +434,19 @@ def test_storage_settings_commands(tmp_path: Path) -> None:
         assert stored is not None
         assert stored["storage"]["raw_retention_hours"] == 24
         assert core.status()["storage"]["settings"]["raw_retention_hours"] == 24
+        # Profiles: the defaults are "standard", the SD card set is named, anything else custom.
+        assert current["profiles"]["sd_card"] == {
+            "raw_retention_hours": 24,
+            "flush_interval_s": 300,
+        }
+        for values, profile in (
+            ({"raw_retention_hours": 48, "flush_interval_s": 120}, "standard"),
+            ({"raw_retention_hours": 24, "flush_interval_s": 300}, "sd_card"),
+            ({"flush_interval_s": 200}, "custom"),
+        ):
+            change = ApiRequest("4", "storage/settings/update", values)
+            assert (await core.api.handle(change, WRITER)).error is None
+            assert (await _call(core, "storage/settings"))["profile"] == profile
         for params in ({}, {"nope": 1}, {"raw_retention_hours": 0}, {"max_size_mb": "x"}):
             bad = ApiRequest("3", "storage/settings/update", params)
             error = (await core.api.handle(bad, WRITER)).error

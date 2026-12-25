@@ -803,6 +803,11 @@ export class AzdNetworkMap extends SafeElement {
             <span class="muted small"
                 >(${i18n.t(`map.source.${node.parent.source ?? "unknown"}`)}${
                     node.parent.observed_at ? html`, ${i18n.ago(node.parent.observed_at, this.now)}` : nothing
+                }${
+                    // Same wording as the device page when a later frame contradicts the route record.
+                    node.parent.reliability === "possibly_stale"
+                        ? html`, <span data-parent-stale>${i18n.t("route.reliability.possibly_stale")}</span>`
+                        : nothing
                 })</span
             >`;
     }

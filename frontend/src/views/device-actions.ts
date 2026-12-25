@@ -22,6 +22,8 @@ export interface DeviceSummary {
     name: string | null;
     type: string | null;
     battery: boolean;
+    /** Property names that can be read; empty: only a ping. Undefined: not known (older core). */
+    readable?: readonly string[];
 }
 
 export class AzdDeviceActions extends SafeElement {
@@ -68,9 +70,16 @@ export class AzdDeviceActions extends SafeElement {
             }),
         ).data;
         const reading = read?.state === "running" || read?.state === "waiting";
+        // Nothing readable (e.g. many Aqara sensors): the click only checks that it answers.
+        const nothingReadable = this.device.readable !== undefined && this.device.readable.length === 0;
         return html`<div class="action-row" role="group" aria-label=${i18n.t("manage.actions")}>
-                ${actionButton(this.ctx, "device/read", i18n.t("read.button"), () => this.read(), { icon: mdiRefresh, cls: "btn", disabled: !!this.busy || reading })}
+                ${actionButton(this.ctx, "device/read", i18n.t("read.button"), () => this.read(), {
+                    icon: mdiRefresh,
+                    cls: "btn",
+                    disabled: !!this.busy || reading,
+                })}
             </div>
+            ${nothingReadable ? html`<p class="muted small" data-nothing-readable>${i18n.t("read.nothing_readable")}</p>` : nothing}
             ${this.renderRead(read ?? null)} ${renderStatus(this.status)}
             <azd-device-test
                 .ctx=${this.ctx}
@@ -132,14 +141,14 @@ export class AzdDeviceActions extends SafeElement {
         const lines: Array<TemplateResult | string> = [];
         if (read.state === "waiting" && read.expires_at)
             lines.push(i18n.t("read.waiting_until", { time: i18n.dateTime(read.expires_at) }));
-        if (read.state === "running") lines.push(i18n.t("read.progress", { sent: a.sent, total: a.total }));
+        if (read.state === "running" && a.sent) lines.push(i18n.t("read.progress", { sent: a.sent, total: a.total }));
         if (read.state === "answered" || read.state === "failed" || read.state === "no_answer") {
             lines.push(
                 read.response_ms !== null
                     ? i18n.t("read.answered_after", { value: i18n.withUnit(read.response_ms, "unit.ms") })
                     : i18n.t("read.not_answered"),
             );
-            lines.push(i18n.t("read.counts", { answered: a.answered, failed: a.failed, total: a.total }));
+            if (a.total) lines.push(i18n.t("read.counts", { answered: a.answered, failed: a.failed, total: a.total }));
             if (a.failed_names.length)
                 lines.push(
                     html`<span class="names">${i18n.t("read.failed_names", { names: a.failed_names.join(", ") })}</span>`,
@@ -148,7 +157,7 @@ export class AzdDeviceActions extends SafeElement {
                 lines.push(
                     html`<span class="names">${i18n.t("read.unanswered_names", { names: a.unanswered_names.join(", ") })}</span>`,
                 );
-            lines.push(i18n.t("read.values_hint"));
+            if (a.total) lines.push(i18n.t("read.values_hint"));
         }
         const reason = read.reason
             ? `${i18n.textOr(`read.reason.${read.reason.code}`, read.reason.code)}${read.reason.status ? ` (${read.reason.status})` : ""}`

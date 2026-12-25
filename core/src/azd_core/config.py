@@ -52,6 +52,26 @@ class StorageSettings:
     buffer_limit: int = 50_000
 
 
+#: Named sets of storage settings. "sd_card" writes less often and keeps raw data shorter:
+#: on SD cards the write interval is what saves the card (measured: 300 s instead of 60 s
+#: about half the writes); a hard crash loses up to that many seconds of data.
+STORAGE_PROFILES: dict[str, dict[str, int]] = {
+    "standard": {
+        "raw_retention_hours": StorageSettings().raw_retention_hours,
+        "flush_interval_s": StorageSettings().flush_interval_s,
+    },
+    "sd_card": {"raw_retention_hours": 24, "flush_interval_s": 300},
+}
+
+
+def storage_profile(settings: StorageSettings) -> str:
+    """Name of the profile the settings match, else ``custom``."""
+    for name, values in STORAGE_PROFILES.items():
+        if all(getattr(settings, key) == value for key, value in values.items()):
+            return name
+    return "custom"
+
+
 #: Allowed ranges of :class:`StorageSettings`, inclusive.
 STORAGE_LIMITS: dict[str, tuple[int, int]] = {
     "raw_retention_hours": (1, 720),

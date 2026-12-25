@@ -188,6 +188,9 @@ export interface StorageSettingsResult {
     limits: Record<string, { min: number; max: number }>;
     /** Retention the size limit actually leaves (hours raw, days otherwise); null: the setting holds. */
     effective_retention?: Record<string, number | null> | null;
+    /** Named sets of settings ("standard", "sd_card") and the one the settings match. */
+    profiles?: Record<string, Record<string, number>>;
+    profile?: string;
 }
 
 export interface DiscoveredInstance {
@@ -270,6 +273,10 @@ export interface DeviceDetail {
     availability: { value: "online" | "offline" | null; at: number | null; source: string | null };
     battery_low: boolean | null;
     addresses: Array<{ nwk: number; from: number; to: number | null }>;
+    /** Property names "Read from device" can ask for; empty: nothing readable. */
+    readable?: string[];
+    /** Values read straight from their cluster when `readable` is empty. */
+    direct_readable?: string[];
     groups: Array<{ id: number; name: string | null; endpoint: number | null }>;
     address_changes: number;
 }
@@ -372,6 +379,8 @@ export interface ReadResult {
         unanswered_names: string[];
     };
     reason: { code: string; status: string | null } | null;
+    /** Last ping before the read; null: not pinged. */
+    ping?: { ok: boolean; ms: number | null; code: string | null } | null;
     /** Task of the read in "Aufgaben". */
     task_id?: string | null;
 }

@@ -24,6 +24,9 @@ _LOGGER = logging.getLogger(__name__)
 
 STATE_FILE = "azd-networkmap.json"
 STATE_VERSION = 1
+#: How the browser arranges the map. Rest states of an older arrangement become start
+#: values again when they are loaded, so the map arranges itself anew once.
+ARRANGEMENT = 2
 #: Most kept positions per instance.
 MAX_POSITIONS = 20_000
 #: Largest coordinate accepted for a position (map units).
@@ -78,6 +81,7 @@ class InstanceMap:
             "scan": self.scan,
             "audit": dict(self.audit),
             "layout_version": self.layout_version,
+            "arrangement": ARRANGEMENT,
         }
 
     @classmethod
@@ -101,7 +105,12 @@ class InstanceMap:
                 out.positions[str(ieee)] = [float(pos[0]), float(pos[1]), bool(pos[2])]
         settled = data.get("settled")
         if isinstance(settled, list):
-            out.settled = {str(k) for k in settled if str(k) in out.positions}
+            current = data.get("arrangement") == ARRANGEMENT
+            out.settled = {
+                str(k)
+                for k in settled
+                if str(k) in out.positions and (current or out.positions[str(k)][2])
+            }
         for ieee, at in (data.get("rtg_unsupported") or {}).items():
             if isinstance(at, int) and not isinstance(at, bool):
                 out.rtg_unsupported[str(ieee)] = at
