@@ -248,6 +248,8 @@ export interface RouterUsage {
     messages: number | null;
     last_used: number | null;
     bottleneck: boolean | null;
+    /** The profile says that the device is cut from power regularly. */
+    regularly_unpowered?: boolean;
     critical_dependents: number | null;
     critical_hints?: number | null;
     link: LinkSummary;
@@ -355,6 +357,16 @@ export interface PerformanceResult {
     changes: { count: number; devices: number; timed: number; items: WayChange[] };
     route_searches: {
         count: number;
-        devices: Array<{ ieee: string; name: string | null; count: number; last: number }>;
+        /** Of `count`: silent times of devices whose profile says "regularly unpowered". */
+        unpowered: number;
+        devices: Array<{
+            ieee: string;
+            name: string | null;
+            count: number;
+            /** Of `count`: while nothing was heard from the device for at least 15 minutes. */
+            silent: number;
+            regularly_unpowered: boolean;
+            last: number;
+        }>;
     };
 }

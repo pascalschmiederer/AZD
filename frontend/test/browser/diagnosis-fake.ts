@@ -36,6 +36,14 @@ export const FIELDS: Record<string, FakeField> = {
     rejoins: { kind: "integer", default: 1, min: 1, max: 1000000, unit: "count", group: "rejoins" },
     route_changes: { kind: "integer", default: 20, min: 0, max: 1000000, unit: "count/h", group: "routing" },
     availability_check: { kind: "boolean", default: true, min: null, max: null, unit: null, group: "availability" },
+    regularly_unpowered: {
+        kind: "boolean",
+        default: false,
+        min: null,
+        max: null,
+        unit: null,
+        group: "availability",
+    },
     min_availability_pct: { kind: "number", default: null, min: 0, max: 100, unit: "%", group: "availability" },
     min_samples: { kind: "integer", default: 5, min: 1, max: 1000000, unit: "count", group: "samples" },
     background: { kind: "boolean", default: false, min: null, max: null, unit: null, group: "checks" },
@@ -64,6 +72,7 @@ export const WARNINGS = [
 export const BUILTIN: Array<{ id: string; kind: string; standard_settings: Record<string, unknown> }> = [
     { id: "router", kind: "standard", standard_settings: {} },
     { id: "light", kind: "standard", standard_settings: {} },
+    { id: "switched_light", kind: "standard", standard_settings: { regularly_unpowered: true } },
     { id: "plug", kind: "standard", standard_settings: {} },
     { id: "motion", kind: "standard", standard_settings: { report_interval_min: 1500 } },
     { id: "climate_sensor", kind: "standard", standard_settings: { report_interval_min: 1500 } },

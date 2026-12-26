@@ -121,10 +121,12 @@ export class FakeRouting {
             before_ms: before,
             after_ms: after,
         });
-        const search = (i: number, count: number, minutes: number) => ({
+        const search = (i: number, count: number, minutes: number, unpowered = false) => ({
             ieee: others[i]?.ieee ?? "",
             name: others[i]?.name ?? null,
             count,
+            silent: unpowered ? count : 0,
+            regularly_unpowered: unpowered,
             last: now - minutes * MIN,
         });
         return {
@@ -218,8 +220,8 @@ export class FakeRouting {
                 items: full ? [change(1, 40, direct, b, 39.4, 57.4), change(0, 230, a, b, 120.9, 90.1)] : [],
             },
             route_searches: full
-                ? { count: 19, devices: [search(0, 11, 30), search(2, 8, 700)] }
-                : { count: 0, devices: [] },
+                ? { count: 19, unpowered: 8, devices: [search(0, 11, 30), search(2, 8, 700, true)] }
+                : { count: 0, unpowered: 0, devices: [] },
         };
     }
 
@@ -318,7 +320,10 @@ export class FakeRouting {
                 dependency_max_age_h: 24,
                 bottleneck_pct: 60,
             },
-            routers: listed,
+            routers: listed.map((r) => ({
+                ...r,
+                regularly_unpowered: this.mode === "unpowered" && r.ieee === second.ieee,
+            })),
             without_observed_traffic: without.map((r, i) => ({
                 ieee: r.ieee,
                 name: r.name,

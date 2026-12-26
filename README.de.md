@@ -12,7 +12,7 @@
 
 - **Route zum Coordinator:** Für jedes Gerät die ganze Route über Parent und Router bis zum Coordinator, mit Signalstärke an jedem Abschnitt (LQI, mit ZeroStack auch RSSI) und der Herkunft jeder Angabe. Dazu der Verlauf: welche Routen das Gerät im Zeitraum genommen hat, wie oft es gewechselt hat, wie lange eine Route hielt und ob der Last Hop am Coordinator zur gespeicherten Route passt.
 - **Übersicht:** Auf einen Blick, ob alles läuft, welche Geräte Ärger machen und seit wann das Netz ruhig ist („Stabil seit“). Dazu Antwortzeiten, Anfragen ohne Antwort und der Zustand von MQTT, Zigbee2MQTT und Coordinator.
-- **Diagnose je Gerät:** Kritisch, Warnung, Beobachten oder unauffällig, immer mit Grund, etwa „Antwortet nicht · 9 von 12 ohne Antwort“. Die Grenzwerte dazu stehen unter „Details und Grenzwerte“. Batteriegeräte, schlafende Geräte und Steckdosen werden nach eigenen Profilen bewertet.
+- **Diagnose je Gerät:** Kritisch, Warnung, Beobachten oder unauffällig, immer mit Grund, etwa „Antwortet nicht · 9 von 12 ohne Antwort“. Die Grenzwerte dazu stehen unter „Details und Grenzwerte“. Batteriegeräte, schlafende Geräte und Steckdosen werden nach eigenen Profilen bewertet. Lampen hinter einem Wandschalter bekommen das Profil „Lampe am Wandschalter“ und gelten ohne Strom dann nicht als Störung.
 - **Router und Engpässe:** Über welche Router die Geräte senden, welche Router zu viele Geräte tragen und welche Geräte an einem einzigen Router hängen.
 - **Performance:** Wie schnell jedes Gerät über welchen Rückweg antwortet, dazu Antwortzeiten nach Hops, vor und nach Routenwechseln. Bis zu 48 Stunden zurück, rein aus vorhandenen Daten; der Vergleich nach Rückweg braucht einen Z-Stack-Coordinator.
 - **Netzwerkkarte:** Eine bewegliche Karte mit Coordinator, Routern und End Devices, beobachteten Routen, schwachen Verbindungen und früheren Routen.
@@ -49,6 +49,12 @@ Bewertung, Kennzahlen und Antwortzeiten eines Geräts im gewählten Zeitraum.
 Nutzung, Engpässe und Abhängigkeiten. Bei Coordinatoren mit ZeroStack steht der RSSI neben dem LQI.
 
 ![Router](docs/bilder/router-de.png)
+
+### Performance
+
+Welcher Rückweg wie schnell antwortet, je Gerät, nach Hops und nach Last Hop.
+
+![Performance](docs/bilder/performance-de.png)
 
 ### Netzwerkkarte
 
@@ -153,7 +159,7 @@ Bewertet AZD etwas falsch oder zeigt einen Fehler, hilft ein pseudonymisierter E
 AZD ist eine Beta. Manches taucht in der Oberfläche auf, hängt aber vom Coordinator ab oder konnte noch nicht an echter Hardware geprüft werden. Welche Werte deine Umgebung liefert, steht unter **Einstellungen → Info** als Fähigkeiten je Instanz.
 
 - **Geprüfte Hardware:** Bisher lief AZD an echter Hardware nur mit einem Z-Stack-Coordinator mit ZeroStack-Firmware (Home Assistant 2026.12, Zigbee2MQTT 2.14). Alles andere ist nur durch automatische Tests abgedeckt. Bei Z-Stack erscheinen Last Hop und Hop-Zahl nur, wenn die Firmware sie mitschickt.
-- **EmberZNet (z. B. Sonoff ZBDongle-E, SkyConnect):** Vom Sammler unterstützt (RSSI je Nachricht, Sendestatus, Fehler der seriellen Verbindung), aber nur gegen den Ember-Code von Zigbee2MQTT (zigbee-herdsman) getestet, nicht mit einem echten Ember-Coordinator. EmberZNet meldet keinen Last Hop und keine Hop-Zahl; „Route zum Coordinator“ und „Router“ zeigen diese Teile deshalb als „nicht unterstützt“. Die Reihenfolge der Router in Routen, die ein Ember-Coordinator meldet, ist nach der Zigbee-Spezifikation angenommen und nicht bestätigt. Der Diagnose-Export enthält die Ember-eigenen Ereignisse noch nicht.
+- **EmberZNet (z. B. Sonoff ZBDongle-E, SkyConnect):** Vom Sammler unterstützt (RSSI je Nachricht, Sendestatus, Fehler der seriellen Verbindung), aber nur gegen den Ember-Code von Zigbee2MQTT (zigbee-herdsman) getestet, nicht mit einem echten Ember-Coordinator. EmberZNet meldet keinen Last Hop und keine Hop-Zahl; „Route zum Coordinator“ und „Router“ zeigen diese Teile deshalb als „nicht unterstützt“, und auf der Seite „Performance“ fehlt der Vergleich nach Rückweg. Die Reihenfolge der Router in Routen, die ein Ember-Coordinator meldet, ist nach der Zigbee-Spezifikation angenommen und nicht bestätigt. Der Diagnose-Export enthält die Ember-eigenen Ereignisse noch nicht.
 - **Andere Adapter (deCONZ, ZiGate, ZBOSS, …):** Nur Antwortzeiten und LQI. Route, Router-Nutzung, Sendestatus und RSSI erscheinen als „nicht unterstützt“. Nicht an Hardware getestet.
 - **Geräte ohne abrufbaren Wert (z. B. reine Repeater):** Geräte- und Router-Test erreichen sie mit einer Grundabfrage der Zigbee-Version, derselben Prüfung, die Zigbee2MQTT für die Verfügbarkeit nutzt. Die Antwort sieht AZD nur über den Sammler, daher lassen sich diese Geräte nur mit installiertem Sammler testen. Der bisherige Weg über Zigbee2MQTT (jetzt der Fallback) ist an einem echten Repeater mit Z-Stack-Coordinator bestätigt; der neue Abfragekanal des Sammlers ist bisher nur gegen ein nachgebautes Zigbee2MQTT geprüft, nicht auf echter Hardware.
 - **ZeroStack-Telemetrie:** Zähler verworfener Duplikate brauchen ZeroStack-Firmware 1.1 oder neuer.

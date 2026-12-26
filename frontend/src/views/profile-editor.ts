@@ -468,7 +468,7 @@ export class AzdDiagSettings extends SafeElement {
         return html`<div class="field" data-field=${key}>
             <label for=${id}>${label}${unit ? html` <span class="muted small">(${unit})</span>` : nothing}</label>
             ${control}
-            <p class="hint muted small" id="${id}-hint" data-hint>${hint}</p>
+            <p class="hint muted small" id="${id}-hint" data-hint>${hint}${i18n.has(`diag.field_help.${key}`) ? html` ${i18n.t(`diag.field_help.${key}`)}` : nothing}</p>
         </div>`;
     }
 
@@ -995,7 +995,9 @@ export class AzdProfileEditor extends SafeElement {
         const names = new Map((all?.devices ?? []).map((d) => [d.ieee, d.name]));
         const shown = profile.devices.slice(0, 10);
         const panel = (ieee: string): Route => ({ view: "diagnosis", stop: "devices", instanceId, ieee });
-        return html`<p class="muted small">${i18n.t(`diag.profile.kind_help.${profile.kind}`)}</p>
+        const about = i18n.textOr(`diag.profile_help.${profile.id}`, "");
+        return html`${about ? html`<p>${about}</p>` : nothing}
+            <p class="muted small">${i18n.t(`diag.profile.kind_help.${profile.kind}`)}</p>
             <p>${i18n.t("diag.editor.devices", { count: i18n.number(profile.devices.length) })}</p>
             ${
                 shown.length

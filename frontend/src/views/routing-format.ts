@@ -7,6 +7,7 @@ import type {
     DeviceRouting,
     LqiLevel,
     PathSegment,
+    PerformanceResult,
     Reliability,
     RouteNode,
     RoutersResult,
@@ -134,4 +135,27 @@ export function activeRouters(result: RoutersResult, limit = 5): RoutersResult["
 export function usageShare(result: RoutersResult, observed: number | null): number | null {
     if (observed === null || result.devices_with_path_data <= 0) return null;
     return observed / result.devices_with_path_data;
+}
+
+/** Ends of the common scale of all bars of the page "Performance". */
+const SCALES = [100, 250, 500, 1000, 2500, 5000, 10_000];
+
+/** Value below which the share `q` of the sorted values lies. */
+function upTo(sorted: number[], q: number): number {
+    return sorted[Math.max(0, Math.ceil(sorted.length * q) - 1)] ?? 0;
+}
+
+/**
+ * Smallest scale that shows nine of ten medians with room beside them and half of the p95.
+ * A few slow ways do not squeeze all others: they end in an arrow, the numbers stand beside.
+ */
+export function scaleOf(r: Pick<PerformanceResult, "devices" | "hops" | "last_hops">): number {
+    const all = [...r.devices.flatMap((d) => d.ways), ...r.hops, ...r.last_hops];
+    const sorted = (key: "p50" | "p95") =>
+        all
+            .map((t) => t[key])
+            .filter((v) => v !== null)
+            .sort((a, b) => a - b);
+    const wanted = Math.max(upTo(sorted("p50"), 0.9) * 1.5, upTo(sorted("p95"), 0.5) * 1.25);
+    return SCALES.find((s) => s >= wanted) ?? Math.ceil(wanted);
 }

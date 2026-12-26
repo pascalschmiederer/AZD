@@ -6,6 +6,18 @@ All notable changes to AZD for users. The format follows [Keep a Changelog](http
 
 ## [Unreleased]
 
+## [1.0.0-beta.14] - 2026-12-26
+
+### Added
+
+- **"Regularly cut from power":** new option in the diagnosis profile and per device for lamps behind a wall switch. Times without power then no longer count as a fault; in operation the device is rated as usual. After 7 days without a sign of life it is listed under "Worth a look". If other devices use the lamp as a router, AZD says so.
+- **Profile "Light behind a wall switch":** ready-made diagnosis profile with this option on. You choose it at the device; AZD never assigns it itself.
+- **Performance:** route discoveries show how many of them fell into times without a sign of life; those of devices with the new option stand apart.
+
+### Fixed
+
+- **Performance:** a single slow way no longer squeezes the "Median to p95" bars.
+
 ## [1.0.0-beta.13] - 2026-12-26
 
 ### Added

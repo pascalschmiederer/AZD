@@ -70,7 +70,8 @@ Under **Settings → Diagnosis profiles** (only administrators can change them):
 - edit global values, values per instance and diagnosis profiles;
 - create, assign and delete own profiles; standard and fallback profiles are assigned automatically from inventory traits;
 - set the profile, own limits and excluded warnings per device;
-- apply suggestions from the device's own history.
+- apply suggestions from the device's own history;
+- **"Regularly cut from power"** (group "Availability", in the profile or per device) for lamps behind a wall switch. The easiest way is to choose the ready-made profile **"Light behind a wall switch"** at the device; it has the option on. AZD never sets or suggests the option or the profile itself. With it, times of 15 minutes or more without a sign of life are no problem: unanswered requests then don't count, and the lamp doesn't count as failed. In operation it is rated like any other device. After 7 days without a sign of life it is still listed under "Worth a look", because AZD can't tell "without power" from "broken". If other devices send through the lamp, the diagnosis and "Routers" say so. Everything is still stored.
 
 An empty field shows which value it inherits from where (default → global → instance → profile → device). Settings of the former project can be taken over: [MIGRATION_ALTPROJEKT.md](MIGRATION_ALTPROJEKT.md).
 
@@ -86,7 +87,7 @@ The page **"Performance"** shows how fast answers arrive over which way. It only
 - **Devices with several ways back:** share, answers, median and p95 per way back, and whether another way was faster than the most used one. The way back is the last hop of the answer, so it is observed; the way there is not known. Below 10 answers per way back it says "too little data".
 - **By hops** and **by last hop** over all devices. The second table doesn't compare the routers themselves, because different devices use each of them.
 - **Response time after route changes:** median before and after, if the device stayed on the same way for 10 answers on both sides.
-- **Route discoveries** per device, as far as the coordinator reports them.
+- **Route discoveries** per device, as far as the coordinator reports them, and how many of them fell into times without a sign of life. For devices with "Regularly cut from power" these stand apart at the top as "without power".
 
 Only Z-Stack coordinators report the way back; for others (e.g. EmberZNet) the page gives the reason.
 

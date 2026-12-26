@@ -225,6 +225,18 @@ export class AzdRouters extends SafeElement {
                       )
                     : nothing
             }
+            ${r.routers
+                .filter((x) => x.regularly_unpowered && (x.uses ?? 0) > 0)
+                .map((x) =>
+                    banner(
+                        "warn",
+                        mdiAlert,
+                        i18n.t("routers.unpowered_banner", {
+                            name: name(x.ieee, x.name),
+                            uses: i18n.number(x.uses ?? 0),
+                        }),
+                    ),
+                )}
             ${hints > 0 ? html`<p class="muted small">${i18n.t("routers.critical_hints", { count: i18n.number(hints) })}</p>` : nothing}
             <div>${r.routers.map((router) => this.renderRouter(instance, r, router))}</div>
             ${
@@ -261,6 +273,7 @@ export class AzdRouters extends SafeElement {
                 <span class="rname"
                     >${routerName}
                     ${router.bottleneck ? html`<span class="chip warn">${i18n.t("routers.bottleneck")}</span>` : nothing}
+                    ${router.regularly_unpowered ? html`<span class="chip">${i18n.t("unpowered.chip")}</span>` : nothing}
                     ${(router.critical_dependents ?? 0) > 0 ? html`<span class="chip warn">${i18n.t("routers.critical_chip", { count: i18n.number(router.critical_dependents ?? 0) })}</span>` : nothing}</span
                 >
                 <span class="cell"><span class="label">${i18n.t("routers.col.usage")}</span>${usage}</span>

@@ -20,6 +20,8 @@ from enum import StrEnum
 from typing import Any
 
 from ..metrics.histogram import OVERFLOW, class_index, percentile
+from .power import FIELD as UNPOWERED_FIELD
+from .power import LONG_SILENT_MS
 from .settings import EngineSettings
 
 
@@ -85,6 +87,10 @@ EXCLUSION_KEY: dict[str, str | None] = {
     "path_varies": "path_varies",
     "slow_route": "slow_route",
     "behind_weak_relay": "behind_weak_relay",
+    # Devices that are cut from power regularly.
+    "unpowered": None,
+    "long_silent": "silent",
+    "unpowered_router": None,
 }
 
 #: Reasons that become ``critical`` / ``warning`` only when they last.
@@ -109,10 +115,20 @@ WATCH_REASONS = frozenset(
         "low_availability",
         "pairing_failed",
         "slow_route",
+        "long_silent",
     }
 )
 #: Hints: shown, never counted as a problem.
-INFO_REASONS = frozenset({"route_search", "route_flapping", "path_varies", "behind_weak_relay"})
+INFO_REASONS = frozenset(
+    {
+        "route_search",
+        "route_flapping",
+        "path_varies",
+        "behind_weak_relay",
+        "unpowered",
+        "unpowered_router",
+    }
+)
 #: Reasons based on measurements: suppressed below the minimum amount and while settling.
 MEASURED_REASONS = frozenset(
     {
@@ -161,6 +177,10 @@ class DeviceInput:
     availability: tuple[str, int | None] | None = None
     #: Last sign of life (collector or Zigbee2MQTT ``last_seen``) or ``None``.
     last_seen: int | None = None
+    #: Time without a sign of life of a device with ``regularly_unpowered`` (its failures
+    #: are already gone from ``metrics``): ``failed`` requests per outcome, ``open`` when
+    #: they reach the end of the period, ``since`` the earliest known silence.
+    silent: Mapping[str, Any] | None = None
     #: Confirms with a route search (NWK_NO_ROUTE over ``route_search_ms``).
     route_searches: int = 0
     #: Route changes from the route records (``RoutingService.route_changes``): total,
@@ -741,9 +761,58 @@ def _routes(a: Assessment, eng: EngineSettings) -> None:
         )
 
 
+def _unpowered(a: Assessment, now: int) -> None:
+    """``unpowered`` and ``long_silent`` instead of the availability reasons.
+
+    Being out of reach is expected here and only a note; the silence of a week is not.
+    """
+    d = a.device
+    silent = d.silent or {}
+    failed = dict(silent.get("failed") or {})
+    offline = d.availability is not None and d.availability[0] == "offline"
+    off_now = d.live and (offline or bool(silent.get("open")))
+    # The later of both: the storage only knows the interval of the last sign of life.
+    known = [t for t in (d.last_seen, silent.get("since")) if t is not None]
+    silent_ms = now - max(known) if known else None
+    if off_now or failed:
+        a.reasons.append(
+            _reason(
+                "unpowered",
+                certainty="suspected",
+                cause="no_power",
+                values={
+                    "now": off_now,
+                    "last_seen": d.last_seen,
+                    "failed": sum(failed.values()),
+                    "no_route": failed.get("no_route", 0),
+                },
+                reference={"source": UNPOWERED_FIELD},
+                start=a.start,
+                end=a.end,
+                severity="info",
+            )
+        )
+    if d.live and silent_ms is not None and silent_ms >= LONG_SILENT_MS:
+        a.reasons.append(
+            _reason(
+                "long_silent",
+                certainty="observed",
+                cause="no_sign_of_life",
+                values={"last_seen": d.last_seen, "silent_ms": silent_ms},
+                reference={"long_silent_ms": LONG_SILENT_MS},
+                start=a.start,
+                end=a.end,
+                severity="watch",
+            )
+        )
+
+
 def _availability(a: Assessment, eng: EngineSettings, now: int) -> None:
     """``offline`` (Z2M), ``missing_reports`` (report interval), low availability share."""
     d, s = a.device, a.device.settings
+    if s.get(UNPOWERED_FIELD):
+        _unpowered(a, now)
+        return
     if d.live and s.get("availability_check", True) and d.availability is not None:
         state, at = d.availability
         if state == "offline":
@@ -850,7 +919,7 @@ def _health(a: Assessment) -> None:
             )
         )
     silent = health.get("silent")
-    if silent and d.role == "router":
+    if silent and d.role == "router" and not s.get(UNPOWERED_FIELD):
         a.reasons.append(
             _reason(
                 "silent_router",
@@ -1022,7 +1091,9 @@ def rate(a: Assessment, eng: EngineSettings, spans: Mapping[str, int | None]) ->
     order = {"critical": 0, "warning": 1, "watch": 2, "info": 3}
     reasons = sorted(a.reasons, key=lambda r: (order.get(r["severity"], 9), r["code"]))
     if category is Category.INSUFFICIENT:
-        reasons.insert(0, _insufficient_reason(a))
+        # A device without power explains itself; the missing measurements follow from it.
+        first = next((i + 1 for i, r in enumerate(reasons) if r["code"] == "unpowered"), 0)
+        reasons.insert(first, _insufficient_reason(a))
     shown = _shown_codes(reasons)
     d = a.device
     return {
@@ -1047,6 +1118,20 @@ def rate(a: Assessment, eng: EngineSettings, spans: Mapping[str, int | None]) ->
         "start": a.start,
         "end": a.end,
     }
+
+
+def unpowered_router_reason(devices: int, start: int, end: int) -> dict[str, Any]:
+    """Other devices send through a device that is cut from power regularly."""
+    return _reason(
+        "unpowered_router",
+        certainty="observed",
+        cause="routing",
+        values={"devices": devices},
+        reference={"source": UNPOWERED_FIELD},
+        start=start,
+        end=end,
+        severity="info",
+    )
 
 
 # -- reasons from relays ---------------------------------------

@@ -223,3 +223,17 @@ test("a rating from before a restart names the restart; a current one says nothi
     assert.equal(beforeRestartText(de, { before_restart: null } as DeviceRating), "");
     assert.equal(beforeRestartText(de, {} as DeviceRating), "");
 });
+
+test("a device without power: now, earlier or since an unknown time", () => {
+    const now = Date.UTC(2026, 11, 26, 12);
+    const text = (values: Record<string, unknown>) =>
+        reasonSentence(
+            de,
+            { code: "unpowered", certainty: "suspected", values, reference: {}, persistent: null } as unknown as Reason,
+            "",
+            now,
+        );
+    assert.match(text({ now: true, last_seen: now - 7_200_000, failed: 12 }), /^Gerade ohne Strom, zuletzt gehört vor/);
+    assert.match(text({ now: true, last_seen: null, failed: 12 }), /^Gerade ohne Strom\. .*: 12\. \(vermutlich\)$/);
+    assert.match(text({ now: false, last_seen: now, failed: 3 }), /^War zeitweise ohne Strom/);
+});

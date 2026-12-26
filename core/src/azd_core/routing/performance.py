@@ -20,6 +20,7 @@ from itertools import pairwise
 from typing import TYPE_CHECKING, Any
 
 from ..api import ApiInputError, ApiUnavailableError
+from ..diagnosis.power import within
 from ..metrics.commands import _capabilities, _target
 from ..model import ModelError, ObservationKind, Resolution, StatsQuery
 from ..params import period_range
@@ -289,17 +290,23 @@ async def performance(
     )
     changes.sort(key=lambda c: -c["at"])
 
+    unpowered = core.diagnosis.unpowered_devices(instance_id)
     searches: list[dict[str, Any]] = []
     for ieee in await reader.counts(ObservationKind.NO_ROUTE_CONFIRM_TIME):
         if ieee in hidden:
             continue
         times = await reader.points(ieee, ObservationKind.NO_ROUTE_CONFIRM_TIME)
         if times:
+            silent = await core.diagnosis.silent_times(instance_id, ieee, start, end)
             searches.append(
                 {
                     "ieee": ieee,
                     "name": service.name_of(instance_id, ieee),
                     "count": len(times),
+                    # Asked while nothing was heard from the device; only the option in its
+                    # profile says whether that is expected.
+                    "silent": sum(within(at, silent) for at, _ms in times),
+                    "regularly_unpowered": ieee in unpowered,
                     "last": times[-1][0],
                 }
             )
@@ -334,7 +341,11 @@ async def performance(
             "timed": len(changes),
             "items": changes[:MAX_CHANGES],
         },
-        "route_searches": {"count": sum(s["count"] for s in searches), "devices": searches},
+        "route_searches": {
+            "count": sum(s["count"] for s in searches),
+            "unpowered": sum(s["silent"] for s in searches if s["regularly_unpowered"]),
+            "devices": searches,
+        },
         "provenance": ["measured", "coordinator"],
     }
 

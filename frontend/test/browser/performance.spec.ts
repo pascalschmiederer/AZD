@@ -55,7 +55,15 @@ test("own navigation entry; ways of a device with the faster one named, too few 
     await expect(part(page, "changes").locator("tbody tr").nth(0)).toContainText("Direkt → ");
     await expect(part(page, "changes").locator("tbody tr").nth(0)).toContainText("+18 ms");
     await expect(part(page, "changes").locator("tbody tr").nth(1)).toContainText("−31 ms");
-    await expect(part(page, "searches").locator("tbody tr")).toHaveCount(2);
+    // A lamp that is cut from power on purpose: its searches stand apart, nothing is hidden.
+    await expect(kpi(page, "searches").locator(".value")).toHaveText("11");
+    await expect(kpi(page, "searches")).toContainText("Geräte: 1 · stromlos: 8");
+    const searches = part(page, "searches").locator("tbody tr");
+    await expect(searches).toHaveCount(2);
+    await expect(searches.nth(0).locator(".chip")).toHaveCount(0);
+    await expect(searches.nth(1)).toContainText("zeitweise stromlos");
+    await expect(searches.nth(1).locator("td").nth(1)).toHaveText("8");
+    await expect(searches.nth(1).locator("td").nth(2)).toHaveText("8");
     await axe(page);
     await page.screenshot({ path: `${SHOTS}/${info.project.name}-hell.png` });
     // Reading only: nothing was sent.

@@ -603,7 +603,7 @@ Errors: `invalid_request` for an invalid period or `ieee` (for `routing/routers`
 | `state`, `reason` | `ok`; `not_supported` (the collector's capability `hops` is `unsupported`, e.g. EmberZNet or other adapters); `no_data` (no path data in the period). Except for `ok`, all routers are shown with `null` usage and the lists without traffic, bottlenecks and critical dependencies are empty – "no data" never means "does not route" |
 | `capabilities` | `{hops, route_records}` from the collector report |
 | `settings` | effective limits `{dependency_min_share_pct, dependency_min_messages, dependency_max_age_h, bottleneck_pct}` |
-| `routers[]` | per router with observed traffic, most dependent devices first: `ieee`, `name`, `role`, `uses` (dependent devices), `observed` (devices with at least one frame via it), `occasional`, `messages`, `last_used`, `bottleneck` (boolean), `critical_dependents`, `link` (mean LQI and level of the router as seen by the coordinator, only if it is heard directly itself), `response_time` (p50/p95 of its own requests), `devices[]` |
+| `routers[]` | per router with observed traffic, most dependent devices first: `ieee`, `name`, `role`, `uses` (dependent devices), `observed` (devices with at least one frame via it), `occasional`, `messages`, `last_used`, `bottleneck` (boolean), `critical_dependents`, `regularly_unpowered` (the profile says "regularly cut from power"; also for routers without traffic), `link` (mean LQI and level of the router as seen by the coordinator, only if it is heard directly itself), `response_time` (p50/p95 of its own requests), `devices[]` |
 | `routers[].devices[]` | `ieee`, `name`, `share` (share of its frames with this last hop, 0–1), `count`, `total`, `last_used`, `dependency` (`dependent` or `occasional`) – a device with 70/30 appears under both routers |
 | `without_observed_traffic[]` | routers that were never the last hop: `ieee`, `name`, `role`, `link`, `response_time`, `note` = `no_forwarded_traffic_observed` (shown as "no forwarded traffic observed", never "does not route") or `seen_only_in_route_records` (only seen as an intermediate relay in route records of the period; route records are not a measure of traffic) |
 | `unresolved[]` | last hops whose NWK address could not be mapped to a device: `label` (`nwk:0x….`), `count`, `devices[]` (as `routers[].devices[]`); never attributed to a router |
@@ -644,7 +644,7 @@ Rules of the assignment: [DATENMODELL.md](DATENMODELL.md#response-time-by-way-ba
 | `hops[]` | `{hops, estimated, n, p50, p95}` |
 | `last_hops[]` | `{last_hop, devices, n, p50, p95}` over all devices; no comparison of the routers, because different devices use each of them |
 | `changes` | `{count, devices, timed, items[]}`: all changes, devices concerned, those with a comparison; `items` (`{at, ieee, name, from, to, before_ms, after_ms}`) the newest 20 with a comparison |
-| `route_searches` | `{count, devices[]}` with `{ieee, name, count, last}`: confirms with `NWK_NO_ROUTE`; searches the firmware does not report are missing |
+| `route_searches` | `{count, unpowered, devices[]}` with `{ieee, name, count, silent, regularly_unpowered, last}`: confirms with `NWK_NO_ROUTE`; `silent` of them in times without a sign of life (15 min or more), `unpowered` their sum for devices with `regularly_unpowered`; searches the firmware does not report are missing |
 
 `last_hop`, `from` and `to` are nodes as in `routing/device`; `kind` `direct` means heard directly.
 

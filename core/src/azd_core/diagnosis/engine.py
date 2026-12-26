@@ -37,11 +37,21 @@ from ..model import (
 from ..model.observation import Observation
 from ..ports import InboundMessage
 from ..profiles.classify import classify
-from ..profiles.fields import AUTO, NONE
+from ..profiles.fields import AUTO, BUILTIN_PROFILES, NONE
 from ..profiles.model import flat, instance_layers, resolve
 from ..statefile import state_path
 from ..storage.aggregate import ANSWER_KIND, LIFE_SIGN_KINDS
 from .health import NetworkHealth
+from .power import FIELD as UNPOWERED_FIELD
+from .power import (
+    SILENT_MIN_MS,
+    Ranges,
+    failures_within,
+    life_starts,
+    powered_metrics,
+    silent_ranges,
+    within,
+)
 from .rules import (
     CATEGORY_ORDER,
     NOT_DEVICE_FAILURES,
@@ -52,6 +62,7 @@ from .rules import (
     assess,
     rate,
     relay_reasons,
+    unpowered_router_reason,
 )
 from .settings import PERIOD_MS, EngineSettings, effective
 from .state import STATE_FILE, Track, TrackFile
@@ -313,10 +324,96 @@ class DiagnosisEngine:
                 found = {"at": at, "cause": "z2m_online"}
         return found
 
+    # -- devices cut from power regularly ------------------------------------------------
+
+    def unpowered_devices(self, instance_id: str) -> set[str]:
+        """Devices of the inventory whose profile says ``regularly_unpowered``."""
+        layers = instance_layers(self.core.config.diagnostics, instance_id)
+        own = self.core.config.diagnostics.get("global") or {}
+        settings = [own, layers["settings"]]
+        settings += [p.get("settings") or {} for p in layers["profiles"].values()]
+        settings += [d.get("settings") or {} for d in layers["devices"].values()]
+        # Built-in profiles with the option are only ever chosen by hand.
+        chosen = {d.get("profile") for d in layers["devices"].values()}
+        settings += [p.settings for pid, p in BUILTIN_PROFILES.items() if pid in chosen]
+        if not any(s.get(UNPOWERED_FIELD) for s in settings):
+            return set()  # The usual case, without resolving every device.
+        return {
+            ieee
+            for ieee in self.core.bridge_mirror(instance_id).devices
+            if self._profile(instance_id, ieee, layers)[1].get(UNPOWERED_FIELD)
+        }
+
+    async def _intervals(
+        self, instance_id: str, ieee: str, start: int, end: int
+    ) -> tuple[list[Mapping[str, Any]], int]:
+        """Every stored series of a device in intervals, and their width."""
+        resolution = (
+            Resolution.FIVE_MINUTES if end - start <= FIVE_MINUTES_MAX_MS else Resolution.HOUR
+        )
+        result = await self.core.services.storage.query_stats(
+            StatsQuery(instance_id, start, end, ieee=ieee, resolution=resolution)
+        )
+        return result["series"], resolution.bucket_ms
+
+    async def silent_times(self, instance_id: str, ieee: str, start: int, end: int) -> Ranges:
+        """Times without a sign of life of a device."""
+        series, width = await self._intervals(instance_id, ieee, start, end)
+        return silent_ranges(life_starts(series), start, end, width)
+
+    async def _silent(
+        self, ctx: _Pass, dev: str, last_seen: int | None
+    ) -> tuple[dict[str, Any], Ranges]:
+        """Failures in the unpowered time of a device and since when it is silent."""
+        series, width = await self._intervals(ctx.instance_id, dev, ctx.start, ctx.end)
+        ranges = silent_ranges(life_starts(series), ctx.start, ctx.end, width)
+        silent = failures_within(series, ranges)
+        last = [r for r in ranges if r[1] >= ctx.end]
+        silent["open"] = bool(last and failures_within(series, last)["failed"]) and (
+            last_seen is None or ctx.now - last_seen >= SILENT_MIN_MS
+        )
+        silent["since"] = None
+        if last_seen is None and ctx.live:
+            # After a restart of the core only the storage knows. Without any sign of life
+            # there, the oldest value of the device tells how long it was asked in vain.
+            older, width = await self._intervals(
+                ctx.instance_id, dev, ctx.now - PERIOD_MS["14d"], ctx.now
+            )
+            alive = life_starts(older)
+            asked = [int(b["start"]) for item in older for b in item.get("buckets") or ()]
+            if alive:
+                silent["since"] = min(ctx.now, alive[-1] + width)
+            elif asked:
+                silent["since"] = min(asked)
+        return silent, ranges
+
+    async def _unpowered_routers(self, ctx: _Pass, ratings: list[dict[str, Any]]) -> None:
+        """Note at every regularly unpowered device that others send through."""
+        wanted = self.unpowered_devices(ctx.instance_id) & {r["ieee"] for r in ratings}
+        if not wanted:
+            return
+        used = await self.core.routing.dependents(
+            ctx.instance_id, ctx.start, ctx.end, self.settings
+        )
+        for rating in ratings:
+            count = used.get(rating["ieee"], 0)
+            if rating["ieee"] in wanted and count:
+                reason = unpowered_router_reason(count, ctx.start, ctx.end)
+                add_reasons(rating, [reason], ())
+
     async def _route_searches(
-        self, instance_id: str, ieee: str, agg: Mapping[str, Any], start: int, end: int
+        self,
+        instance_id: str,
+        ieee: str,
+        agg: Mapping[str, Any],
+        start: int,
+        end: int,
+        silent: Ranges,
     ) -> tuple[int, bool]:
-        """Confirms with a route search over the threshold: ``(count, estimated)``."""
+        """Confirms with a route search over the threshold: ``(count, estimated)``.
+
+        Confirms in the ``silent`` times of an unpowered device do not count.
+        """
         limit = self.settings.route_search_ms
         if agg.get("max") is None or float(agg["max"]) < limit:
             return 0, False
@@ -336,7 +433,9 @@ class DiagnosisEngine:
             1
             for item in result["series"]
             for point in item.get("points") or ()
-            if isinstance(point.get("value"), int | float) and point["value"] >= limit
+            if isinstance(point.get("value"), int | float)
+            and point["value"] >= limit
+            and not within(int(point["at"]), silent)
         )
         covered = raw_start == start and not any(
             g.get("reason") == "retention" for g in result.get("gaps") or ()
@@ -367,8 +466,10 @@ class DiagnosisEngine:
         start: int,
         end: int,
         role: str | None = None,
+        silent: Ranges | None = None,
     ) -> dict[str, int | None]:
-        """Longest run of consecutive disturbed intervals per reason."""
+        """Longest run of consecutive disturbed intervals per reason, without the failures
+        in the ``silent`` times of an unpowered device."""
         storage = self.core.services.storage
         resolution = (
             Resolution.FIVE_MINUTES if end - start <= FIVE_MINUTES_MAX_MS else Resolution.HOUR
@@ -393,6 +494,10 @@ class DiagnosisEngine:
             skip.discard("expired")
 
         def bad(kind: str, bucket: Mapping[str, Any]) -> bool:
+            if kind in ("request_outcome", "retries") and within(
+                int(bucket["start"]), silent or []
+            ):
+                return False
             # An interval is disturbed when it alone would cross the profile limit.
             if kind == "request_outcome":
                 values = bucket.get("values") or {}
@@ -613,11 +718,26 @@ class DiagnosisEngine:
         dev = entry["ieee"]
         dev_series = ctx.series.get(dev, {})
         profile, values, custom = self._profile(instance_id, dev, ctx.layers)
+        last_seen = self._last_seen(instance_id, dev)
+        metrics = entry["metrics"]
+        silent: dict[str, Any] | None = None
+        ranges: Ranges = []
+        if values.get(UNPOWERED_FIELD):
+            silent, ranges = await self._silent(ctx, dev, last_seen)
+            metrics = powered_metrics(metrics, silent, int(values["min_samples"]))
         searches, estimated = (0, False)
         confirm = dev_series.get("no_route_confirm_time")
+        if confirm is not None and silent is not None and confirm.get("histogram"):
+            confirm = {
+                **confirm,
+                "histogram": {
+                    k: int(v) - silent["confirms"].get(k, 0)
+                    for k, v in confirm["histogram"].items()
+                },
+            }
         if confirm is not None:
             searches, estimated = await self._route_searches(
-                instance_id, dev, confirm, period_start, end
+                instance_id, dev, confirm, period_start, end, ranges
             )
         route_changes = None
         routes = dev_series.get("route_record")
@@ -637,13 +757,14 @@ class DiagnosisEngine:
             ieee=dev,
             name=mirror.name_of(dev),
             role=_role(mirror.devices.get(dev)),
-            metrics=entry["metrics"],
+            metrics=metrics,
             series=dev_series,
             settings=values,
             custom_min_samples=custom,
             profile=profile,
             availability=mirror.availability(dev),
-            last_seen=self._last_seen(instance_id, dev),
+            last_seen=last_seen,
+            silent=silent,
             route_searches=searches,
             route_changes=route_changes,
             routing=routing,
@@ -656,7 +777,9 @@ class DiagnosisEngine:
         assessment = assess(device, eng, start=period_start, end=end, now=ctx.now)
         needs = assessment.needs_persistence()
         spans = (
-            await self._spans(instance_id, dev, needs, values, period_start, end, device.role)
+            await self._spans(
+                instance_id, dev, needs, values, period_start, end, device.role, ranges
+            )
             if needs
             else {}
         )
@@ -747,6 +870,7 @@ class DiagnosisEngine:
             ratings.append(await self._rate_device(ctx, entry))
         if relay_pass:
             await self._relay_pass(ctx, ratings, ieee)
+            await self._unpowered_routers(ctx, ratings)
         before = 0
         if previous and restart is not None:
             before = await self._before_restart(ctx, ratings, ieee, end - start)

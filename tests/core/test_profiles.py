@@ -37,6 +37,7 @@ LEAK = "0x00124b0000000103"
 STANDARD = (
     "router",
     "light",
+    "switched_light",
     "plug",
     "motion",
     "climate_sensor",

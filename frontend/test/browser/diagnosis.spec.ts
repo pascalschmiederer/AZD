@@ -312,6 +312,23 @@ test("profile editor: create, set a value, assign, delete; devices fall back (A7
     await expect(page).toHaveURL(/\/azd\/settings$/);
 });
 
+test("the profile for a wall switch has the option on and is assigned by hand (T-105)", async ({ page }) => {
+    await page.goto("/azd/settings/profiles?mode=ha");
+    await page.locator("select[data-level]").selectOption("p:switched_light");
+    const editor = page.locator("azd-profile-editor");
+    await expect(editor.locator("azd-card").first()).toContainText("Lampe am Wandschalter");
+    await expect(editor.locator(".meta")).toContainText("AZD ordnet dieses Profil nie selbst zu");
+    await page.locator('details[data-group="availability"] > summary').click();
+    await expect(page.locator('[data-field="regularly_unpowered"] [data-hint]')).toContainText(
+        "Leer: übernimmt an (Standardprofil).",
+    );
+    await page.getByLabel("Gerät diesem Profil zuweisen").selectOption(ieee(3));
+    await page.getByRole("button", { name: "Zuweisen" }).click();
+    await expect(editor.locator(".meta")).toContainText("Geräte: 1");
+    const save = (await sent(page)).find((s) => s.command === "diagnostics/device/save");
+    expect(save?.params).toMatchObject({ ieee: ieee(3), profile: "switched_light" });
+});
+
 test("readers see the settings but cannot change them (T-006 Nr. 3)", async ({ page }) => {
     await page.goto("/azd/diagnosis/profiles?mode=ha&write=0");
     await page.locator('details[data-group="response_time"] > summary').click();
@@ -418,3 +435,18 @@ for (const scheme of ["light", "dark"] as const) {
         }
     });
 }
+
+test("the option for devices behind a wall switch is set by hand and explained", async ({ page }) => {
+    await page.goto(`${PANEL(3)}?mode=ha`);
+    await sheet(page).getByText("Grenzwerte und Profil").click();
+    await sheet(page).locator('details[data-group="availability"] > summary').click();
+    const field = sheet(page).locator('[data-field="regularly_unpowered"]');
+    await expect(field.locator("[data-hint]")).toHaveText(
+        "Leer: übernimmt aus (Standard). Für Geräte hinter einem Wandschalter: Zeiten ohne Lebenszeichen zählen dann nicht als Problem.",
+    );
+    await field.getByLabel("Wird regelmäßig vom Strom getrennt").selectOption("on");
+    await sheet(page).getByRole("button", { name: "Speichern" }).click();
+    await expect(sheet(page).getByText("Gespeichert, gilt ab sofort.")).toBeVisible();
+    const save = (await sent(page)).filter((s) => s.command === "diagnostics/device/save").at(-1);
+    expect(save?.params.settings).toEqual({ regularly_unpowered: true });
+});

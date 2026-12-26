@@ -6,6 +6,18 @@ Alle wichtigen Änderungen an AZD für Nutzer. Das Format folgt [Keep a Changelo
 
 ## [Unveröffentlicht]
 
+## [1.0.0-beta.14] - 2026-12-26
+
+### Neu
+
+- **„Wird regelmäßig vom Strom getrennt“:** Neue Option im Diagnoseprofil und je Gerät für Lampen hinter einem Wandschalter. Zeiten ohne Strom zählen dann nicht mehr als Störung, im Betrieb wird normal bewertet. Nach 7 Tagen ohne Lebenszeichen steht das Gerät unter „Beobachten“. Nutzen andere Geräte die Lampe als Router, weist AZD darauf hin.
+- **Profil „Lampe am Wandschalter“:** Fertiges Diagnoseprofil mit dieser Option. Du wählst es beim Gerät aus, AZD ordnet es nie selbst zu.
+- **Performance:** Route Discoveries zeigen, wie viele davon auf Zeiten ohne Lebenszeichen entfallen; die von Geräten mit der neuen Option stehen getrennt.
+
+### Behoben
+
+- **Performance:** Ein einzelner langsamer Weg staucht die Balken „Median bis p95“ nicht mehr zusammen.
+
 ## [1.0.0-beta.13] - 2026-12-26
 
 ### Neu

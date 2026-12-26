@@ -12,7 +12,7 @@
 
 - **Route to the coordinator:** For every device the whole route via parent and relays to the coordinator, with the signal strength on every hop (LQI, with ZeroStack also RSSI) and where each value comes from. Plus the history: which routes the device took in the period, how often it switched, how long a route held, and whether the last hop at the coordinator matches the stored route.
 - **Overview:** See at a glance whether everything is running, which devices are acting up and how long the network has been calm ("Stable for"). Plus response times, unanswered requests and the state of MQTT, Zigbee2MQTT and the coordinator.
-- **Diagnosis per device:** Critical, warning, worth a look or fine, always with a reason, for example "Not answering · 9 of 12 unanswered". The limits behind it are under "Details and limits". Battery devices, sleeping devices and plugs are rated by their own profiles.
+- **Diagnosis per device:** Critical, warning, worth a look or fine, always with a reason, for example "Not answering · 9 of 12 unanswered". The limits behind it are under "Details and limits". Battery devices, sleeping devices and plugs are rated by their own profiles. Give lamps behind a wall switch the profile "Light behind a wall switch", and they don't count as a fault while they have no power.
 - **Routers and bottlenecks:** Which routers the devices send through, which routers carry too many devices, and which devices hang on a single router.
 - **Performance:** How fast each device answers over which way back, plus response times by hops and before and after route changes. Up to 48 hours back, purely from data already recorded; the comparison by way back needs a Z-Stack coordinator.
 - **Network map:** A moving map with coordinator, routers and end devices, observed routes, weak links and earlier routes.
@@ -49,6 +49,12 @@ Rating, key metrics and response times of one device in the chosen period.
 Usage, bottlenecks and dependencies. With ZeroStack coordinators the RSSI stands next to the LQI.
 
 ![Routers](docs/bilder/router-en.png)
+
+### Performance
+
+Which way back answers how fast, per device, by hops and by last hop.
+
+![Performance](docs/bilder/performance-en.png)
 
 ### Network map
 
@@ -153,7 +159,7 @@ If AZD rates something wrong or shows a fault, a pseudonymized export helps most
 AZD is a beta. Some things appear in the interface but depend on the coordinator or could not yet be checked on real hardware. Which values your setup delivers is listed under **Settings → About** as capabilities per instance.
 
 - **Tested hardware:** So far AZD has only run on real hardware with a Z-Stack coordinator with ZeroStack firmware (Home Assistant 2026.12, Zigbee2MQTT 2.14). Everything else is covered by automated tests only. With Z-Stack, the last router and hop count only appear if the firmware sends them.
-- **EmberZNet (e.g. Sonoff ZBDongle-E, SkyConnect):** Supported by the collector (RSSI per message, send status, errors of the serial link), but only tested against the Ember code of Zigbee2MQTT (zigbee-herdsman), not with a real Ember coordinator. EmberZNet reports no last router and no hop count, so "Path to the coordinator" and "Routers" show these parts as "not supported". The order of the relays in routes reported by an Ember coordinator is assumed from the Zigbee specification and not confirmed. The diagnostic export does not yet contain the Ember-specific events.
+- **EmberZNet (e.g. Sonoff ZBDongle-E, SkyConnect):** Supported by the collector (RSSI per message, send status, errors of the serial link), but only tested against the Ember code of Zigbee2MQTT (zigbee-herdsman), not with a real Ember coordinator. EmberZNet reports no last hop and no hop count, so "Path to the coordinator" and "Routers" show these parts as "not supported", and the "Performance" page has no comparison by way back. The order of the relays in routes reported by an Ember coordinator is assumed from the Zigbee specification and not confirmed. The diagnostic export does not yet contain the Ember-specific events.
 - **Other adapters (deCONZ, ZiGate, ZBOSS, …):** Only response times and LQI. Route, router usage, send status and RSSI are shown as "not supported". Not tested on hardware.
 - **Devices without a readable value (e.g. pure repeaters):** Device and router tests reach them with a basic read of the Zigbee version, the same check Zigbee2MQTT uses for availability. The answer is only visible through the collector, so these devices can only be tested with the collector installed. The previous way through Zigbee2MQTT (now the fallback) was confirmed on a real repeater with a Z-Stack coordinator; the collector's new query channel has so far only been tested against a simulated Zigbee2MQTT, not on real hardware.
 - **ZeroStack telemetry:** Counters of dropped duplicates need ZeroStack firmware 1.1 or newer.

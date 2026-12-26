@@ -603,7 +603,7 @@ Fehler: `invalid_request` bei ungültigem Zeitraum oder `ieee` (bei `routing/rou
 | `state`, `reason` | `ok`; `not_supported` (Fähigkeit `hops` des Sammlers `unsupported`, z. B. EmberZNet oder andere Adapter); `no_data` (keine Pfaddaten im Zeitraum). Außer bei `ok` stehen alle Router mit `null`-Nutzung da und die Listen ohne Verkehr, Engpässe und kritische Abhängigkeiten sind leer – „keine Daten“ heißt nie „routet nicht“ |
 | `capabilities` | `{hops, route_records}` aus der Sammler-Meldung |
 | `settings` | wirksame Grenzen `{dependency_min_share_pct, dependency_min_messages, dependency_max_age_h, bottleneck_pct}` |
-| `routers[]` | je Router mit beobachtetem Verkehr, meiste abhängige Geräte zuerst: `ieee`, `name`, `role`, `uses` (abhängige Geräte), `observed` (Geräte mit mindestens einem Frame über ihn), `occasional`, `messages`, `last_used`, `bottleneck` (Wahrheitswert), `critical_dependents`, `link` (LQI-Mittel und Stufe des Routers aus Sicht des Coordinators, nur wenn er selbst direkt gehört wird), `response_time` (p50/p95 seiner eigenen Anfragen), `devices[]` |
+| `routers[]` | je Router mit beobachtetem Verkehr, meiste abhängige Geräte zuerst: `ieee`, `name`, `role`, `uses` (abhängige Geräte), `observed` (Geräte mit mindestens einem Frame über ihn), `occasional`, `messages`, `last_used`, `bottleneck` (Wahrheitswert), `critical_dependents`, `regularly_unpowered` (Profil sagt „wird regelmäßig vom Strom getrennt“; auch bei Routern ohne Verkehr), `link` (LQI-Mittel und Stufe des Routers aus Sicht des Coordinators, nur wenn er selbst direkt gehört wird), `response_time` (p50/p95 seiner eigenen Anfragen), `devices[]` |
 | `routers[].devices[]` | `ieee`, `name`, `share` (Anteil seiner Frames mit diesem letzten Hop, 0–1), `count`, `total`, `last_used`, `dependency` (`dependent` oder `occasional`) – ein Gerät mit 70/30 steht unter beiden Routern |
 | `without_observed_traffic[]` | Router, die nie letzter Hop waren: `ieee`, `name`, `role`, `link`, `response_time`, `note` = `no_forwarded_traffic_observed` (Anzeige „kein weitergeleiteter Verkehr beobachtet“, nie „routet nicht“) oder `seen_only_in_route_records` (nur als Zwischenrelais in Route Records des Zeitraums gesehen; Route Records sind kein Verkehrsmaß) |
 | `unresolved[]` | letzte Hops, deren NWK-Adresse keinem Gerät zugeordnet war: `label` (`nwk:0x….`), `count`, `devices[]` (wie `routers[].devices[]`); nie einem Router zugerechnet |
@@ -644,7 +644,7 @@ Regeln der Zuordnung: [DATENMODELL.md](DATENMODELL.de.md#antwortzeit-nach-rückw
 | `hops[]` | `{hops, estimated, n, p50, p95}` |
 | `last_hops[]` | `{last_hop, devices, n, p50, p95}` über alle Geräte; kein Vergleich der Router, weil an jedem andere Geräte hängen |
 | `changes` | `{count, devices, timed, items[]}`: alle Wechsel, betroffene Geräte, davon mit Vergleich; `items` (`{at, ieee, name, from, to, before_ms, after_ms}`) die neuesten 20 mit Vergleich |
-| `route_searches` | `{count, devices[]}` mit `{ieee, name, count, last}`: Bestätigungen mit `NWK_NO_ROUTE`; Suchen, die die Firmware nicht meldet, fehlen |
+| `route_searches` | `{count, unpowered, devices[]}` mit `{ieee, name, count, silent, regularly_unpowered, last}`: Bestätigungen mit `NWK_NO_ROUTE`; `silent` davon in Zeiten ohne Lebenszeichen (ab 15 min), `unpowered` die Summe davon bei Geräten mit `regularly_unpowered`; Suchen, die die Firmware nicht meldet, fehlen |
 
 `last_hop`, `from` und `to` sind Knoten wie bei `routing/device`; `kind` `direct` heißt direkt gehört.
 

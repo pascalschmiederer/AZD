@@ -537,6 +537,7 @@ Ranges inclusive; integer fields reject fractional numbers with the field name (
 | `route_changes` | routing | integer | 20 | 0–1000000 | count/h | former project (`LATENCY_ROUTE_EVENTS_PER_HOUR`) |
 | `availability_check` | availability | bool | `true` | – | – | new: the Z2M availability state is evaluated, can be switched off |
 | `min_availability_pct` | availability | number | `null` | 0–100 | % | new: minimum share of intervals with a sign of life (metric `availability`); depends on the device type, therefore not set |
+| `regularly_unpowered` | availability | bool | `false` | – | – | decision: device is cut from power regularly (wall switch), set by hand only; effect under [Regularly unpowered devices](#regularly-unpowered-devices) |
 | `min_samples` | minimum count | integer | 5 | 1–1000000 | count | former project (`LATENCY_MIN_SAMPLES`); a set value replaces rule-specific minimum counts |
 | `background` | checks | bool | `false` | – | – | decision: background checks off by default |
 | `excluded_warnings` | exclusions | list | `[]` | warning keys below | – | former project |
@@ -558,6 +559,7 @@ Built in and not stored (no freezing). Own values override them; "reset" removes
 |---|---|---|---|---|
 | `router` | default | pure router (repeater) | none | former project (`routers`, without own values) |
 | `light` | default | lamp | none | former project (`lights`) |
+| `switched_light` | default, by hand only | light behind a wall switch | `regularly_unpowered` `true` | new: user decision of 2026-12-26; never assigned automatically |
 | `plug` | default | plug | none | former project (`plugs`) |
 | `motion` | default | motion sensor | `report_interval_min` 1500 | Z2M default `availability.passive.timeout` (1500 min) for battery devices |
 | `climate_sensor` | default | temperature sensor | `report_interval_min` 1500 | like `motion` |
@@ -630,6 +632,9 @@ Every reason carries `code`, `exclusion` (warning key that excludes it), `severi
 | `offline` | Z2M availability `offline` (only with `availability_check` and periods that end now); duration = now − the later of "reported offline" and the last sign of life; without both unknown and thus not persistent | `critical` if ≥ `persist_min`, otherwise `watch` | `offline` |
 | `missing_reports` | the profile expects `report_interval_min` and at least one interval has passed since the last sign of life (like metric `missing_reports` `count` ≥ 1); without a known sign of life `unrated` `missing_reports`/`no_sign_of_life` | `warning` | `silent` |
 | `low_availability` | share of signs of life < `min_availability_pct` | `watch` | `offline` |
+| `unpowered` | only with `regularly_unpowered`: out of reach right now, or failed requests in times without a sign of life; `values` `now`, `last_seen`, `failed`, `no_route` | `info`, `suspected` | – |
+| `long_silent` | only with `regularly_unpowered`: no sign of life for at least 7 days | `watch` | `silent` |
+| `unpowered_router` | only with `regularly_unpowered`: other devices depend on this router (limits as for router usage); `values.devices` | `info` | – |
 | `rejoins` | largest increase of `leave_count` (leaves followed by a rejoin) according to `bridge/health` within one sliding hour in the period ≥ `rejoins` and > 0 (`values` `count` = maximum per hour, `total` = increase in the period, `hour_start`; `reference.window` `sliding_hour`). The time of an increase is the receipt of the `bridge/health` that shows it; the same evaluation in the core applies to all views | `watch` | `rejoins` |
 | `address_changes` | increase of `network_address_changes` according to `bridge/health` in the period > 0 | `watch` | `address_changes` |
 | `silent_router` | router with `messages` = 0 in `bridge/health` | `watch` | `silent`, `not_answering` |
@@ -638,6 +643,17 @@ Every reason carries `code`, `exclusion` (warning key that excludes it), `severi
 Recommendations (`recommendations`) are not reasons: `interference_or_distance` if the signal is good (LQI ≥ `min_lqi`, RSSI above `min_rssi`, ≥ `min_samples` values) and the retries are still ≥ `retry_pct`.
 
 Differences from the former project: hops and signal are rated as a mean instead of a typical value (metrics); the retry rate refers to requests instead of frames; `weak_signal` only applies to directly heard devices, because otherwise the coordinator measures the link of the last router.
+
+### Regularly unpowered devices
+
+**What:** With `regularly_unpowered` the engine rates a device only for the time in which it was heard ([`power.py`](../core/src/azd_core/diagnosis/power.py)). **Why:** A lamp behind a wall switch is often rightly out of reach; requests in that time say nothing about the network. In a real recording (2026-12-24, 31.6 min) all 25 confirms with `NWK_NO_ROUTE` came from four such lamps that sent no frame in the whole time.
+
+- **Without a sign of life** means: no storage interval with a sign of life for at least 15 min (kinds as for the metric `availability`), in `5m` resolution, from 2 days on in `1h`. The intervals right before and after belong to it, because the power went off or on somewhere inside them. The availability of Zigbee2MQTT is not needed.
+- **Not counted** in that time are unanswered requests, their retries and long confirms, nor do they count for the duration of a disturbance. Answers, signal and failures in operation count as usual.
+- **Dropped:** `offline`, `missing_reports`, `low_availability` and `silent_router`. The hints `unpowered` and `unpowered_router` take their place.
+- **`long_silent`:** "without power" and "broken" look alike, hence `watch` after 7 days without a sign of life. After a restart the time comes from the hourly values of the last 14 days; without a sign of life in them the oldest value of the device counts.
+- The device doesn't count for `mass_outage`, neither as an outage nor as reference.
+- Stored values and the metrics (`stats/summary`) stay unchanged, and so do the conditions of the profile suggestions. An outage below 15 min and an outage in operation above 15 min can't be told apart from switching off.
 
 ### Exclusions and minimum counts
 

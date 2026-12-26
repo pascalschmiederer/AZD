@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import type { ChainEntry, PathSegment, RoutersResult } from "../../src/api/routing-types.ts";
+import type { ChainEntry, PathSegment, PerformanceResult, RoutersResult } from "../../src/api/routing-types.ts";
 import { Translator } from "../../src/i18n.ts";
 import {
     activeRouters,
@@ -17,6 +17,7 @@ import {
     nodeName,
     position,
     reliabilityText,
+    scaleOf,
     segmentOrigin,
     shareText,
     splitRare,
@@ -165,4 +166,31 @@ test("router card: only routers with traffic, usage relative to devices with pat
     assert.equal(usageShare(result, null), null);
     assert.equal(usageShare({ ...result, devices_with_path_data: 0 }, 4), null);
     assert.deepEqual(activeRouters({ ...result, state: "not_supported" }), []);
+});
+
+test("one slow way does not squeeze the bars of all others", () => {
+    const hops = (...values: Array<[number | null, number | null]>) =>
+        ({
+            devices: [],
+            last_hops: [],
+            hops: values.map(([p50, p95], i) => ({ hops: i, estimated: false, n: 20, p50, p95 })),
+        }) as unknown as PerformanceResult;
+    // Values of a real network (10 last hops): one median of 926 ms, a few slow p95.
+    const real: Array<[number, number]> = [
+        [61, 171],
+        [35, 75],
+        [75, 138],
+        [81, 178],
+        [60, 949],
+        [59, 152],
+        [68, 1600],
+        [926, 1900],
+        [72, 381],
+        [69, 895],
+    ];
+    assert.equal(scaleOf(hops(...real)), 250);
+    // Slow everywhere: then the scale follows.
+    assert.equal(scaleOf(hops([900, 2000], [950, 2100], [1000, 2200])), 5000);
+    assert.equal(scaleOf(hops([null, null])), 100);
+    assert.equal(scaleOf(hops()), 100);
 });

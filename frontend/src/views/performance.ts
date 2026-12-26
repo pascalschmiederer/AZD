@@ -23,10 +23,8 @@ import { mdiChevronRight, mdiInformationOutline } from "../icons.ts";
 import { shared } from "../styles.ts";
 import { loadingLine } from "./actions.ts";
 import { deviceName } from "./device-format.ts";
-import { nodeName, shareText } from "./routing-format.ts";
+import { nodeName, scaleOf, shareText } from "./routing-format.ts";
 
-/** Ends of the common scale of all bars of a page. */
-const SCALES = [100, 250, 500, 1000, 2500, 5000, 10_000];
 /** A gap at the start shorter than this is only the rhythm of deleting old values. */
 const RETENTION_SLACK_MS = 3_600_000;
 
@@ -39,13 +37,6 @@ export function durationText(i18n: Translator, ms: number): string {
 export function differenceText(i18n: Translator, before: number, after: number): string {
     const value = Math.round(after) - Math.round(before);
     return `${value > 0 ? "+" : value < 0 ? "−" : "±"}${durationText(i18n, Math.abs(value))}`;
-}
-
-/** Smallest scale with room beside the slowest median; single slow p95 do not stretch it. */
-export function scaleOf(r: PerformanceResult): number {
-    const all: Timing[] = [...r.devices.flatMap((d) => d.ways), ...r.hops, ...r.last_hops];
-    const slowest = Math.max(0, ...all.map((t) => t.p50 ?? 0));
-    return SCALES.find((s) => s >= slowest * 1.5) ?? Math.ceil(slowest * 1.5);
 }
 
 /** Share rounded down, so "652 of 653" never reads 100 %. */
@@ -344,7 +335,18 @@ export class AzdPerformance extends SafeElement {
                       }),
             )}
             ${kpi("changes", usable ? i18n.number(r.changes.count) : missing, usable ? devices(r.changes.devices) : "")}
-            ${kpi("searches", i18n.number(r.route_searches.count), devices(r.route_searches.devices.length))}
+            ${kpi(
+                "searches",
+                i18n.number(r.route_searches.count - r.route_searches.unpowered),
+                [
+                    devices(
+                        r.route_searches.devices.filter((d) => !d.regularly_unpowered || d.count > d.silent).length,
+                    ),
+                    ...(r.route_searches.unpowered
+                        ? [i18n.t("perf.kpi.unpowered", { count: i18n.number(r.route_searches.unpowered) })]
+                        : []),
+                ].join(" · "),
+            )}
         </div>`;
     }
 
@@ -355,7 +357,7 @@ export class AzdPerformance extends SafeElement {
         const width = `${Math.min(100, (t.p95 / scale) * 100) - Math.min(100, (t.p50 / scale) * 100)}%`;
         return html`<div class="range" aria-hidden="true">
             <span class="span" style=${cssProps({ left: at(t.p50), width })}></span>
-            <span class="p50" style=${cssProps({ left: at(t.p50) })}></span>
+            ${t.p50 > scale ? nothing : html`<span class="p50" style=${cssProps({ left: at(t.p50) })}></span>`}
             <span class="p95 ${t.p95 > scale ? "over" : ""}" style=${cssProps({ left: at(t.p95) })}></span>
         </div>`;
     }
@@ -557,13 +559,20 @@ export class AzdPerformance extends SafeElement {
                                   {
                                       label: i18n.t("perf.col.device"),
                                       cell: (s) =>
-                                          deviceLink(this.ctx, instance.id, s.ieee, deviceName(i18n, s.name, s.ieee)),
+                                          html`${deviceLink(this.ctx, instance.id, s.ieee, deviceName(i18n, s.name, s.ieee))}
+                                          ${s.regularly_unpowered ? html`<span class="chip">${i18n.t("unpowered.chip")}</span>` : nothing}`,
                                   },
                                   {
                                       label: i18n.t("perf.col.count"),
                                       cls: "num",
                                       named: true,
                                       cell: (s) => i18n.number(s.count),
+                                  },
+                                  {
+                                      label: i18n.t("perf.col.silent"),
+                                      cls: "num",
+                                      named: true,
+                                      cell: (s) => i18n.number(s.silent),
                                   },
                                   {
                                       label: i18n.t("perf.col.last"),

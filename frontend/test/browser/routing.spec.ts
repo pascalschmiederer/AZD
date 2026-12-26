@@ -303,3 +303,15 @@ for (const scheme of ["light", "dark"] as const) {
         }
     });
 }
+
+test("a router that is cut from power regularly is named when other devices use it", async ({ page }) => {
+    await page.goto("/azd/diagnosis/routers?mode=ha&routing=unpowered");
+    const routers = page.locator("azd-routers azd-card").first();
+    await expect(routers.locator("details.router").nth(1)).toContainText("zeitweise stromlos");
+    await expect(
+        routers.getByText(/Werkstatt Bewegung wird regelmäßig vom Strom getrennt, trägt aber andere Geräte: \d+\./),
+    ).toBeVisible();
+    await page.goto("/azd/diagnosis/routers?mode=ha");
+    await expect(routers.locator("details.router").first()).toBeVisible();
+    await expect(routers.getByText("vom Strom getrennt")).toHaveCount(0);
+});

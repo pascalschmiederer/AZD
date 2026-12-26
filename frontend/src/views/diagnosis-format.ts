@@ -182,6 +182,17 @@ const PARAMS = new Map<string, ParamRule>([
         "rejoins",
         (f, v, ref) => ({ count: f.num(v.count), total: f.num(v.total ?? v.count), limit: f.num(ref.rejoins) }),
     ],
+    [
+        "unpowered",
+        (f, v) => ({ last: ago(f.i18n, v.last_seen, f.now), failed: f.num(v.failed), no_route: f.num(v.no_route) }),
+    ],
+    [
+        "long_silent",
+        (f, v) => ({
+            duration: typeof v.silent_ms === "number" ? duration(f.i18n, v.silent_ms) : f.i18n.t("diag.unknown_time"),
+        }),
+    ],
+    ["unpowered_router", (f, v) => ({ devices: f.num(v.devices) })],
     ["address_changes", (f, v) => ({ count: f.num(v.count) })],
     ["pairing_failed", (f, v) => ({ after: f.num(v.left_after_s, "unit.s") })],
     ["insufficient_data", (f, v) => ({ n: f.num(v.n), min: f.num(v.min_samples) })],
@@ -234,6 +245,8 @@ export function reasonSentence(
     if (r.code === "weak_signal" && r.values.transmits_reliably === true) key = "diag.reason.weak_signal_reliable";
     if (r.code === "offline" && r.values.since == null && r.values.last_seen == null)
         key = "diag.reason.offline_unknown";
+    if (r.code === "unpowered" && r.values.now !== true) key = "diag.reason.unpowered_before";
+    else if (r.code === "unpowered" && r.values.last_seen == null) key = "diag.reason.unpowered_unknown";
     const parts = [i18n.textOr(key, i18n.t("diag.reason.other", { code: r.code }), p)];
     const limitKey = `diag.limit.${r.code}`;
     if (withLimits && i18n.has(limitKey)) parts.push(i18n.t(limitKey, p));

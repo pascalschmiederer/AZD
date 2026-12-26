@@ -46,7 +46,7 @@ from .history import HistoryInput, chain_history
 from .performance import performance_command
 from .precedence import ROLES, Claim, Rank, Reliability, Resolved, resolve, resolve_parent
 from .state import MAX_CHANGES, STATE_FILE, RoutingState
-from .usage import DependencyLimits, DeviceHops, router_usage
+from .usage import DependencyLimits, DeviceHops, device_usage, router_usage
 
 if TYPE_CHECKING:
     from ..diagnosis.settings import EngineSettings
@@ -339,6 +339,23 @@ class RoutingService:
 
     # -- routers ---------------------------------------------------------
 
+    async def dependents(
+        self, instance_id: str, start: int, end: int, eng: EngineSettings
+    ) -> dict[str, int]:
+        """Devices per router that depend on it, by the limits of the routers page."""
+        series, _first = await self._pages(
+            StatsQuery(instance_id, start, end, kind=ObservationKind.LAST_HOP)
+        )
+        hidden = self.core.hidden_devices(instance_id)
+        out: dict[str, int] = {}
+        for item in series:
+            if item["ieee"] in hidden:
+                continue
+            for row in device_usage(_device_hops(item, {}), limits_of(eng), end)[1]:
+                if row["dependency"] == "dependent":
+                    out[row["value"]] = out.get(row["value"], 0) + 1
+        return out
+
     async def routers(self, instance_id: str, start: int, end: int) -> dict[str, Any]:
         core = self.core
         eng = core.diagnosis.settings
@@ -378,6 +395,7 @@ class RoutingService:
             lambda ieee: self.name_of(instance_id, ieee),
             lambda ieee: self._role(instance_id, ieee),
         )
+        unpowered = core.diagnosis.unpowered_devices(instance_id)
         for router in usage["routers"]:
             self._describe_router(instance_id, router, by_router)
         for router in usage["without_observed_traffic"]:
@@ -389,6 +407,8 @@ class RoutingService:
         state, reason = _usage_state(hops_state, usage)
         if state != "ok":
             self._usage_unknown(instance_id, usage, router_ids, by_router)
+        for router in (*usage["routers"], *usage["without_observed_traffic"]):
+            router["regularly_unpowered"] = router["ieee"] in unpowered
         return {
             "instance_id": instance_id,
             "requested_start": first["requested_start"],

@@ -688,11 +688,15 @@ class InfrastructureMonitor:
         events: list[DiagnosticEvent],
     ) -> bool:
         """Mass outage, host and transport, network flags."""
-        # Reference: devices Zigbee2MQTT checks actively (measurement 1).
+        # Reference: devices Zigbee2MQTT checks actively (measurement 1), without those that
+        # are cut from power regularly: several lamps on one switch are no outage.
+        unpowered = self.core.diagnosis.unpowered_devices(instance_id)
         inventory = {
             i
             for i, d in mirror.devices.items()
-            if d.get("type") != "Coordinator" and rules.active_availability(d)
+            if d.get("type") != "Coordinator"
+            and rules.active_availability(d)
+            and i not in unpowered
         }
         offline = {i: t for i, t in st.offline_since.items() if i in inventory}
         window = rules.mass_outage_window_s(s, (st.info or {}).get("active_timeout_s"))

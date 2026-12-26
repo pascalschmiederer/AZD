@@ -32,6 +32,7 @@ const SHOTS: Shot[] = [
         element: "azd-device-route",
         height: 2400,
     },
+    { name: "performance", path: "/azd/performance?mode=ha", height: 830 },
     { name: "karte", path: "/azd/map?mode=ha" },
     { name: "funkanalyse", path: "/azd/radio?mode=ha&radio=demo" },
     { name: "tests", path: "/azd/tests?mode=ha&tests=demo", pick: "Atelier Thermostat 3" },

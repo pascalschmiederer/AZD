@@ -32,7 +32,8 @@ Kurzzeichen: **HW** = auf Hardware geprüft, **QC** = nur gegen Quellcode geprü
 | LQI | HW | QC | QC | QC (1) | QC (1) | QC (1) | QC (1) |
 | RSSI | HW (2) | – | QC | – | – | – | – |
 | Route Records | HW (3) | QC | QC (4) | – | – | – | – |
-| letzter Router und Hops | QC (5) | – (5) | – | – | – | – | – |
+| Last Hop und Hops | QC (5) | – (5) | – | – | – | – | – |
+| Performance: Vergleich nach Rückweg | QC (14) | QC (14) | – | – | – | – | – |
 | Sendestatus | QC | QC | QC (6) | – | – | – | – |
 | Wiederholungen | HW (7) | QC (7) | – | – | – | – | – |
 | Gerätetest und Router-Test | HW (8) | QC | QC | QC | QC | QC | QC |
@@ -55,6 +56,7 @@ Anmerkungen:
 11. Neustart des Coordinators mit Grund (`SYS_RESET_IND`), verworfene Rahmen im Datenstrom und Hänger des Coordinators; nur gegen nach der MT-Spezifikation gebaute Beispiele geprüft.
 12. Kein Neustart-Grund (`coordinator_reset` nicht unterstützt); stattdessen Ausfall der seriellen Verbindung (`ncp_errors`), ASH-Fehlerzähler und Stack-Status.
 13. Nur Neustarts von Zigbee2MQTT (`bridge/state`, neuer Sammler-Lauf) und Hänger aus Antworten und Frame-Rate; kein Neustart-Grund des Coordinators.
+14. Nur, wenn die Firmware den Last Hop anhängt (siehe 5). Mit einem Mitschnitt einer echten Installation mit Z-Stack und ZeroStack nachgerechnet (2026-12-24, 652 von 653 Antworten zugeordnet), die Seite selbst noch nicht im laufenden Betrieb geprüft.
 
 ## Installationsarten
 

@@ -223,6 +223,18 @@ FIELDS: dict[str, FieldDef] = {
             "type (docs/DATENMODELL.md, availability)",
         ),
         FieldDef(
+            "regularly_unpowered",
+            _B,
+            False,
+            None,
+            None,
+            None,
+            "availability",
+            "decision",
+            "set by hand only (user decision 2026-12-26): a device behind a wall switch; "
+            "times without a sign of life do not count against it",
+        ),
+        FieldDef(
             "min_samples",
             _I,
             5,
@@ -323,6 +335,13 @@ BUILTIN_PROFILES: dict[str, BuiltinProfile] = {
     for p in (
         BuiltinProfile("router", "standard"),
         BuiltinProfile("light", "standard"),
+        # Assigned by hand only (see ``classify``): AZD cannot know about a wall switch.
+        BuiltinProfile(
+            "switched_light",
+            "standard",
+            {"regularly_unpowered": True},
+            {"regularly_unpowered": "decision: lamp behind a wall switch, chosen by hand"},
+        ),
         BuiltinProfile("plug", "standard"),
         _battery("motion"),
         _battery("climate_sensor"),

@@ -537,6 +537,7 @@ Bereiche inklusive; Ganzzahlfelder lehnen Bruchzahlen mit dem Feldnamen ab (ganz
 | `route_changes` | Routing | Ganzzahl | 20 | 0–1000000 | Anzahl/h | Altprojekt (`LATENCY_ROUTE_EVENTS_PER_HOUR`) |
 | `availability_check` | Verfügbarkeit | bool | `true` | – | – | neu: der Z2M-Verfügbarkeitszustand wird ausgewertet, abschaltbar |
 | `min_availability_pct` | Verfügbarkeit | Zahl | `null` | 0–100 | % | neu: Mindestanteil an Intervallen mit Lebenszeichen (Kennzahl `availability`); hängt vom Gerätetyp ab, daher nicht gesetzt |
+| `regularly_unpowered` | Verfügbarkeit | bool | `false` | – | – | Entscheidung: Gerät wird regelmäßig vom Strom getrennt (Wandschalter), nur von Hand gesetzt; Wirkung unter [Regelmäßig stromlose Geräte](#regelmäßig-stromlose-geräte) |
 | `min_samples` | Mindestmenge | Ganzzahl | 5 | 1–1000000 | Anzahl | Altprojekt (`LATENCY_MIN_SAMPLES`); ein gesetzter Wert ersetzt regelbezogene Mindestmengen |
 | `background` | Prüfungen | bool | `false` | – | – | Entscheidung: Hintergrundprüfungen standardmäßig aus |
 | `excluded_warnings` | Ausschlüsse | Liste | `[]` | Warnschlüssel unten | – | Altprojekt |
@@ -558,6 +559,7 @@ Eingebaut und nicht gespeichert (kein Einfrieren). Eigene Werte überschreiben s
 |---|---|---|---|---|
 | `router` | Standard | reiner Router (Repeater) | keine | Altprojekt (`routers`, ohne eigene Werte) |
 | `light` | Standard | Lampe | keine | Altprojekt (`lights`) |
+| `switched_light` | Standard, nur von Hand | Lampe am Wandschalter | `regularly_unpowered` `true` | neu: Nutzerentscheidung vom 2026-12-26; wird nie automatisch zugeordnet |
 | `plug` | Standard | Steckdose | keine | Altprojekt (`plugs`) |
 | `motion` | Standard | Bewegungsmelder | `report_interval_min` 1500 | Z2M-Standard `availability.passive.timeout` (1500 min) für Batteriegeräte |
 | `climate_sensor` | Standard | Temperatursensor | `report_interval_min` 1500 | wie `motion` |
@@ -630,6 +632,9 @@ Jeder Grund trägt `code`, `exclusion` (Warnschlüssel, der ihn ausschließt), `
 | `offline` | Z2M-Verfügbarkeit `offline` (nur bei `availability_check` und Zeiträumen, die jetzt enden); Dauer = jetzt − späterer Zeitpunkt aus „offline gemeldet“ und letztem Lebenszeichen; ohne beide unbekannt und damit nicht dauerhaft | `critical`, wenn ≥ `persist_min`, sonst `watch` | `offline` |
 | `missing_reports` | Profil erwartet `report_interval_min` und seit dem letzten Lebenszeichen ist mindestens ein Intervall vergangen (wie Kennzahl `missing_reports` `count` ≥ 1); ohne bekanntes Lebenszeichen `unrated` `missing_reports`/`no_sign_of_life` | `warning` | `silent` |
 | `low_availability` | Lebenszeichen-Anteil < `min_availability_pct` | `watch` | `offline` |
+| `unpowered` | nur mit `regularly_unpowered`: gerade nicht erreichbar oder Fehlversuche in Zeiten ohne Lebenszeichen; `values` `now`, `last_seen`, `failed`, `no_route` | `info`, `suspected` | – |
+| `long_silent` | nur mit `regularly_unpowered`: seit mindestens 7 Tagen kein Lebenszeichen | `watch` | `silent` |
+| `unpowered_router` | nur mit `regularly_unpowered`: andere Geräte sind von diesem Router abhängig (Grenzen wie bei der Router-Nutzung); `values.devices` | `info` | – |
 | `rejoins` | höchste Zunahme von `leave_count` (Austritte, auf die eine Neuanmeldung folgt) laut `bridge/health` innerhalb einer gleitenden Stunde im Zeitraum ≥ `rejoins` und > 0 (`values` `count` = Höchstwert je Stunde, `total` = Zunahme im Zeitraum, `hour_start`; `reference.window` `sliding_hour`). Die Zeit einer Zunahme ist der Empfang des `bridge/health`, das sie zeigt; dieselbe Auswertung im Core gilt für alle Ansichten | `watch` | `rejoins` |
 | `address_changes` | Zunahme von `network_address_changes` laut `bridge/health` im Zeitraum > 0 | `watch` | `address_changes` |
 | `silent_router` | Router mit `messages` = 0 in `bridge/health` | `watch` | `silent`, `not_answering` |
@@ -638,6 +643,17 @@ Jeder Grund trägt `code`, `exclusion` (Warnschlüssel, der ihn ausschließt), `
 Empfehlungen (`recommendations`) sind keine Gründe: `interference_or_distance`, wenn das Signal gut ist (LQI ≥ `min_lqi`, RSSI über `min_rssi`, ≥ `min_samples` Werte) und die Wiederholungen trotzdem ≥ `retry_pct` liegen.
 
 Abweichungen vom Altprojekt: Hops und Signal werden als Mittelwert statt als typischer Wert bewertet (Kennzahlen); die Wiederholungsquote bezieht sich auf Anfragen statt auf Frames; `weak_signal` gilt nur für direkt gehörte Geräte, weil der Coordinator sonst die Verbindung des letzten Routers misst.
+
+### Regelmäßig stromlose Geräte
+
+**Was:** Mit `regularly_unpowered` bewertet die Engine ein Gerät nur für die Zeit, in der es zu hören war ([`power.py`](../core/src/azd_core/diagnosis/power.py)). **Warum:** Eine Lampe hinter einem Wandschalter ist oft zu Recht nicht erreichbar; Anfragen in dieser Zeit sagen nichts über das Netz. In einem echten Mitschnitt (2026-12-24, 31,6 min) kamen alle 25 Bestätigungen `NWK_NO_ROUTE` von vier solchen Lampen, die in der ganzen Zeit keinen Frame sendeten.
+
+- **Ohne Lebenszeichen** heißt: mindestens 15 min lang kein Speicherintervall mit Lebenszeichen (Arten wie bei der Kennzahl `availability`), in `5m`-, ab 2 Tagen in `1h`-Auflösung. Die Intervalle direkt davor und danach zählen dazu, weil der Strom irgendwo darin aus- oder anging. Die Verfügbarkeit von Zigbee2MQTT ist dafür nicht nötig.
+- **Nicht gezählt** werden in dieser Zeit unbeantwortete Anfragen, ihre Wiederholungen und lange Bestätigungen, auch nicht für die Dauer einer Störung. Antworten, Signal und Fehlversuche im Betrieb zählen wie sonst.
+- **Entfallen:** `offline`, `missing_reports`, `low_availability` und `silent_router`. Dafür gibt es die Hinweise `unpowered` und `unpowered_router`.
+- **`long_silent`:** „Stromlos“ und „defekt“ sehen gleich aus, deshalb nach 7 Tagen ohne Lebenszeichen `watch`. Nach einem Neustart kommt der Zeitpunkt aus den Stundenwerten der letzten 14 Tage; ohne Lebenszeichen darin zählt der älteste Wert des Geräts.
+- Das Gerät zählt nicht zu `mass_outage`, weder als Ausfall noch als Bezug.
+- Gespeicherte Werte und die Kennzahlen (`stats/summary`) bleiben unverändert, ebenso die Mindestbedingungen der Profilvorschläge. Ein Ausfall unter 15 min und ein Ausfall im Betrieb über 15 min lassen sich nicht vom Ausschalten unterscheiden.
 
 ### Ausschlüsse und Mindestmengen
 

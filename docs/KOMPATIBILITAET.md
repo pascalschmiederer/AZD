@@ -32,7 +32,8 @@ Abbreviations: **HW** = tested on hardware, **QC** = only checked against the so
 | LQI | HW | QC | QC | QC (1) | QC (1) | QC (1) | QC (1) |
 | RSSI | HW (2) | – | QC | – | – | – | – |
 | Route records | HW (3) | QC | QC (4) | – | – | – | – |
-| Last router and hops | QC (5) | – (5) | – | – | – | – | – |
+| Last hop and hops | QC (5) | – (5) | – | – | – | – | – |
+| Performance: comparison by way back | QC (14) | QC (14) | – | – | – | – | – |
 | Send status | QC | QC | QC (6) | – | – | – | – |
 | Retries | HW (7) | QC (7) | – | – | – | – | – |
 | Device test and router test | HW (8) | QC | QC | QC | QC | QC | QC |
@@ -55,6 +56,7 @@ Notes:
 11. Coordinator restart with reason (`SYS_RESET_IND`), dropped frames in the data stream and coordinator hangs; only checked against examples built from the MT specification.
 12. No restart reason (`coordinator_reset` not supported); instead failure of the serial connection (`ncp_errors`), ASH error counters and stack status.
 13. Only restarts of Zigbee2MQTT (`bridge/state`, new collector run) and hangs from answers and frame rate; no restart reason of the coordinator.
+14. Only if the firmware appends the last hop (see 5). Recalculated with a recording of a real installation with Z-Stack and ZeroStack (2026-12-24, 652 of 653 answers matched); the page itself has not been checked in live operation yet.
 
 ## Installation types
 

@@ -70,7 +70,8 @@ Unter **Einstellungen → Diagnoseprofile** (nur Administratoren ändern):
 - globale Werte, Werte je Instanz und Diagnoseprofile bearbeiten;
 - eigene Profile anlegen, zuweisen und löschen; Standard- und Fallback-Profile werden aus den Inventarmerkmalen automatisch zugeordnet;
 - je Gerät Profil, eigene Grenzen und ausgeschlossene Warnungen setzen;
-- Vorschläge aus der eigenen Historie übernehmen.
+- Vorschläge aus der eigenen Historie übernehmen;
+- **„Wird regelmäßig vom Strom getrennt“** (Gruppe „Verfügbarkeit“, im Profil oder je Gerät) für Lampen hinter einem Wandschalter. Am einfachsten wählst du beim Gerät das fertige Profil **„Lampe am Wandschalter“**, dort ist sie eingeschaltet. AZD setzt und empfiehlt Option und Profil nie selbst. Ist sie an, sind Zeiten ohne Lebenszeichen ab 15 Minuten kein Problem: Anfragen ohne Antwort zählen dann nicht, und die Lampe gilt nicht als ausgefallen. Im Betrieb wird sie bewertet wie jedes andere Gerät. Nach 7 Tagen ohne Lebenszeichen steht sie trotzdem unter „Beobachten“, weil AZD „stromlos“ nicht von „defekt“ unterscheiden kann. Senden andere Geräte über die Lampe, weisen Diagnose und „Router“ darauf hin. Gespeichert wird weiter alles.
 
 Ein leeres Feld zeigt, welchen Wert es von wo erbt (Standard → global → Instanz → Profil → Gerät). Einstellungen des Altprojekts lassen sich übernehmen: [MIGRATION_ALTPROJEKT.md](MIGRATION_ALTPROJEKT.de.md).
 
@@ -86,7 +87,7 @@ Die Seite **„Performance“** zeigt, wie schnell Antworten über welchen Weg a
 - **Geräte mit mehreren Rückwegen:** Anteil, Antworten, Median und p95 je Rückweg und ob ein anderer Weg schneller war als der meistgenutzte. Der Rückweg ist der Last Hop der Antwort, also beobachtet; der Hinweg ist nicht bekannt. Unter 10 Antworten je Rückweg steht „zu wenig Daten“.
 - **Nach Hops** und **nach Last Hop** über alle Geräte. Die zweite Tabelle vergleicht nicht die Router selbst, weil an jedem andere Geräte hängen.
 - **Antwortzeit nach Routenwechsel:** Median davor und danach, wenn das Gerät auf beiden Seiten für 10 Antworten beim selben Weg blieb.
-- **Route Discoveries** je Gerät, soweit der Coordinator sie meldet.
+- **Route Discoveries** je Gerät, soweit der Coordinator sie meldet, und wie viele davon in Zeiten ohne Lebenszeichen fielen. Bei Geräten mit „Wird regelmäßig vom Strom getrennt“ stehen diese oben getrennt als „stromlos“.
 
 Den Rückweg melden nur Z-Stack-Coordinatoren; bei anderen (z. B. EmberZNet) steht der Grund da.
 
