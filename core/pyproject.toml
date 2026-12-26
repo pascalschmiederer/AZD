@@ -6,7 +6,7 @@ build-backend = "hatchling.build"
 [project]
 name = "azd-core"
 # Kept in sync with ../VERSION by scripts/version.py; tests/core/test_version.py enforces it.
-version = "1.0.0b18"
+version = "1.0.0b19"
 description = "Platform-independent core of Advanced Zigbee Diagnostics"
 requires-python = ">=3.14"
 dependencies = []

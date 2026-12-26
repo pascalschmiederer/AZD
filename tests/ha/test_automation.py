@@ -55,6 +55,11 @@ NETWORK_ENABLED = {
     "coordinator",
 }
 NETWORK_DISABLED = {"retry_rate", "bottleneck_routers"}
+#: Known at once from the inventory, tested in ``test_device_status.py``.
+DEVICE_COUNTS = {
+    f"devices_{state}" for state in ("total", "online", "offline", "unknown", "missing", "excluded")
+}
+PROBLEMS = {"network_problem", "communication_failure"}
 
 
 def _device(ieee: str, name: str, kind: str, power: str) -> dict[str, Any]:
@@ -135,7 +140,8 @@ async def test_network_entities_without_a_flood_of_device_entities(
     await hass.data[HUB_KEY].values[entry.entry_id].async_refresh()
     await hass.async_block_till_done()
     entities = _unique_ids(hass, entry)
-    expected = {f"{INSTANCE_ID}_{key}" for key in NETWORK_ENABLED | NETWORK_DISABLED}
+    expected_keys = NETWORK_ENABLED | NETWORK_DISABLED | DEVICE_COUNTS | PROBLEMS
+    expected = {f"{INSTANCE_ID}_{key}" for key in expected_keys}
     assert set(entities) == expected
     for key in NETWORK_DISABLED:
         assert entities[f"{INSTANCE_ID}_{key}"].disabled_by is er.RegistryEntryDisabler.INTEGRATION

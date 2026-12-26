@@ -348,6 +348,24 @@
       "bottleneck_routers": {
         "name": "Engpass-Router"
       },
+      "devices_total": {
+        "name": "Geräte"
+      },
+      "devices_online": {
+        "name": "Geräte online"
+      },
+      "devices_offline": {
+        "name": "Geräte offline"
+      },
+      "devices_unknown": {
+        "name": "Geräte mit unbekanntem Status"
+      },
+      "devices_missing": {
+        "name": "Verschwundene Geräte"
+      },
+      "devices_excluded": {
+        "name": "Ausgeschlossene Geräte"
+      },
       "device_category": {
         "name": "AZD-Kategorie",
         "state": {
@@ -372,6 +390,12 @@
     "binary_sensor": {
       "coordinator": {
         "name": "Coordinator erreichbar"
+      },
+      "network_problem": {
+        "name": "Netzwerkproblem"
+      },
+      "communication_failure": {
+        "name": "Kommunikationsausfall"
       }
     }
   },
@@ -453,6 +477,20 @@
         "period": {
           "name": "Zeitraum",
           "description": "Ausgewerteter Zeitraum bis jetzt."
+        }
+      }
+    },
+    "confirm_missing": {
+      "name": "Verschwundene Geräte bestätigen",
+      "description": "Vergisst Geräte, die AZD kannte und die in Zigbee2MQTT oder ZHA fehlen (Wirkung: keine). Sie zählen danach nicht mehr als verschwunden. Braucht Administratorrechte oder eine Automation.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Instanz",
+          "description": "AZD-Eintrag der Instanz."
+        },
+        "ieee": {
+          "name": "IEEE-Adresse",
+          "description": "Nur dieses Gerät, z. B. 0x00124b0000000001. Ohne Angabe alle verschwundenen Geräte."
         }
       }
     }

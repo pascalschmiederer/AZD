@@ -74,3 +74,14 @@ export:
         select:
           options: ["1h", "24h", "7d", "14d"]
           translation_key: period
+confirm_missing:
+  fields:
+    config_entry_id:
+      required: true
+      selector:
+        config_entry:
+          integration: azd
+    ieee:
+      example: "0x00124b0000000001"
+      selector:
+        text:

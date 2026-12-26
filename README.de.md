@@ -20,7 +20,7 @@ Warum es AZD gibt: [Die Idee dahinter](docs/WARUM_AZD.de.md).
 - **Netzwerkkarte:** Eine bewegliche Karte mit Coordinator, Routern und End Devices, beobachteten Routen, schwachen Verbindungen und früheren Routen.
 - **Funkanalyse:** Energy Scan aller 16 Zigbee-Kanäle mit WLAN-Überlappung und gespeicherten Messungen zum Vergleichen.
 - **Tests auf Knopfdruck:** Ein Gerät, alle Router oder ein Batteriegerät beim Aufwachen gezielt abfragen, mit Antwortzeit und Fehlercode.
-- **Home Assistant:** Diagnose-Entitäten, Aktionen für Automationen, Ereignisse, Einträge im Logbuch und zusammengefasste Benachrichtigungen mit Ruhezeiten.
+- **Home Assistant:** Diagnose-Entitäten, auch dazu, welche Geräte online, offline oder verschwunden sind, Aktionen für Automationen, Ereignisse, Einträge im Logbuch und zusammengefasste Benachrichtigungen mit Ruhezeiten.
 - **Mit ZHA (experimentell):** Geräte, Ausfälle, Signalwerte, Netzwerkkarte und Verlauf eines ZHA-Netzes, nur lesend. [Was geht und was nicht](docs/ZHA.de.md).
 - **Export und Mitschnitt:** Ein pseudonymisierter Export der Diagnosedaten für eine Fehlermeldung oder als Testdatensatz, mit Vorschau vor dem Herunterladen. Ein Mitschnitt hält alles fest, was in einem Zeitraum passiert, damit sich ein Fehler später genau so abspielen lässt, wie er passiert ist.
 - **Auf dem Handy:** Eine eigene Ansicht mit einer Leiste unten; alle weiteren Seiten liegen hinter „Mehr“.

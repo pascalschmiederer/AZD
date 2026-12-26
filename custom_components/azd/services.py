@@ -1,8 +1,9 @@
 """Actions for automations.
 
-``azd.test_device``, ``azd.test_network`` (impact ``active``), ``azd.evaluate`` and
-``azd.export`` (impact ``none``). No disruptive operation is an action (no energy scan,
-no Zigbee2MQTT restart). Every action runs the core command with the caller's
+``azd.test_device``, ``azd.test_network`` (impact ``active``), ``azd.evaluate``,
+``azd.export`` and ``azd.confirm_missing`` (impact ``none``). No disruptive
+operation is an action (no energy scan, no Zigbee2MQTT restart). Every action runs
+the core command with the caller's
 permission, checked on the server like the panel's: a user needs administrator
 rights for tests and exports, reading needs a logged-in user. Automations and scripts
 without a user (``context.user_id`` empty) were set up by an administrator and count as
@@ -49,6 +50,7 @@ SERVICE_TEST_DEVICE = "test_device"
 SERVICE_TEST_NETWORK = "test_network"
 SERVICE_EVALUATE = "evaluate"
 SERVICE_EXPORT = "export"
+SERVICE_CONFIRM_MISSING = "confirm_missing"
 ATTR_ENTRY = "config_entry_id"
 ATTR_DEVICE = "device_id"
 ATTR_IEEE = "ieee"
@@ -75,6 +77,9 @@ EVALUATE_SCHEMA = vol.Schema(
         **_DEVICE,
         vol.Optional(ATTR_PERIOD): vol.In(PERIODS),
     }
+)
+CONFIRM_MISSING_SCHEMA = vol.Schema(
+    {vol.Required(ATTR_ENTRY): cv.string, vol.Optional(ATTR_IEEE): cv.string}
 )
 EXPORT_SCHEMA = vol.Schema(
     {vol.Required(ATTR_ENTRY): cv.string, vol.Optional(ATTR_PERIOD, default="24h"): vol.In(PERIODS)}
@@ -304,6 +309,16 @@ async def _export(hass: HomeAssistant, call: ServiceCall) -> ServiceResponse:
     return {"path": str(path), "size": size, "sha256": result["sha256"], "period": params["period"]}
 
 
+async def _confirm_missing(hass: HomeAssistant, call: ServiceCall) -> ServiceResponse:
+    hub = _hub(hass)
+    params = {"instance_id": _instance(hass, hub, call.data[ATTR_ENTRY])}
+    if (ieee := _ieee(hass, call.data)) is not None:
+        params["ieee"] = ieee
+    principal = await _principal(hass, call)
+    result = await _run(hub, principal, call, "availability/confirm_missing", params)
+    return {"devices": result["devices"]}
+
+
 @callback
 def async_register_services(hass: HomeAssistant) -> None:
     """Register the actions once per HA instance."""
@@ -322,6 +337,9 @@ def async_register_services(hass: HomeAssistant) -> None:
     async def export(call: ServiceCall) -> ServiceResponse:
         return await _export(hass, call)
 
+    async def confirm_missing(call: ServiceCall) -> ServiceResponse:
+        return await _confirm_missing(hass, call)
+
     optional = SupportsResponse.OPTIONAL
     hass.services.async_register(
         DOMAIN, SERVICE_TEST_DEVICE, test_device, TEST_DEVICE_SCHEMA, optional
@@ -333,3 +351,6 @@ def async_register_services(hass: HomeAssistant) -> None:
         DOMAIN, SERVICE_EVALUATE, evaluate, EVALUATE_SCHEMA, SupportsResponse.ONLY
     )
     hass.services.async_register(DOMAIN, SERVICE_EXPORT, export, EXPORT_SCHEMA, optional)
+    hass.services.async_register(
+        DOMAIN, SERVICE_CONFIRM_MISSING, confirm_missing, CONFIRM_MISSING_SCHEMA, optional
+    )

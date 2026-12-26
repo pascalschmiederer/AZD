@@ -466,7 +466,7 @@ class ZhaReader:
         return info
 
     def _listen(self, session: _Session, missing: set[str]) -> None:
-        """Follow devices joining and leaving."""
+        """Follow devices joining, leaving and being removed."""
 
         def joined(event: Any) -> None:
             self._membership(event.device_info.ieee, True)
@@ -474,9 +474,14 @@ class ZhaReader:
         def left(event: Any) -> None:
             self._membership(event.ieee, False)
 
+        def removed(event: Any) -> None:
+            address = str(event.device_info.ieee).replace(":", "").lower()
+            self.core.zha.on_removed(self.instance_id, "0x" + address)
+
         try:
             session.unsubscribe.append(session.gateway.on_event("device_joined", joined))
             session.unsubscribe.append(session.gateway.on_event("device_left", left))
+            session.unsubscribe.append(session.gateway.on_event("device_removed", removed))
         except Exception as err:
             self._failed(session, missing, "joins", err)
 

@@ -364,6 +364,17 @@ class DiagnosisEngine:
             if self._profile(instance_id, ieee, layers)[1].get(UNPOWERED_FIELD)
         }
 
+    def unmonitored_devices(self, instance_id: str, ieees: Iterable[str]) -> set[str]:
+        """Those of ``ieees`` the user excluded: availability not checked in the profile,
+        or cut from power regularly."""
+        layers = instance_layers(self.core.config.diagnostics, instance_id)
+        found = set()
+        for ieee in ieees:
+            values = self._profile(instance_id, ieee, layers)[1]
+            if not values.get("availability_check", True) or values.get(UNPOWERED_FIELD):
+                found.add(ieee)
+        return found
+
     async def _intervals(
         self, instance_id: str, ieee: str, start: int, end: int
     ) -> tuple[list[Mapping[str, Any]], int]:

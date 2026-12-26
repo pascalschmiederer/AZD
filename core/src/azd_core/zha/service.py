@@ -179,6 +179,12 @@ class ZhaService:
                 now,
             )
             inventory.keep_only(devices)
+            if not st.dropped and not {"gateway", "devices"} & set(st.missing):
+                # The basic access reads the device registry of Home Assistant: a device
+                # leaves it only when the user removes it.
+                core.outages.take_inventory(
+                    instance_id, inventory.devices, now, gone_is_removed=not snapshot.extended
+                )
         observations: list[Observation] = []
         events: list[DiagnosticEvent] = []
         for ieee, device in devices.items():
@@ -216,6 +222,10 @@ class ZhaService:
         """A device joined or left; two of them in a row are a failed pairing."""
         if self.core.config.instance(instance_id) is not None:
             self.core.diagnosis.on_membership(instance_id, ieee, joined=joined)
+
+    def on_removed(self, instance_id: str, ieee: str) -> None:
+        """The user removed a device from ZHA."""
+        self.core.outages.on_removed(instance_id, ieee, self.core.services.clock.now_ms())
 
     # -- parts --------------------------------------------------------------------------
 

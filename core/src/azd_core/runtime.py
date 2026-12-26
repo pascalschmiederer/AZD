@@ -29,7 +29,7 @@ from .api import (
     command,
 )
 from .backend import FEATURES, Backend, Feature
-from .bridge import BridgeMirror
+from .bridge import BridgeMirror, removed_device
 from .collector_install import register_collector_commands
 from .config import (
     CONFIG_SCHEMA_VERSION,
@@ -42,6 +42,7 @@ from .config import (
     storage_profile,
 )
 from .device_history import register_device_history_command
+from .device_status import register_device_status_commands
 from .diagnosis.commands import register_diagnosis_commands
 from .energy_scan.scanner import register_energy_scan_commands
 from .export.commands import register_export_commands
@@ -220,6 +221,7 @@ class Core:
         self.routing = register_routing_commands(self)
         #: Online/offline changes of the devices and past outages.
         self.outages = AvailabilityLog(self)
+        register_device_status_commands(self)
         # What happened to one device (events, routing, tests), read only.
         register_device_history_command(self)
         #: Network map: tables, stable layout, map scan.
@@ -489,7 +491,7 @@ class Core:
                 message.topic, message.payload, message.retained, self.services.clock.now_ms()
             )
             self._push_changes(instance_id, changes)
-            self._watch_availability(instance_id, mirror, message.topic, changes)
+            self._watch_availability(instance_id, mirror, message, changes)
             if any(change.part == "info" for change in changes):
                 # Coordinator firmware of bridge/info against the last known one.
                 self.firmware.on_info(instance_id, mirror.info, mirror.coordinator_release)
@@ -510,14 +512,22 @@ class Core:
             _LOGGER.exception("bridge message of instance %s failed", instance_id)
 
     def _watch_availability(
-        self, instance_id: str, mirror: BridgeMirror, topic: str, changes: list[BridgeChange]
+        self,
+        instance_id: str,
+        mirror: BridgeMirror,
+        message: InboundMessage,
+        changes: list[BridgeChange],
     ) -> None:
-        """Hand availability and backend state of Zigbee2MQTT to the log of outages."""
+        """Hand availability, inventory and backend state of Zigbee2MQTT to the log."""
+        topic, now = message.topic, self.services.clock.now_ms()
         if topic == f"{mirror.base_topic}/bridge/state":
-            self.outages.on_backend_state(
-                instance_id, mirror.state, mirror.state_at or self.services.clock.now_ms()
-            )
+            self.outages.on_backend_state(instance_id, mirror.state, mirror.state_at or now)
+        elif topic == f"{mirror.base_topic}/bridge/response/device/remove":
+            removed = removed_device(message.payload) if not message.retained else None
+            if removed is not None:
+                self.outages.on_removed(instance_id, removed, now)
         if any(change.part == "devices" for change in changes):
+            self.outages.take_inventory(instance_id, mirror.devices, now)
             # Availability may arrive before the inventory names the device.
             for ieee in mirror.devices:
                 self.outages.observe(instance_id, ieee, mirror.availability(ieee))
@@ -1095,7 +1105,7 @@ class Core:
                     raise
 
     async def _check_base_topic(self, instance: InstanceConfig) -> None:
-        """Kept routing, map and firmware state belong to the network of a base topic.
+        """Kept routing, map, firmware and availability state belong to one base topic.
 
         The same instance id with another base topic (HA: reconfigured entry) is another
         network: that state starts empty, as before. With the same base topic (reload,
@@ -1105,13 +1115,13 @@ class Core:
         known = topics.get(instance.id)
         if known is not None and known != instance.base_topic:
             _LOGGER.info(
-                "instance %s moved from base topic %s to %s: routing, map and firmware "
-                "state start empty",
+                "instance %s moved from base topic %s to %s: routing, map, firmware and "
+                "availability state start empty",
                 instance.id,
                 known,
                 instance.base_topic,
             )
-            for owner in (self.routing, self.network_map, self.firmware):
+            for owner in (self.routing, self.network_map, self.firmware, self.outages):
                 try:
                     await owner.remove_instance(instance.id)
                 except Exception:

@@ -10,6 +10,7 @@ from unittest.mock import Mock, PropertyMock, patch
 
 import pytest
 import zigpy.types as t
+from homeassistant.components.zha.helpers import get_zha_gateway_proxy
 from homeassistant.config_entries import SOURCE_RECONFIGURE, SOURCE_USER, ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
@@ -362,6 +363,27 @@ async def test_unavailable_device(hass: HomeAssistant, radio: FakeRadio) -> None
     await read(hass, entry)
     plug = await ask(hass, "device/get", ieee=azd(ROUTER))
     assert plug["availability"]["value"] == "offline"
+
+
+async def test_device_removed_in_zha_is_not_missing(hass: HomeAssistant, radio: FakeRadio) -> None:
+    await add_zha(hass)
+    entry = await add_azd(hass, extended=True)
+    outages = hass.data[HUB_KEY].core.outages
+    total = hass.states.get("sensor.azd_devices_total")
+    assert total is not None
+    # Gone without a word, as after a lost database.
+    radio.app.devices.pop(t.EUI64.convert(SENSOR))
+    session = hass.data[HUB_KEY].zha[entry.entry_id]._session
+    assert session is not None
+    session.gateway._devices.pop(t.EUI64.convert(SENSOR))
+    get_zha_gateway_proxy(hass).device_proxies.pop(t.EUI64.convert(SENSOR))
+    await read(hass, entry)
+    assert set(outages.missing(ZHA_ID)) == {azd(SENSOR)}
+    # Removed by the user.
+    session.gateway.device_removed(radio.device(ROUTER))
+    await read(hass, entry)
+    assert azd(ROUTER) not in hass.data[HUB_KEY].core.inventory(ZHA_ID).devices
+    assert set(outages.missing(ZHA_ID)) == {azd(SENSOR)}
 
 
 @pytest.mark.parametrize(

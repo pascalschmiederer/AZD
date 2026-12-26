@@ -15,6 +15,7 @@ from collections.abc import Iterable, Mapping
 from typing import TYPE_CHECKING, Any
 
 from ..api import ApiRequest
+from ..device_status import DEVICE_STATES, OFFLINE, ONLINE, DeviceStatus, device_status
 from ..ports import Permission, Principal
 
 if TYPE_CHECKING:
@@ -23,6 +24,9 @@ if TYPE_CHECKING:
 #: Period of the metric values: short enough to react within an automation, and cheap
 #: (one hour of 5-minute rollups; docs/API.md, ``stats/summary``).
 ENTITY_PERIOD = "1h"
+#: Number of devices per state, and of all.
+DEVICE_COUNT_KEYS = ("devices_total", *(f"devices_{state}" for state in DEVICE_STATES))
+PROBLEM_KEYS = ("network_problem", "communication_failure")
 #: Values per instance.
 NETWORK_KEYS = (
     "network_state",
@@ -32,6 +36,8 @@ NETWORK_KEYS = (
     "unanswered_requests",
     "retry_rate",
     "bottleneck_routers",
+    *DEVICE_COUNT_KEYS,
+    *PROBLEM_KEYS,
 )
 #: Values per chosen device; ``router_uses`` only for routers.
 DEVICE_KEYS = ("category", "response_time", "unanswered_requests", "router_uses")
@@ -171,6 +177,49 @@ _NETWORK_INCIDENTS = (
 )
 
 
+#: Of these, the ones in which nothing gets through at all.
+_FAILURE_INCIDENTS = ("coordinator_unresponsive", "z2m_offline", "zha_offline")
+
+
+def _device_counts(status: DeviceStatus) -> dict[str, dict[str, Any]]:
+    """Devices per state with their names; nothing without a present status."""
+    if status.reason is not None:
+        return {key: _missing("unavailable", status.reason) for key in DEVICE_COUNT_KEYS}
+    counts = {state: len(devices) for state, devices in status.devices.items()}
+    out = {
+        "devices_total": _value(
+            sum(counts.values()), provenance=["derived"], attributes={"counts": counts}
+        )
+    }
+    # Nothing known of any device: "0 offline" would claim that all are fine.
+    unknown_only = not counts[ONLINE] and not counts[OFFLINE] and counts["unknown"] > 0
+    for state, devices in status.devices.items():
+        if unknown_only and state in (ONLINE, OFFLINE):
+            found = _missing("insufficient_data", "no availability reported for any device")
+        else:
+            found = _value(
+                len(devices), provenance=["derived"], attributes={"devices": list(devices)}
+            )
+        out[f"devices_{state}"] = found
+    return out
+
+
+def _problems(status: DeviceStatus, incidents: list[str]) -> dict[str, dict[str, Any]]:
+    """``network_problem`` and ``communication_failure``; off only with a present status."""
+    failures = [kind for kind in incidents if kind in _FAILURE_INCIDENTS]
+    if status.all_offline:
+        failures.append("all_devices_offline")
+    problems = [*incidents, *(kind for kind in failures if kind not in incidents)]
+    out = {}
+    for key, causes in (("network_problem", problems), ("communication_failure", failures)):
+        common: dict[str, Any] = {"provenance": ["derived"], "attributes": {"causes": causes}}
+        if causes or status.reason is None:
+            out[key] = _value(bool(causes), **common)
+        else:
+            out[key] = _missing("unavailable", status.reason, **common)
+    return out
+
+
 def _network_state(
     last: Mapping[str, Any] | None, incidents: list[str], engine_period: str
 ) -> dict[str, dict[str, Any]]:
@@ -266,6 +315,12 @@ async def network_values(
             core, "routing/routers", {"instance_id": instance_id, "period": ENTITY_PERIOD}
         )
         out["bottleneck_routers"] = _bottlenecks(result, error)
+    if wanted & {*DEVICE_COUNT_KEYS, *PROBLEM_KEYS}:
+        # Last, after every wait: a device that changes meanwhile is not read as before.
+        incidents = [k for k in monitor.state(instance_id).incidents if k in _NETWORK_INCIDENTS]
+        status = device_status(core, instance_id)
+        found = {**_device_counts(status), **_problems(status, incidents)}
+        out.update({key: found[key] for key in found if key in wanted})
     return out
 
 

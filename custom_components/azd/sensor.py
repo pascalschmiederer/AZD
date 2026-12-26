@@ -1,8 +1,9 @@
 """AZD sensors.
 
 Per entry (network, ``AZD <instance>``): network state, conspicuous devices, response
-time and unanswered requests are enabled; retry rate (Z-Stack only) and bottleneck
-routers (needs the routing analysis on every refresh) are created disabled. Per device
+time, unanswered requests and the number of devices per availability are enabled; retry
+rate (Z-Stack only) and bottleneck routers (needs the routing analysis on every refresh)
+are created disabled. Per device
 chosen in the options: category, response time, unanswered requests and, for routers,
 router usage. Devices not chosen get no entity at all, so a large network does not
 fill the registry (Z. 387).
@@ -30,11 +31,13 @@ from . import AzdConfigEntry
 from .azd_core.automation.values import (
     CATEGORIES,
     CATEGORIES_WITHOUT_ANSWERS,
+    DEVICE_COUNT_KEYS,
     NETWORK_STATES,
     NETWORK_STATES_WITHOUT_ANSWERS,
 )
 from .azd_core.backend import Feature
-from .entity import AzdEntity, network_device, zigbee_device
+from .const import DOMAIN
+from .entity import AzdEntity, iso_time, network_device, zigbee_device
 from .hub import HUB_KEY
 from .values import AzdValues, entity_devices
 
@@ -72,6 +75,10 @@ NETWORK_SENSORS = (
         key="bottleneck_routers",
         state_class=SensorStateClass.MEASUREMENT,
         entity_registry_enabled_default=False,
+    ),
+    *(
+        AzdSensorDescription(key=key, state_class=SensorStateClass.MEASUREMENT)
+        for key in DEVICE_COUNT_KEYS
     ),
 )
 
@@ -134,7 +141,9 @@ async def async_setup_entry(
     core = hass.data[HUB_KEY].core
     answers = core.has_feature(instance, Feature.RESPONSE_TIMES)
     entities: list[AzdSensor] = [
-        AzdSensor(values, d, "network", f"{instance}_{d.key}", network_device(entry))
+        (DeviceCountSensor if d.key in DEVICE_COUNT_KEYS else AzdSensor)(
+            values, d, "network", f"{instance}_{d.key}", network_device(entry)
+        )
         for d in _offered(NETWORK_SENSORS, answers)
     ]
     registry = dr.async_get(hass)
@@ -169,3 +178,42 @@ class AzdSensor(AzdEntity, SensorEntity):
     def native_value(self) -> Any:
         """The value, ``None`` (unknown) when it is missing."""
         return self._raw_value
+
+
+class DeviceCountSensor(AzdSensor):
+    """Number of devices in one state, their names as attribute.
+
+    Unavailable while Zigbee2MQTT or ZHA is not reachable: the last number would claim
+    something nobody knows.
+    """
+
+    #: Up to hundreds of devices: too much for every row of the recorder.
+    _unrecorded_attributes = frozenset({"devices"})
+
+    def __init__(
+        self,
+        values: AzdValues,
+        description: AzdSensorDescription,
+        scope: str,
+        unique_id: str,
+        device: DeviceInfo | dr.DeviceEntry,
+    ) -> None:
+        super().__init__(values, description, scope, unique_id, device)
+        # The same in every language; Home Assistant numbers those of further networks.
+        self.entity_id = f"sensor.{DOMAIN}_{description.key}"
+
+    @property
+    def available(self) -> bool:
+        """Whether there is a present status of the devices."""
+        item = self._item
+        return super().available and item is not None and item.get("state") != "unavailable"
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        """The devices with readable times."""
+        attributes = super().extra_state_attributes
+        if attributes and "devices" in attributes:
+            attributes["devices"] = [
+                {**device, "since": iso_time(device["since"])} for device in attributes["devices"]
+            ]
+        return attributes

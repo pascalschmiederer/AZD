@@ -348,6 +348,24 @@
       "bottleneck_routers": {
         "name": "Bottleneck routers"
       },
+      "devices_total": {
+        "name": "Devices"
+      },
+      "devices_online": {
+        "name": "Devices online"
+      },
+      "devices_offline": {
+        "name": "Devices offline"
+      },
+      "devices_unknown": {
+        "name": "Devices with unknown status"
+      },
+      "devices_missing": {
+        "name": "Missing devices"
+      },
+      "devices_excluded": {
+        "name": "Excluded devices"
+      },
       "device_category": {
         "name": "AZD category",
         "state": {
@@ -372,6 +390,12 @@
     "binary_sensor": {
       "coordinator": {
         "name": "Coordinator reachable"
+      },
+      "network_problem": {
+        "name": "Network problem"
+      },
+      "communication_failure": {
+        "name": "Communication failure"
       }
     }
   },
@@ -453,6 +477,20 @@
         "period": {
           "name": "Period",
           "description": "Evaluated period ending now."
+        }
+      }
+    },
+    "confirm_missing": {
+      "name": "Confirm missing devices",
+      "description": "Forgets devices that AZD knew and that are gone from Zigbee2MQTT or ZHA (impact: none). They no longer count as missing. Needs administrator rights or an automation.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Instance",
+          "description": "AZD entry of the instance."
+        },
+        "ieee": {
+          "name": "IEEE address",
+          "description": "Only this device, e.g. 0x00124b0000000001. Without it all missing devices."
         }
       }
     }

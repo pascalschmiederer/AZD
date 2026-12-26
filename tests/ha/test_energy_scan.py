@@ -129,6 +129,7 @@ async def test_supervisor_way_scans_and_restarts_the_add_on(
             "export",
             "test_device",
             "test_network",
+            "confirm_missing",
         }
         await async_stop_hub(hass)
     await coordinator.stop()

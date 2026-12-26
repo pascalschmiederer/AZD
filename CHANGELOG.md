@@ -6,6 +6,14 @@ All notable changes to AZD for users. The format follows [Keep a Changelog](http
 
 ## [Unreleased]
 
+## [1.0.0-beta.19] - 2026-12-26
+
+### Added
+
+- **Home Assistant:** eight new entities per network, active by default: number of devices in total, online, offline, unknown, missing and excluded, each with the names and IEEE addresses of the devices, plus "Network problem" and "Communication failure". Online and offline come from Zigbee2MQTT or ZHA; AZD sends nothing for this. If Zigbee2MQTT or ZHA itself fails, no device is called offline because of it.
+- **Missing devices:** AZD remembers the known devices from this update on and reports one that is gone from Zigbee2MQTT or ZHA without you having removed it. The new action `azd.confirm_missing` takes such devices off the list. With ZHA this needs the extended diagnosis.
+- **Excluding devices** works through the diagnosis profile, for example "Light behind a wall switch". See [entities](docs/INSTALLATION_HA.md#entities-actions-and-notifications).
+
 ## [1.0.0-beta.18] - 2026-12-26
 
 ### Added

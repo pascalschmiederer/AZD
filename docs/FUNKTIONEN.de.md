@@ -179,8 +179,8 @@ Administratoren installieren, aktualisieren und entfernen ihn unter **Einstellun
 
 ## Home Assistant
 
-- **Entitäten:** je Instanz wenige Diagnose-Entitäten (Netzzustand, Coordinator erreichbar, auffällige Geräte, Antwortzeit, unbeantwortete Anfragen; Retries und Engpass-Router deaktiviert), Geräte-Entitäten nur für bis zu 20 ausdrücklich gewählte Geräte.
-- **Aktionen** für Automationen: `azd.test_device`, `azd.test_network`, `azd.evaluate` und `azd.export`.
+- **Entitäten:** je Instanz wenige Diagnose-Entitäten (Netzzustand, Coordinator erreichbar, auffällige Geräte, Antwortzeit, unbeantwortete Anfragen, Geräte online, offline, verschwunden und ausgeschlossen, Netzwerkproblem, Kommunikationsausfall; Retries und Engpass-Router deaktiviert), Geräte-Entitäten nur für bis zu 20 ausdrücklich gewählte Geräte.
+- **Aktionen** für Automationen: `azd.test_device`, `azd.test_network`, `azd.evaluate`, `azd.export` und `azd.confirm_missing`.
 - **Ereignisse:** jedes Diagnoseereignis als `azd_event`; wichtige Ereignisse (Störungen, Neustarts, Datenlücken, geplante Unterbrechungen) zusätzlich im Logbuch.
 - **Benachrichtigungen:** zusammengefasst mit Ruhezeit je Ereignistyp (bleibt über Neustarts erhalten) als `azd_notification` und als Benachrichtigung in Home Assistant; Reparaturen-Hinweise für offene Infrastrukturprobleme.
 

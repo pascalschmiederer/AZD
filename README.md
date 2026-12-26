@@ -20,7 +20,7 @@ Why AZD exists: [the idea behind it](docs/WARUM_AZD.md).
 - **Network map:** A moving map with coordinator, routers and end devices, observed routes, weak links and earlier routes.
 - **Radio analysis:** Energy scan of all 16 Zigbee channels with Wi-Fi overlap and stored measurements to compare.
 - **Tests at the push of a button:** Query one device, all routers, or a battery device when it wakes up, with response time and error code.
-- **Home Assistant:** Diagnostic entities, actions for automations, events, logbook entries and summarised notifications with quiet times.
+- **Home Assistant:** Diagnostic entities, including which devices are online, offline or missing, actions for automations, events, logbook entries and summarised notifications with quiet times.
 - **With ZHA (experimental):** Devices, outages, signal values, network map and history of a ZHA network, read only. [What works and what doesn't](docs/ZHA.md).
 - **Export and capture:** A pseudonymized export of the diagnostic data for a bug report or as a test dataset, with a preview before the download. A capture records everything that happens during a period, so a fault can be replayed later exactly as it happened.
 - **On phones:** A layout of its own with a bar at the bottom; all other pages sit behind "More".

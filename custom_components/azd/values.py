@@ -4,7 +4,8 @@ One ``DataUpdateCoordinator`` per config entry reads the network values and the 
 of the devices chosen in the options from the core (``azd_core.automation.values``).
 Only the values of enabled entities are computed: a disabled entity does not listen,
 so its key is not in ``async_contexts()``. The values refresh every
-``ENTITY_UPDATE_INTERVAL_S`` and shortly after each diagnosis run of the instance.
+``ENTITY_UPDATE_INTERVAL_S``, shortly after each diagnosis run of the instance and when a
+device goes offline, comes back or is gone.
 The first values come at once (state and coordinator need no history); the metric
 values follow as soon as the history database is open, not only at the next interval.
 """
@@ -78,7 +79,10 @@ class AzdValues(DataUpdateCoordinator[dict[str, Any]]):
         self._unsubscribe = (
             core.subscribe_updates(self._on_update),
             core.services.events.subscribe(self._on_event),
+            core.outages.subscribe(self._on_availability),
         )
+        #: A refresh is waiting for its turn: many devices may change at once.
+        self._requested = False
 
         self._first: asyncio.Task[None] | None = None
 
@@ -119,6 +123,17 @@ class AzdValues(DataUpdateCoordinator[dict[str, Any]]):
         if event.instance_id == self.instance_id and event.type in _REFRESH_EVENTS:
             self.hass.async_create_task(self.async_request_refresh(), eager_start=False)
 
+    @callback
+    def _on_availability(self, instance_id: str) -> None:
+        if instance_id != self.instance_id or self._requested:
+            return
+        self._requested = True
+        self.hass.async_create_task(self._refresh_once(), eager_start=False)
+
+    async def _refresh_once(self) -> None:
+        self._requested = False
+        await self.async_request_refresh()
+
     async def _async_update_data(self) -> dict[str, Any]:
         contexts: set[Context] = {c for c in self.async_contexts() if isinstance(c, tuple)}
         network_keys = {key for scope, key in contexts if scope == "network"}
@@ -127,11 +142,13 @@ class AzdValues(DataUpdateCoordinator[dict[str, Any]]):
             if scope != "network":
                 per_device.setdefault(scope, set()).add(key)
         data: dict[str, Any] = {"network": {}, "devices": {}}
-        if network_keys:
-            data["network"] = await network_values(self.core, self.instance_id, network_keys)
         keys = set().union(*per_device.values()) if per_device else set()
         if per_device:
             data["devices"] = await device_values(
                 self.core, self.instance_id, sorted(per_device), keys
             )
+        if network_keys:
+            # Last: Home Assistant drops a request for a refresh while one is running, so
+            # the state of the devices must be the one at its end.
+            data["network"] = await network_values(self.core, self.instance_id, network_keys)
         return data

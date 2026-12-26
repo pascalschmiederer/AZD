@@ -179,8 +179,8 @@ Administrators install, update and remove it under **Settings → Collector** wi
 
 ## Home Assistant
 
-- **Entities:** a few diagnostic entities per instance (network state, coordinator reachable, conspicuous devices, response time, unanswered requests; retries and bottleneck routers disabled), device entities only for up to 20 explicitly chosen devices.
-- **Actions** for automations: `azd.test_device`, `azd.test_network`, `azd.evaluate` and `azd.export`.
+- **Entities:** a few diagnostic entities per instance (network state, coordinator reachable, conspicuous devices, response time, unanswered requests, devices online, offline, missing and excluded, network problem, communication failure; retries and bottleneck routers disabled), device entities only for up to 20 explicitly chosen devices.
+- **Actions** for automations: `azd.test_device`, `azd.test_network`, `azd.evaluate`, `azd.export` and `azd.confirm_missing`.
 - **Events:** every diagnostic event as `azd_event`; important events (disturbances, restarts, data gaps, planned interruptions) also in the logbook.
 - **Notifications:** summarised with a cool-down per event type (kept across restarts) as `azd_notification` and as a Home Assistant notification; repair issues for open infrastructure problems.
 

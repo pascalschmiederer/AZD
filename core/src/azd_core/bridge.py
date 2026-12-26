@@ -133,6 +133,18 @@ def coordinator_release(meta: Mapping[str, Any]) -> str | None:
     return None
 
 
+def removed_device(payload: bytes) -> str | None:
+    """Name or IEEE address in a successful ``bridge/response/device/remove``."""
+    try:
+        answer = _json(payload, MAX_SMALL_PAYLOAD)
+    except OverflowError:
+        return None
+    if not isinstance(answer, Mapping) or answer.get("status") != "ok":
+        return None
+    data = answer.get("data")
+    return _text(data.get("id")) if isinstance(data, Mapping) else None
+
+
 def _json(payload: bytes, limit: int) -> object:
     """Decoded JSON, or the text itself for plain payloads; ``None`` if unusable."""
     if len(payload) > limit:

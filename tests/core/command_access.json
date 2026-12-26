@@ -1,4 +1,9 @@
 {
+ "availability/confirm_missing": [
+  "action",
+  "write",
+  "none"
+ ],
  "binding/list": [
   "query",
   "read",

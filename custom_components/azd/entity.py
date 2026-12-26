@@ -156,7 +156,7 @@ class OwnDevices:
                 devices.async_update_device(own.id, name=name)
 
 
-def _iso(ms: Any) -> str | None:
+def iso_time(ms: Any) -> str | None:
     if not isinstance(ms, int):
         return None
     return datetime.fromtimestamp(ms / 1000, UTC).isoformat()
@@ -209,9 +209,9 @@ class AzdEntity(CoordinatorEntity[AzdValues]):
         attributes: dict[str, Any] = {
             "period": item.get("period"),
             "provenance": item.get("provenance"),
-            "observed_at": _iso(item.get("observed_at")),
-            "period_start": _iso(item.get("start")),
-            "period_end": _iso(item.get("end")),
+            "observed_at": iso_time(item.get("observed_at")),
+            "period_start": iso_time(item.get("start")),
+            "period_end": iso_time(item.get("end")),
         }
         if item.get("unit"):
             attributes["source_unit"] = item["unit"]
