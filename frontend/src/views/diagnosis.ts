@@ -1,5 +1,5 @@
-// Diagnosis: verdict of the network, the stops ("Geräte", "Relais/
-// Router", "Coordinator bis HA"), the devices sorted by their
+// Diagnosis: verdict of the network, the stops ("Geräte",
+// "Router", "Coordinator bis HA"), the devices sorted by their
 // rating and the diagnosis of one device as side panel or bottom sheet.
 // Every rating comes from diagnostics/evaluate of the core; this view only shows it,
 // short: verdict, cause in one sentence, only the values that carry it.
@@ -471,7 +471,7 @@ export class AzdDiagnosis extends SafeElement {
         const { i18n } = this.ctx;
         const route: Route = { view: "diagnosis", stop: "devices" };
         const routersRoute: Route = { view: "diagnosis", stop: "routers" };
-        // Line of the stop "Relais/Router": routers with traffic and bottlenecks.
+        // Line of the stop "Router": routers with traffic and bottlenecks.
         const states = instances.map((i) =>
             this.watch(
                 this.ctx.store.query<RoutersResult>("routing/routers", { instance_id: i.id, period: this.period }),

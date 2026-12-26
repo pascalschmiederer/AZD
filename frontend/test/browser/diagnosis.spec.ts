@@ -201,7 +201,7 @@ test("change the profile in the panel and see the new rating at once (A7.33, A7.
     await sheet(page).getByText("Grenzwerte und Profil").click();
     // Assignment and its reason are visible.
     await expect(sheet(page).locator("[data-assign]")).toContainText(
-        "Rückfall: Router, weil es ein Router ohne eindeutige Kategorie ist",
+        "Fallback: Router, weil es ein Router ohne eindeutige Kategorie ist",
     );
     // An empty field shows what it inherits and from where.
     await sheet(page).locator('details[data-group="response_time"] > summary').click();

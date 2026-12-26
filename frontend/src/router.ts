@@ -24,7 +24,7 @@ export type TasksTab = "running" | "history";
 /** Tabs of the device page: diagnosis first, then its history, management (bindings, details) last. */
 export type DeviceTab = "diagnosis" | "history" | "manage";
 const DEVICE_TABS: readonly DeviceTab[] = ["history", "manage"];
-/** Stops of the diagnosis: "Geräte", "Relais/Router", "Coordinator bis HA". */
+/** Stops of the diagnosis: "Geräte", "Router", "Coordinator bis HA". */
 export type DiagnosisStop = "devices" | "routers" | "coordinator";
 
 /**

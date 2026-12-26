@@ -127,7 +127,7 @@ test("routing reasons carry the values the core sends (T-008 codes, review)", ()
         values: { typical: 4, mean: 3.6, n: 50 },
         reference: { max_hops: 3 },
     });
-    assert.match(reasonSentence(de, far, ""), /^Weiter Weg: meist 4/);
+    assert.match(reasonSentence(de, far, ""), /^Lange Route: meist 4/);
     for (const code of ["route_flapping", "path_varies", "slow_route", "behind_weak_relay"]) {
         const text = reasonSentence(de, reason({ code, severity: "info", values: { relay_name: "Atelier" } }), "");
         assert.ok(!text.includes(code), `${code}: ${text}`);
@@ -145,7 +145,7 @@ test("list, panel and device page name the same hints: rating and coordinator, e
     const device = rated("insufficient", [tooFew, weak]);
     assert.deepEqual(hintTitles(de, device, ["weak_signal", "link_retries"]), [
         "Schwaches Signal",
-        "Coordinator-Wiederholungen",
+        "Coordinator-Retries",
     ]);
     assert.equal(deviceStatus(device, []), "hint");
     // Too few values alone is no hint and no status.

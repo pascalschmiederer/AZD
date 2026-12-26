@@ -93,7 +93,7 @@ test("tab Verlauf: entries of every kind with time, link to the test, nothing se
         "Online gemeldet",
         "Gerätetest",
         "Bewertung geändert",
-        "Weg geändert",
+        "Route geändert",
         "Parent gewechselt",
         "Im Netz angemeldet",
         "Routertest",
@@ -106,7 +106,7 @@ test("tab Verlauf: entries of every kind with time, link to the test, nothing se
     await expect(items.nth(4)).toContainText("Vorher Küche Decke, jetzt Werkstatt Bewegung");
     await expect(items.nth(5)).toContainText("Über Werkstatt Bewegung");
     await expect(items.nth(6)).toContainText(
-        "Nicht bestanden: 0 von 3 Antworten · Der Coordinator kennt keinen Weg zum Gerät",
+        "Nicht bestanden: 0 von 3 Antworten · Der Coordinator kennt keine Route zum Gerät",
     );
     for (const item of await items.all()) await expect(item.locator("time")).toBeVisible();
     await axe(page);
@@ -116,7 +116,7 @@ test("tab Verlauf: entries of every kind with time, link to the test, nothing se
     await expect(history(page).locator("[data-joins-partial]")).toHaveCount(0);
     await page.locator("azd-app .periods button[data-period='7d']").click();
     await expect(items).toHaveCount(7);
-    await expect(history(page).locator("[data-joins-partial]")).toHaveText("Anmeldungen nur für die letzten 2 Tage.");
+    await expect(history(page).locator("[data-joins-partial]")).toHaveText("Joins nur für die letzten 2 Tage.");
     // The test entry leads to its result.
     await items.nth(1).getByRole("link", { name: "Ergebnis ansehen" }).click();
     await expect(page).toHaveURL(/\/azd\/tests\/t-hist-1/);

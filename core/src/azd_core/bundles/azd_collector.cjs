@@ -2403,7 +2403,7 @@ function tablePage(body, lqi) {
 __name(tablePage, "tablePage");
 
 // src/version.ts
-var VERSION = "1.0.0-beta.11";
+var VERSION = "1.0.0-beta.12";
 
 // src/index.ts
 var EVENTS_TOPIC = "bridge/azd/events";

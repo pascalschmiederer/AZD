@@ -22,9 +22,9 @@ In Home Assistant erscheint AZD als Seitenleisteneintrag **Zigbee-Diagnose** (`/
 |---|---|
 | Übersicht | Zustand des Netzes auf einen Blick |
 | Geräte | Geräteliste, Gruppen, Bindings, Gerätedetail |
-| Diagnose | Gesamturteil und Geräte nach Bewertung; Stopps „Geräte“, „Relais/Router“ und „Coordinator bis HA“ |
-| Router | Direkteinstieg in den Stopp „Relais/Router“ |
-| Netzwerkkarte | Coordinator, Router und Endgeräte mit Verbindungen |
+| Diagnose | Gesamturteil und Geräte nach Bewertung; Stopps „Geräte“, „Router“ und „Coordinator bis HA“ |
+| Router | Direkteinstieg in den Stopp „Router“ |
+| Netzwerkkarte | Coordinator, Router und End Devices mit Verbindungen |
 | Funkanalyse | Energy Scan und Kanalempfehlung |
 | Tests | Aktive Tests von Geräten und Routern |
 | Aufgaben | Laufende, wartende und beendete Aufgaben |
@@ -39,7 +39,7 @@ In Home Assistant erscheint AZD als Seitenleisteneintrag **Zigbee-Diagnose** (`/
 ## Übersicht
 
 - **Statusband** mit Tatsachen: „Kritisch“ und „Beobachten“ führen direkt zur gefilterten Geräteliste der Diagnose. Fehlt der Sammler, verlinkt ein Hinweis in **Einstellungen → Sammler**.
-- **Kennzahlkarten:** Antwortzeit (Median und p95), unbeantwortete Anfragen, Wiederholungen je Anfrage und „Stabil seit“, daneben das Antwortzeitdiagramm. Fehlende Werte stehen mit Grund da. Ist das Netz gerade gestört, nennt „Stabil seit“, was offen ist und seit wann, etwa „2 Geräte mit Warnung, 1 kritisch · seit 13:52“ oder „Coordinator reagiert nicht · seit 13:52“; ein Klick führt zur Diagnose, gefiltert auf die Stufe, bzw. zu „Coordinator bis HA“.
+- **Kennzahlkarten:** Antwortzeit (Median und p95), unbeantwortete Anfragen, Retries je Anfrage und „Stabil seit“, daneben das Antwortzeitdiagramm. Fehlende Werte stehen mit Grund da. Ist das Netz gerade gestört, nennt „Stabil seit“, was offen ist und seit wann, etwa „2 Geräte mit Warnung, 1 kritisch · seit 13:52“ oder „Coordinator reagiert nicht · seit 13:52“; ein Klick führt zur Diagnose, gefiltert auf die Stufe, bzw. zu „Coordinator bis HA“.
 - **Infrastruktur je Instanz:** Zustand von MQTT, Zigbee2MQTT, Datenerfassung (Sammler) und Datenbank. Bekommt AZD gerade keine Daten, heißt das „Keine Daten“; die Geräte gelten dann nicht als ausgefallen.
 - **Weitere Karten**, sobald es Daten dafür gibt: „Aktive Router“ und „Funkkanäle“ (nach dem ersten Energy Scan).
 
@@ -50,7 +50,7 @@ Die Übersicht löst nichts aus.
 - **Geräteliste** mit Suche, Filtern (Verfügbarkeit, Typ, Bereich aus Home Assistant, Diagnose) und Sortierung, standardmäßig nach der Diagnose. „Signal (LQI)“ und „Zuletzt gesehen“ sind wählbare Spalten, standardmäßig ausgeblendet; die Wahl merkt sich der Browser. Weitere Reiter: Gruppen und Bindings.
 - **Gerätedetail**, im Kopf mit Verfügbarkeit, Typ, Stromquelle und „Batterie schwach“; ist die Diagnose nicht unauffällig, steht dort zuerst ein Chip „Kritisch“, „Warnung“, „Beobachten“ oder „Hinweis“, der per Klick zum Grund im Reiter „Diagnose“ springt:
   - Reiter **Diagnose:** Urteil mit allen weiteren Gründen und Hinweisen, auch denen des Coordinators (ZeroStack), wie in der Diagnoseliste und ihrem Seitenbereich; dazu Kennzahlen (auch zur Verfügbarkeit), Antwortzeitdiagramm und der Abschnitt **Route** (siehe [Routing](#routing)).
-  - Reiter **Verlauf:** was mit dem Gerät im gewählten Zeitraum passiert ist, neueste zuerst und jeweils mit Zeit: Wechsel der Bewertung, Wege und Parents, Anmeldungen im Netz, Tests mit Ergebnis (mit Link zum Ergebnis), die letzte Online-/Offline-Meldung von Zigbee2MQTT und die übrigen Ereignisse des Geräts. Alles stammt aus vorhandenen Daten; gesendet wird nichts. Anmeldungen reichen höchstens 2 Tage zurück.
+  - Reiter **Verlauf:** was mit dem Gerät im gewählten Zeitraum passiert ist, neueste zuerst und jeweils mit Zeit: Wechsel der Bewertung, Routen und Parents, Joins, Tests mit Ergebnis (mit Link zum Ergebnis), die letzte Online-/Offline-Meldung von Zigbee2MQTT und die übrigen Ereignisse des Geräts. Alles stammt aus vorhandenen Daten; gesendet wird nichts. Joins reichen höchstens 2 Tage zurück.
   - Reiter **Verwaltung:** „Vom Gerät abrufen“ (fragt das Gerät nur auf Klick; Batteriegeräte sofort und, wenn sie schlafen, beim nächsten Aufwachen) und „Test starten“ (passender Test für das Gerät), dazu Bindings, Reporting, Inventarfelder mit Herkunft samt installierter Firmware-Version, Adressen und Gruppen, alles nur zur Anzeige.
 - „Auf Karte zeigen“ öffnet die Netzwerkkarte mit diesem Gerät.
 
@@ -59,7 +59,7 @@ Die Übersicht löst nichts aus.
 Die Diagnose-Engine im Core bewertet jedes Gerät als **Kritisch**, **Warnung**, **Beobachten**, **Unauffällig** oder **Zu wenig Daten**, jeweils mit Gründen samt Messwert, Grenzwert und Zeitraum. Die Oberfläche bewertet nichts selbst.
 
 - **Stopp „Geräte“:** Gesamturteil für den gewählten Zeitraum, darunter die Geräte nach Bewertung: Handlungsbedarf oben, unauffällige Geräte eingeklappt; die Suche findet auch diese. Weitere Gründe und Hinweise stehen in der Zeile hinter „Außerdem:“. Ein Klick öffnet die Diagnose des Geräts als Seitenbereich, mobil als Bottom-Sheet, mit Urteil und Ursache in einem Satz. Der Ursachensatz nennt die Messwerte; die Grenzwerte des Profils, an denen gemessen wurde, stehen nur hier im Seitenbereich (auf der Geräteseite über „Details und Grenzwerte“), darunter unter „Grenzwerte und Profil“ die einstellbaren Werte. Er schließt über das X, mit Esc oder per Klick daneben (auch über einem anderen Gerät der Liste: Dieser Klick schließt nur, erst der nächste öffnet ein anderes Gerät); beim Markieren von Text oder Ziehen bleibt er offen, und der Fokus kehrt zum Eintrag zurück, der ihn geöffnet hat. Ebenso der Seitenbereich, den die Geräteseite öffnet. Eine gefilterte Liste bleibt dahinter gefiltert, auch per Direktlink.
-- **Routensuchen** rechnet die Diagnose aus der Antwortzeit heraus. Nach einem Neustart von Zigbee2MQTT oder Coordinator gilt eine Einschwingzeit; währenddessen zeigt AZD die Bewertung von vor dem Neustart, gekennzeichnet als „vor dem Neustart“, und meldet daraus nichts neu. Ein Neustart nur des Sammlers löst keine Einschwingzeit aus. Aus `bridge/health` und `bridge/event` liest AZD nur Neuanmeldungen, Adresswechsel, stille Router und gescheiterte Kopplungen.
+- **Route Discoveries** rechnet die Diagnose aus der Antwortzeit heraus. Nach einem Neustart von Zigbee2MQTT oder Coordinator gilt eine Einschwingzeit; währenddessen zeigt AZD die Bewertung von vor dem Neustart, gekennzeichnet als „vor dem Neustart“, und meldet daraus nichts neu. Ein Neustart nur des Sammlers löst keine Einschwingzeit aus. Aus `bridge/health` und `bridge/event` liest AZD nur Rejoins, Adresswechsel, stille Router und gescheiterte Pairings.
 - **Hintergrundbewertung** alle 5 Minuten. Ein Wechsel der Stufe wird erst nach zwei gleichen Auswertungen als Ereignis gemeldet; daraus folgt auch „stabil seit“.
 
 ### Diagnoseprofile
@@ -67,7 +67,7 @@ Die Diagnose-Engine im Core bewertet jedes Gerät als **Kritisch**, **Warnung**,
 Unter **Einstellungen → Diagnoseprofile** (nur Administratoren ändern):
 
 - globale Werte, Werte je Instanz und Diagnoseprofile bearbeiten;
-- eigene Profile anlegen, zuweisen und löschen; Standard- und Rückfallprofile werden aus den Inventarmerkmalen automatisch zugeordnet;
+- eigene Profile anlegen, zuweisen und löschen; Standard- und Fallback-Profile werden aus den Inventarmerkmalen automatisch zugeordnet;
 - je Gerät Profil, eigene Grenzen und ausgeschlossene Warnungen setzen;
 - Vorschläge aus der eigenen Historie übernehmen.
 
@@ -75,8 +75,8 @@ Ein leeres Feld zeigt, welchen Wert es von wo erbt (Standard → global → Inst
 
 ### Routing
 
-- **Stopp „Relais/Router“** (eigener Navigationseintrag „Router“): je Router die Geräte, die über ihn senden, mit Anteil, Abhängigkeit, Engpass und kritischer Abhängigkeit. Bezugsgröße sind die Geräte mit Pfaddaten. Router ohne beobachteten Verkehr stehen getrennt und nie als „routet nicht“. Hängt ein Endgerät nur an einem Parent, ist das ein Hinweis, kein Befund.
-- **Abschnitt „Route“ im Gerätedetail:** die ganze Route Gerät → Parent → Relais → Coordinator mit Quelle, Alter und Verlässlichkeit je Abschnitt. Ohne Route Record stehen unbekannte Hops statt erfundener Relais; ein nur geschätzter Parent erscheint als „vermutet“. Darunter der Verlauf der Relaisketten als Zeitleiste, der Last Hop am Coordinator je Minute, Kacheln zu Ketten, Wechseln, Hops und längster Phase sowie die letzten Wechsel. Bei häufigen Wechseln springt die Ansicht mit Begründung auf 2 h.
+- **Stopp „Router“** (eigener Navigationseintrag „Router“): je Router die Geräte, die über ihn senden, mit Anteil, Abhängigkeit, Engpass und kritischer Abhängigkeit. Bezugsgröße sind die Geräte mit Routendaten. Router ohne beobachteten Verkehr stehen getrennt und nie als „routet nicht“. Hängt ein End Device nur an einem Parent, ist das ein Hinweis, kein Befund.
+- **Abschnitt „Route zum Coordinator“ im Gerätedetail:** die ganze Route Gerät → Parent → Router → Coordinator mit Quelle, Alter und Verlässlichkeit je Abschnitt. Ohne Route Record stehen unbekannte Hops statt erfundener Router; ein nur geschätzter Parent erscheint als „vermutet“. Darunter der Verlauf der Routen als Zeitleiste, der Last Hop am Coordinator je Minute, Kacheln zu Routen, Wechseln, Hops und längster Phase sowie die letzten Wechsel. Bei häufigen Wechseln springt die Ansicht mit Begründung auf 2 h.
 
 ### Coordinator bis HA
 
@@ -94,12 +94,12 @@ Der Stopp **„Coordinator bis HA“** zeigt:
 
 AZD merkt sich die Firmware des Coordinators (Revision und Release aus `bridge/info`). Wechselt sie, entsteht genau ein Ereignis **„Firmware gewechselt“** mit alter und neuer Version, auch wenn AZD zwischendurch neu startet oder beim Update gar nicht lief. In den Antwortzeit-Diagrammen markiert eine senkrechte Linie den Zeitpunkt.
 
-Die Karte **„Firmware-Vergleich“** am Stopp „Coordinator bis HA“ stellt zwei gleich lange Zeiträume vor und nach dem Update gegenüber (6 Stunden bis 14 Tage, ein Zeitpunkt genügt: der erkannte Wechsel oder „Update am“; „Nachher“ beginnt 30 Minuten nach dem Update). Verglichen werden Antwortzeit (Median und p95), unbeantwortete Anfragen, Wiederholungen, verlorene Berichte, Rejoins, Routingänderungen und Störungen im Netz, bei ZeroStack zusätzlich Funk-Wiederholungen und fehlende Bestätigungen. Alles als Anteil oder je Tag, nicht als Summe, mit Abweichung in Einheit und Prozent und der Bewertung „besser“, „schlechter“ oder „gleich“. Bei zu wenig Daten steht „zu wenig Daten“ statt einer Bewertung, Werte, die der Adapter nicht liefert, heißen „nicht verfügbar“. Der Vergleich nutzt nur schon erfasste Daten und sendet nichts ins Netz.
+Die Karte **„Firmware-Vergleich“** am Stopp „Coordinator bis HA“ stellt zwei gleich lange Zeiträume vor und nach dem Update gegenüber (6 Stunden bis 14 Tage, ein Zeitpunkt genügt: der erkannte Wechsel oder „Update am“; „Nachher“ beginnt 30 Minuten nach dem Update). Verglichen werden Antwortzeit (Median und p95), unbeantwortete Anfragen, Retries, verlorene Berichte, Rejoins, Routenwechsel und Störungen im Netz, bei ZeroStack zusätzlich Funk-Retries und fehlende ACKs. Alles als Anteil oder je Tag, nicht als Summe, mit Abweichung in Einheit und Prozent und der Bewertung „besser“, „schlechter“ oder „gleich“. Bei zu wenig Daten steht „zu wenig Daten“ statt einer Bewertung, Werte, die der Adapter nicht liefert, heißen „nicht verfügbar“. Der Vergleich nutzt nur schon erfasste Daten und sendet nichts ins Netz.
 
 ## Netzwerkkarte
 
-- Coordinator, Router und Endgeräte mit Verbindungen aus Nachbartabellen, beobachteten Wegen und früheren Routen; Legende (unter der Karte, sie verdeckt keinen Knoten), Suche, Filter (blenden Geräte samt Verbindungen aus; die Suche hebt nur hervor) und der Weg eines gewählten Geräts zum Coordinator; ein gewähltes Gerät führt zu Diagnose, Geräteseite und „In Home Assistant öffnen“. Ein Klick auf eine leere Stelle der Karte oder Esc hebt die Auswahl auf; Verschieben der Karte nicht.
-- Die Karte ist ein bewegliches Kräftemodell: Verbindungen ziehen wie Federn, Endgeräte bündeln sich um ihren Router. Jeder Router hängt an dem Router (oder Coordinator), über den seine Nachrichten laufen; fehlt ein beobachteter Weg, zählt die beste Verbindung in Richtung Coordinator. So bildet jeder Zweig eine Gruppe. Mögliche Verbindungen neben diesen Hauptwegen sind blasser gezeichnet. Nach dem ersten Öffnen schwingt sie kurz ein und behält diese Ruhelage; beim Ziehen schwingen die Nachbarn mit, der abgelegte Knoten bleibt gepinnt. Auf Touch-Geräten: Tippen wählt, ein Finger verschiebt, zwei Finger zoomen; kommt beim Ziehen ein zweiter Finger dazu, kehrt der Knoten an seinen Platz zurück. Bei reduzierter Bewegung (Systemeinstellung) erscheint die Ruhelage ohne Animation. Das Layout speichert der Core je Instanz.
+- Coordinator, Router und End Devices mit Verbindungen aus Neighbor Tables, beobachteten und früheren Routen; Legende (unter der Karte, sie verdeckt keinen Knoten), Suche, Filter (blenden Geräte samt Verbindungen aus; die Suche hebt nur hervor) und die Route eines gewählten Geräts zum Coordinator; ein gewähltes Gerät führt zu Diagnose, Geräteseite und „In Home Assistant öffnen“. Ein Klick auf eine leere Stelle der Karte oder Esc hebt die Auswahl auf; Verschieben der Karte nicht.
+- Die Karte ist ein bewegliches Kräftemodell: Verbindungen ziehen wie Federn, End Devices bündeln sich um ihren Router. Jeder Router hängt an dem Router (oder Coordinator), über den seine Nachrichten laufen; fehlt eine beobachtete Route, zählt die beste Verbindung in Richtung Coordinator. So bildet jeder Zweig eine Gruppe. Mögliche Verbindungen neben diesen Hauptverbindungen sind blasser gezeichnet. Nach dem ersten Öffnen schwingt sie kurz ein und behält diese Ruhelage; beim Ziehen schwingen die Nachbarn mit, der abgelegte Knoten bleibt gepinnt. Auf Touch-Geräten: Tippen wählt, ein Finger verschiebt, zwei Finger zoomen; kommt beim Ziehen ein zweiter Finger dazu, kehrt der Knoten an seinen Platz zurück. Bei reduzierter Bewegung (Systemeinstellung) erscheint die Ruhelage ohne Animation. Das Layout speichert der Core je Instanz.
 - Öffnen sendet nie etwas. **„Aktualisieren“** (nur Administratoren, frühestens alle 10 Minuten) fragt die Router nacheinander als Aufgabe ab. Mit einem aktuellen Sammler fragt AZD über dessen Abfragekanal Router für Router (dieselben Anfragen wie die Netzwerkkarte von Zigbee2MQTT): Karte und Aufgabe zählen „Router x von y“ mit, und jede Tabelle erscheint sofort. Ohne ihn fragt AZD die Netzwerkkarte von Zigbee2MQTT an. Der Hinweis davor nennt die Zahl der Router und die Wartegrenze des Scans aus dem Core (meist dauert er einige Sekunden je Router, z. B. 30 Router in rund 4 Minuten). Zigbee2MQTT meldet dabei keinen Zwischenstand je Router; Karte und Aufgabe sagen das, statt bei „0 von n“ stehen zu bleiben, und die Karte kommt am Ende auf einmal.
 - Für Dashboards gibt es die Lovelace-Karte `custom:azd-network-map-card` ohne manuell angelegte Ressource ([INSTALLATION_HA.md](INSTALLATION_HA.de.md#lovelace-karte-zigbee-netzwerkkarte)).
 
@@ -111,7 +111,7 @@ Nach einmaliger Einrichtung einer Management-Schnittstelle (Zigbee2MQTT-Add-on �
 
 - Die Seite **„Tests“** fragt auf Klick ein Gerät, alle Router oder einzeln ausgewählte Router mehrfach ab. Das Gerät wählst du für jede Testart in derselben Liste mit Suche. Sie zeigt, wie lange eine Abfrage schon wartet, und je Abfrage Antwortzeit oder Fehlercode (z. B. `NWK_NO_ROUTE (0xcd)` mit Erklärung und „vermutlich offline“), Median, Langsamste und die Bewertung nach dem Profil des Geräts.
 - **Batteriegeräte** bekommen einen Wake-up-Test: Er wartet ohne Funk auf das Aufwachen und fragt dann sofort, mit Warteschlange und Abbrechen.
-- Dazu ein **Ende-zu-Ende-Test** über den Router nahe am Coordinator, **„Routing-Tabellen abfragen“** auf Knopfdruck, **Fehlercodes je Gerät** der letzten 7 Tage und **Hintergrundprüfungen** einzelner Router in großem Abstand (standardmäßig aus, nie während anderer Aufgaben).
+- Dazu ein **Ende-zu-Ende-Test** über den Router nahe am Coordinator, **„Routing Tables abfragen“** auf Knopfdruck, **Fehlercodes je Gerät** der letzten 7 Tage und **Hintergrundprüfungen** einzelner Router in großem Abstand (standardmäßig aus, nie während anderer Aufgaben).
 - Ohne Abfragekanal des Sammlers (siehe unten) wird über `<gerät>/get` von Zigbee2MQTT gefragt; die reine Funkzeit gibt es nur mit Sammler.
 - **Geräte ohne abrufbaren Wert** (z. B. reine Repeater) bekommen stattdessen eine Grundabfrage: dieselbe kleine Leseabfrage von `genBasic`/`zclVersion`, mit der Zigbee2MQTT die Verfügbarkeit prüft. Zigbee2MQTT schickt dazu keine Antwortnachricht, deshalb kommt die Antwortzeit vom Sammler. Ohne Sammler lassen sich diese Geräte nicht testen; die Seite sagt das.
 - **Abfragekanal des Sammlers:** Mit einem aktuellen Sammler schicken Gerätetest, Router-Test und Hintergrundprüfung jede Abfrage mit eigener Anfrage-ID über den Sammler, und nur seine Antwort auf genau diese Anfrage zählt. Normale Gerätemeldungen, Verfügbarkeitsprüfungen von Zigbee2MQTT und zwischengespeicherte Zustände können nicht mehr als Antwort gelten. Der Sammler liest dabei nur `genBasic`/`zclVersion`, eine Abfrage nach der anderen. Mit älterem oder ohne Sammler bleibt der bisherige Weg, und das Ergebnis zeigt „Fallback“. Antwortet der Sammler in einem Test einmal gar nicht, fragt der Test für den Rest über den bisherigen Weg und sagt das. Wake-up- und Ende-zu-Ende-Test nutzen weiter den bisherigen Weg.
@@ -147,9 +147,9 @@ Nur für Administratoren, weil das Log MQTT-Nutzdaten enthält: die letzten 1.00
 
 ### ZeroStack-Telemetrie
 
-Bei einem Z-Stack-Coordinator prüft **„Auf ZeroStack prüfen“** unter Einstellungen → System auf Klick, ob die Firmware ZeroStack kann (ein einzelner `SYS_PING` wie beim Start von Zigbee2MQTT, kein Funkverkehr). Erst danach erscheint der Schalter **„Telemetrie“**, standardmäßig aus. Eingeschaltet meldet der Coordinator Wiederholungen und Signal beim ersten Funksprung, seine Gerätetabelle und verworfene Duplikate. Die Werte erscheinen mit der Quelle „Coordinator (ZeroStack)“ in der Gerätediagnose, bei den Routern und unter „Weg zum Coordinator“. Die Wahl gilt nach einem Neustart von Zigbee2MQTT wieder; ohne Klick sendet AZD nichts Neues an den Coordinator.
+Bei einem Z-Stack-Coordinator prüft **„Auf ZeroStack prüfen“** unter Einstellungen → System auf Klick, ob die Firmware ZeroStack kann (ein einzelner `SYS_PING` wie beim Start von Zigbee2MQTT, kein Funkverkehr). Erst danach erscheint der Schalter **„Telemetrie“**, standardmäßig aus. Eingeschaltet meldet der Coordinator Retries und Signal beim First Hop, seine Gerätetabelle und verworfene Duplikate. Die Werte erscheinen mit der Quelle „Coordinator (ZeroStack)“ in der Gerätediagnose, bei den Routern und unter „Route zum Coordinator“. Die Wahl gilt nach einem Neustart von Zigbee2MQTT wieder; ohne Klick sendet AZD nichts Neues an den Coordinator.
 
-AZD speichert diese Werte in 5-Minuten-Abschnitten 14 Tage lang; unter dem Schalter zeigt **„Verlauf laut Coordinator“** für 1 h, 24 h, 7 T oder 14 T die gesendeten Frames, den Anteil mit Wiederholung und ohne ACK, das ACK-RSSI, die verworfenen Duplikate und die Geräte mit den meisten Wiederholungen. Ein Neustart des Coordinators oder übergelaufene Zähler erzeugen keine Sprünge. Lässt sich die Gerätetabelle oder der Duplikatzähler dreimal hintereinander nicht lesen, pausiert der Sammler den Abruf und versucht es mit wachsendem Abstand (höchstens stündlich) erneut, statt bis zum nächsten Start aufzugeben; die Zeile nennt den Grund (zum Beispiel „keine Antwort“ oder „Antwort kam zu spät“) und den nächsten Versuch. Das RSSI je Gerät gilt in dieser Zeit als „gerade nicht verfügbar“, nicht als „nicht unterstützt“. Kurze Wechsel der Fähigkeiten während eines Starts erscheinen nicht als Ereignis.
+AZD speichert diese Werte in 5-Minuten-Abschnitten 14 Tage lang; unter dem Schalter zeigt **„Verlauf laut Coordinator“** für 1 h, 24 h, 7 T oder 14 T die gesendeten Frames, den Anteil mit Retry und ohne ACK, das ACK-RSSI, die verworfenen Duplikate und die Geräte mit den meisten Retries. Ein Neustart des Coordinators oder übergelaufene Zähler erzeugen keine Sprünge. Lässt sich die Gerätetabelle oder der Duplikatzähler dreimal hintereinander nicht lesen, pausiert der Sammler den Abruf und versucht es mit wachsendem Abstand (höchstens stündlich) erneut, statt bis zum nächsten Start aufzugeben; die Zeile nennt den Grund (zum Beispiel „keine Antwort“ oder „Antwort kam zu spät“) und den nächsten Versuch. Das RSSI je Gerät gilt in dieser Zeit als „gerade nicht verfügbar“, nicht als „nicht unterstützt“. Kurze Wechsel der Fähigkeiten während eines Starts erscheinen nicht als Ereignis.
 
 ## Sammler
 
@@ -157,7 +157,7 @@ Der Sammler `azd_collector` ist eine kleine Erweiterung für Zigbee2MQTT. Er lie
 
 | Adapter | Daten |
 |---|---|
-| Z-Stack | aus dem Datenstrom des Coordinators: Funkzeiten, letzter Router, Hops, Sendestatus |
+| Z-Stack | aus dem Datenstrom des Coordinators: Funkzeiten, Last Hop, Hops, Sendestatus |
 | EmberZNet | aus den EZSP-Rückrufen von zigbee-herdsman: RSSI, Sendestatus, Fehler der seriellen Verbindung |
 | andere | nur Antwortzeiten und LQI |
 
@@ -165,7 +165,7 @@ Administratoren installieren, aktualisieren und entfernen ihn unter **Einstellun
 
 ## Home Assistant
 
-- **Entitäten:** je Instanz wenige Diagnose-Entitäten (Netzzustand, Coordinator erreichbar, auffällige Geräte, Antwortzeit, unbeantwortete Anfragen; Wiederholungen und Engpass-Router deaktiviert), Geräte-Entitäten nur für bis zu 20 ausdrücklich gewählte Geräte.
+- **Entitäten:** je Instanz wenige Diagnose-Entitäten (Netzzustand, Coordinator erreichbar, auffällige Geräte, Antwortzeit, unbeantwortete Anfragen; Retries und Engpass-Router deaktiviert), Geräte-Entitäten nur für bis zu 20 ausdrücklich gewählte Geräte.
 - **Aktionen** für Automationen: `azd.test_device`, `azd.test_network`, `azd.evaluate` und `azd.export`.
 - **Ereignisse:** jedes Diagnoseereignis als `azd_event`; wichtige Ereignisse (Störungen, Neustarts, Datenlücken, geplante Unterbrechungen) zusätzlich im Logbuch.
 - **Benachrichtigungen:** zusammengefasst mit Ruhezeit je Ereignistyp (bleibt über Neustarts erhalten) als `azd_notification` und als Benachrichtigung in Home Assistant; Reparaturen-Hinweise für offene Infrastrukturprobleme.

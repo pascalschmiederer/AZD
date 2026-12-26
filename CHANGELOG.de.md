@@ -6,6 +6,13 @@ Alle wichtigen Änderungen an AZD für Nutzer. Das Format folgt [Keep a Changelo
 
 ## [Unveröffentlicht]
 
+## [1.0.0-beta.12] - 2026-12-26
+
+### Geändert
+
+- **Fachbegriffe einheitlich auf Englisch:** Zigbee-Begriffe heißen in der deutschen Oberfläche jetzt überall gleich, etwa Hop, Last Hop, Route, Frame, Join, Pairing, ACK, Retries, Neighbor Table, Routing Table, End Device und Endpoint. Aus „Weg zum Coordinator“ wird „Route zum Coordinator“, aus dem Abschnitt „Relais/Router“ wird „Router“.
+- Die Home-Assistant-Entität „Wiederholungen je Anfrage“ heißt jetzt „Retries je Anfrage“. Bestehende Entitäts-IDs und selbst vergebene Namen bleiben.
+
 ## [1.0.0-beta.11] - 2026-12-26
 
 ### Geändert

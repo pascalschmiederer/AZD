@@ -363,11 +363,11 @@ test("event history: older event types get translated texts, recovery action gro
     );
     await expect(view).toContainText("Der Zigbee-Stack des Coordinators meldet: Netz ausgefallen.");
     await expect(view).toContainText("Bewertung geändert: unauffällig → Warnung.");
-    await expect(view).toContainText("Anlernen fehlgeschlagen: Das Gerät hat das Netz nach 14 s wieder verlassen");
+    await expect(view).toContainText("Pairing fehlgeschlagen: Das Gerät hat das Netz nach 14 s wieder verlassen");
     // without the duration no "0 s"; failure codes and causes are translated.
-    await expect(view).toContainText("Anlernen fehlgeschlagen: Das Gerät hat das Netz wieder verlassen");
+    await expect(view).toContainText("Pairing fehlgeschlagen: Das Gerät hat das Netz wieder verlassen");
     await expect(view).not.toContainText("nach 0 s");
-    await expect(view).toContainText("Coordinator kennt keinen Weg zum Gerät");
+    await expect(view).toContainText("Coordinator kennt keine Route zum Gerät");
     await expect(view).toContainText("Zigbee2MQTT ist offline");
     await expect(view).not.toContainText("no_route");
     await expect(view).not.toContainText("bridge_state_offline");
@@ -403,7 +403,7 @@ test("settings tab 'Info' lists every version AZD knows, no device firmware (rea
     // Only the coordinator, never the devices of the network.
     await expect(info).not.toContainText("Küche Decke");
     // The capabilities moved here from the overview, in the user's language.
-    await expect(home.locator("[data-caps]")).toContainText("Empfangene Funkrahmen");
+    await expect(home.locator("[data-caps]")).toContainText("Empfangene Frames");
     await expect(home.locator("[data-caps]")).toContainText("Z-Stack-Bytestrom");
     // Grouped: available first; what only another adapter delivers last and not as a fault.
     const groups = home.locator("[data-caps] [data-cap-group]");

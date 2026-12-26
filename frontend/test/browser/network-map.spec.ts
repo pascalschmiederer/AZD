@@ -123,7 +123,7 @@ test("selection shows details and the path; Esc clears it; search counts hits (A
     await page.goto(`/azd/map/${HOME}/${ieee(4)}?mode=ha`);
     const detail = view(page).locator(".detail");
     await expect(detail.locator("h2")).toBeVisible();
-    await expect(detail.getByText("Letzter Weg")).toBeVisible();
+    await expect(detail.getByText("Letzte Route")).toBeVisible();
     await expect(detail.getByRole("link", { name: "Diagnose öffnen" })).toHaveAttribute(
         "href",
         `/azd/diagnosis/devices/${HOME}/${ieee(4)}`,
@@ -213,7 +213,7 @@ test("without the collector channel: not streamed, offline zone, path gap (A9.17
     // First end device of the fixtures: its path has a gap of 2 hops in this mode.
     await page.goto(`/azd/map/${HOME}/${ieee(1)}?mode=ha&map=z2m`);
     const detail = view(page).locator(".detail");
-    await expect(detail.getByText(/2 Sprünge, Zwischenstationen unbekannt/)).toBeVisible();
+    await expect(detail.getByText(/2 Hops, Router dazwischen unbekannt/)).toBeVisible();
     // The edge across the gap is not highlighted: only the known hop to the parent.
     await expect(canvas(page).locator("line.hl")).toHaveCount(1);
     await page.keyboard.press("Escape");
@@ -264,7 +264,7 @@ test("scan: progress, current query, last answer, end and lock time (A9.13-A9.15
     await expect(hint).toContainText(/Fragt \d+ Router nacheinander ab/);
     await expect(hint).toContainText(/je Router, höchstens \d+ min/);
     await view(page).getByLabel("Routen mit auslesen").check();
-    await expect(hint).toContainText(/auch die Routing-Tabelle gelesen.*höchstens \d+ min/);
+    await expect(hint).toContainText(/auch die Routing Table gelesen.*höchstens \d+ min/);
     await start.click();
     await expect(
         view(page)

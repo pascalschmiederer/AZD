@@ -55,7 +55,7 @@ test("router test result: answers, codes, probably offline, failure counts; navi
     await expect(v.getByRole("heading", { name: /Ergebnis · Routertest · alle Router/ })).toBeVisible();
     await expect(v.getByText("12/15").first()).toBeVisible();
     await expect(
-        v.getByText(/NWK_NO_ROUTE \(0xcd\) · Der Coordinator kennt keinen Weg zum Gerät · vermutlich offline/),
+        v.getByText(/NWK_NO_ROUTE \(0xcd\) · Der Coordinator kennt keine Route zum Gerät · vermutlich offline/),
     ).toBeVisible();
     await expect(v.getByRole("heading", { name: "Fehlercodes der letzten 7 Tage" })).toBeVisible();
     await expect(v.getByText("NWK_NO_ROUTE (0xcd) × 3")).toBeVisible();
@@ -202,7 +202,7 @@ test("router test with chosen routers; the running query shows its waited time a
     // Routers only (mains powered), no end devices.
     await expect(boxes.first()).toBeVisible();
     await expect(picker.locator("li").filter({ hasText: "Router" })).toHaveCount(await boxes.count());
-    await expect(picker.getByText("Endgerät")).toHaveCount(0);
+    await expect(picker.getByText("End Device")).toHaveCount(0);
     await boxes.nth(0).check();
     await boxes.nth(1).check();
     await expect(v.getByText("2 ausgewählte Router werden nacheinander abgefragt.")).toBeVisible();
@@ -264,7 +264,7 @@ test("background checks switch, routing tables and e2e need a click; readers and
     await expect(v.getByText(/ausgeschaltet/)).toBeVisible();
     await v.getByRole("checkbox", { name: "Geräte im Hintergrund prüfen" }).check();
     await expect(v.getByText(/pausiert: Netz kommt nach dem Start zur Ruhe/)).toBeVisible();
-    await v.getByRole("button", { name: /Routing-Tabellen abfragen/ }).click();
+    await v.getByRole("button", { name: /Routing Tables abfragen/ }).click();
     await page.getByRole("button", { name: "Abbrechen" }).click();
     const sent = await api(page);
     expect(sent.map((s) => s.command)).toEqual(["operations/settings/update"]);

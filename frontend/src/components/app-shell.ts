@@ -626,7 +626,7 @@ export class AzdApp extends LitElement {
         const items: Array<{ route: Route; key: string; icon: string }> = [
             { route: { view: "overview" }, key: "nav.overview", icon: mdiViewDashboardOutline },
             { route: { view: "devices", tab: "list" }, key: "nav.devices", icon: mdiDevices },
-            // Router page = stop "Relais/Router" of the diagnosis with an own entry.
+            // Router page = stop "Router" of the diagnosis with an own entry.
             { route: { view: "diagnosis", stop: "routers" }, key: "nav.routers", icon: mdiRouterWireless },
             { route: { view: "diagnosis", stop: "devices" }, key: "nav.diagnosis", icon: mdiStethoscope },
             { route: { view: "map" }, key: "nav.map", icon: mdiMapMarkerPath },

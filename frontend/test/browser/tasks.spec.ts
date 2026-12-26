@@ -126,7 +126,7 @@ test("history: observed Z2M actions hidden by default; filters for errors and ki
     await page.goto("/azd/tasks/history?mode=ha&tasks=demo");
     const v = view(page);
     await expect(v.getByText("abgebrochen (Neustart)")).toBeVisible();
-    await expect(v.getByText(/Coordinator kennt keinen Weg zum Gerät · zstack:0xcd/)).toBeVisible();
+    await expect(v.getByText(/Coordinator kennt keine Route zum Gerät · zstack:0xcd/)).toBeVisible();
     await expect(v.getByText(/Warten auf Funk 5 s/)).toBeVisible();
     await expect(v.getByText(/nur beobachtet/)).toHaveCount(0);
     await v.getByRole("button", { name: "auch Z2M-Oberfläche" }).click();
@@ -134,10 +134,10 @@ test("history: observed Z2M actions hidden by default; filters for errors and ki
     await expect(v.getByText("89 Geräte · 483 Verbindungen")).toBeVisible();
     await v.getByRole("button", { name: "nur mit Fehlern" }).click();
     await expect(v.getByText("89 Geräte · 483 Verbindungen")).toHaveCount(0);
-    await expect(v.getByText(/Coordinator kennt keinen Weg/)).toBeVisible();
+    await expect(v.getByText(/Coordinator kennt keine Route/)).toBeVisible();
     await v.getByRole("button", { name: "nur mit Fehlern" }).click();
     await v.getByRole("button", { name: "Netzwerkkarte" }).click();
-    await expect(v.getByText(/Coordinator kennt keinen Weg/)).toHaveCount(0);
+    await expect(v.getByText(/Coordinator kennt keine Route/)).toHaveCount(0);
     await expect(v.getByText("89 Geräte · 483 Verbindungen")).toBeVisible();
     await v.getByRole("button", { name: "Alle" }).click();
 });

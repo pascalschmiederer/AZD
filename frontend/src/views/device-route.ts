@@ -1,4 +1,4 @@
-// "Weg zum Coordinator" of the device page (draft input/entwuerfe/
+// "Route zum Coordinator" of the device page (draft input/entwuerfe/
 // route/): the whole path device -> parent -> relays -> coordinator with provenance,
 // source and age per section, the facts beside it, the history with one row per relay
 // chain and the stripe "Last Hop passt/weicht ab", and the last changes. Everything
@@ -732,7 +732,7 @@ export class AzdDeviceRoute extends SafeElement {
         </span>`;
     }
 
-    /** "A hört B · LQI 72 · Nachbartabelle · vor 1 h": one direction with source and age. */
+    /** "A hört B · LQI 72 · Neighbor Table · vor 1 h": one direction with source and age. */
     private directionText(
         receiver: string,
         sender: string,

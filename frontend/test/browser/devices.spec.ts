@@ -232,7 +232,7 @@ test("the device page shows chips, diagnostics with origin, installed firmware a
     await expect(head.locator(".chip")).toHaveText([
         "Beobachten",
         "Online",
-        "Endgerät",
+        "End Device",
         "Strom: Batterie",
         "Batterie schwach",
     ]);

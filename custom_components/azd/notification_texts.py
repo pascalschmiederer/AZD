@@ -89,10 +89,10 @@ TEXTS: dict[str, dict[str, str]] = {
         "test.e2e_test": "Ende-zu-Ende-Test",
         "test.other": "Ein Test",
         "pairing_failed": (
-            "Anlernen fehlgeschlagen: Das Gerät hat das Netz nach {seconds} s wieder verlassen."
+            "Pairing fehlgeschlagen: Das Gerät hat das Netz nach {seconds} s wieder verlassen."
         ),
         "pairing_failed_unknown": (
-            "Anlernen fehlgeschlagen: Das Gerät hat das Netz wieder verlassen."
+            "Pairing fehlgeschlagen: Das Gerät hat das Netz wieder verlassen."
         ),
         "collector_restarted": "Der Sammler in Zigbee2MQTT ist neu gestartet.",
         "address_changed": "Das Gerät hat seine Netzwerkadresse gewechselt: {from} → {to}.",

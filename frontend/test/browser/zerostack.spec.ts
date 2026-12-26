@@ -1,6 +1,6 @@
 // Browser tests of the ZeroStack row in Settings → System (check by click, switch
 // only when confirmed) and the coordinator telemetry in the diagnosis panel, the
-// router card and "Weg zum Coordinator". The fake answers like the core
+// router card and "Route zum Coordinator". The fake answers like the core
 // (infrastructure-fake.ts); invented values only.
 
 import AxeBuilder from "@axe-core/playwright";
@@ -141,11 +141,11 @@ test("device values with source 'Coordinator (ZeroStack)' in diagnosis, router c
     await page.goto(`/azd/diagnosis/devices/${HOME}/${ieee(0)}?mode=ha&infra=zs`);
     const sheet = page.locator("azd-diagnosis-sheet dialog [data-zerostack]");
     await expect(sheet).toContainText("Coordinator (ZeroStack)");
-    await expect(sheet.locator("[data-zs-link]")).toContainText("14 von 40 Sendungen wiederholt");
-    await expect(sheet.locator("[data-zs-topo]")).toContainText("letzter Sprung direkt");
+    await expect(sheet.locator("[data-zs-link]")).toContainText("14 von 40 Sendungen mit Retry");
+    await expect(sheet.locator("[data-zs-topo]")).toContainText("Last Hop direkt");
     await expect(sheet.locator("[data-zs-dup]")).toContainText("31 APS");
     await expect(sheet.locator("[data-zs-notes] .chip")).toHaveText([
-        "Coordinator-Wiederholungen",
+        "Coordinator-Retries",
         "Schwaches Signal",
         "Wiederholte Nachrichten",
     ]);
@@ -162,8 +162,8 @@ test("device values with source 'Coordinator (ZeroStack)' in diagnosis, router c
     await page.goto(`/azd/devices/${HOME}/${ieee(4)}?mode=ha&infra=zs`);
     const route = page.locator("azd-device-route [data-zerostack]");
     await expect(route).toContainText("Coordinator (ZeroStack)");
-    await expect(route.locator("[data-zs-topo]")).toContainText("3 Sprünge");
-    await expect(route).toContainText("getrennt von den gemessenen Sprüngen oben");
+    await expect(route.locator("[data-zs-topo]")).toContainText("3 Hops");
+    await expect(route).toContainText("getrennt von den gemessenen Hops oben");
     // The last section names the coordinator's RSSI beside its LQI when the table has the same sender.
     const rssi = page.locator("azd-device-route ol.path [data-rssi]");
     await expect(rssi).toHaveCount(1);

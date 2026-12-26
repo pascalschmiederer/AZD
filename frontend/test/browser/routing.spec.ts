@@ -1,4 +1,4 @@
-// Browser tests of the router page as stop "Relais/Router" with its own nav entry,
+// Browser tests of the router page as stop "Router" with its own nav entry,
 // path to the coordinator on the device page and the
 // card "Aktive Router" of the overview. Routing answers come from routing-fake.ts;
 // the views only show them.
@@ -42,18 +42,18 @@ test("nav entry 'Router' opens the stop with its own path; routers open and list
     await expect(page.locator('nav.stops a[aria-current="page"]')).toHaveAttribute("href", "/azd/diagnosis/routers");
     const routers = page.locator("azd-routers azd-card").first();
     // Basis of usage and bottleneck named with n (decision 2026-12-23).
-    await expect(routers.getByText(/Grundlage: \d+ Geräte mit Wegdaten/)).toBeVisible();
-    await expect(routers.getByText(/Engpass: \d+ von \d+ Geräten mit Wegdaten hängen an Küche Decke/)).toBeVisible();
+    await expect(routers.getByText(/Grundlage: \d+ Geräte mit Routendaten/)).toBeVisible();
+    await expect(routers.getByText(/Engpass: \d+ von \d+ Geräten mit Routendaten hängen an Küche Decke/)).toBeVisible();
     // Critical dependency: a finding only for the router, end devices only as a hint.
     await expect(routers.getByText("Kritisch abhängig (Netzgeräte: 1)", { exact: false })).toBeVisible();
-    await expect(routers.getByText("Endgeräte mit nur einem Router: 3.", { exact: false })).toBeVisible();
+    await expect(routers.getByText("End Devices mit nur einem Router: 3.", { exact: false })).toBeVisible();
     const first = routers.locator("details.router").first();
     await expect(first.locator("table")).toBeHidden();
     await first.locator("summary").click();
     await expect(first.locator("table tbody tr").first()).toBeVisible();
     // Critical dependents carry a yellow warning in the dependency column.
     await expect(first.locator("[data-critical]")).toHaveCount(1);
-    await expect(first.locator("[data-critical]")).toHaveText("kritisch: kein anderer Weg");
+    await expect(first.locator("[data-critical]")).toHaveText("kritisch: keine andere Route");
     const shares = await first.locator("tbody td:nth-child(2)").allTextContents();
     const values = shares.map((s) => Number.parseFloat(s.replace(",", ".")));
     expect(values.length).toBeGreaterThan(3);
@@ -73,7 +73,7 @@ test("router stop: deep link, keyboard, back leads to the device stop (A7.29); n
     const routers = page.locator("azd-routers azd-card").first();
     await expect(routers.locator("details.router").first()).toBeVisible();
     await expect(routers.getByText("kein weitergeleiteter Verkehr beobachtet").first()).toBeVisible();
-    await expect(routers.getByText("nur als Zwischenrelais in Route Records gesehen")).toBeVisible();
+    await expect(routers.getByText("nur in Route Records gesehen, nicht als Last Hop")).toBeVisible();
     await expect(page.getByText("routet nicht")).toHaveCount(0);
     // Keyboard: the summary is focusable and opens with Enter.
     const summary = routers.locator("details.router summary").first();
@@ -91,7 +91,7 @@ test("router usage without last hops says 'nicht verfügbar', never 0 (G6, G12)"
         routers.locator(".banner").getByText("Router-Nutzung nicht verfügbar", { exact: false }),
     ).toBeVisible();
     await expect(routers.getByText(/\b0 von \d+ Geräten/)).toHaveCount(0);
-    await expect(routers.getByText(/\b0 Geräte mit Wegdaten/)).toHaveCount(0);
+    await expect(routers.getByText(/\b0 Geräte mit Routendaten/)).toHaveCount(0);
     // The stop line of the diagnosis page names the state, not "0 with traffic".
     await page.goto("/azd/diagnosis?mode=ha&routing=unsupported");
     await expect(page.locator(".stops")).toContainText("nicht verfügbar");
@@ -106,13 +106,13 @@ test("loading failure of the routing looks like a data error, not like 'no route
     await page.goto("/azd/diagnosis?mode=ha&routing=failing");
     await expect(page.locator(".stops")).toContainText("Router-Nutzung ließ sich nicht laden.");
     await page.goto(`${DEVICE(4)}?mode=ha&routing=failing`);
-    await expect(route(page).locator(".error-box")).toContainText("Der Weg zum Coordinator ließ sich nicht laden.");
+    await expect(route(page).locator(".error-box")).toContainText("Die Route zum Coordinator ließ sich nicht laden.");
 });
 
 test("whole path device -> parent -> relays -> coordinator with provenance per section (A8.20)", async ({ page }) => {
     await page.goto(`${DEVICE(4)}?mode=ha`);
     const r = route(page);
-    await expect(r.getByRole("heading", { name: "Weg zum Coordinator" })).toBeVisible();
+    await expect(r.getByRole("heading", { name: "Route zum Coordinator" })).toBeVisible();
     await expect(r.locator("ol.path .node-name")).toHaveText([
         "Wohnzimmer Lampe",
         "Werkstatt Bewegung",
@@ -137,14 +137,14 @@ test("whole path device -> parent -> relays -> coordinator with provenance per s
     await expect(origin).toBeHidden();
     await expect(last.locator("summary")).toHaveAttribute(
         "title",
-        /Küche Decke hört Coordinator · LQI 148 · Nachbartabelle/,
+        /Küche Decke hört Coordinator · LQI 148 · Neighbor Table/,
     );
     await last.locator("summary").focus();
     await page.keyboard.press("Enter");
     await expect(origin).toBeVisible();
-    await expect(last.getByText("Weg: gemessen · Route Record", { exact: false })).toBeVisible();
+    await expect(last.getByText("Route: gemessen · Route Record", { exact: false })).toBeVisible();
     await sections.nth(0).locator("summary").click();
-    await expect(sections.nth(0).getByText("Nachbartabellen kommen erst mit dem Kartenscan").first()).toBeVisible();
+    await expect(sections.nth(0).getByText("Neighbor Tables kommen erst mit dem Kartenscan").first()).toBeVisible();
     // Facts and tiles; deviation banner above 20 %.
     await expect(r.locator("dl.facts")).toContainText("Richtung Gerät → Coordinator");
     await expect(r.getByText(/Route vermutlich zeitweise veraltet: 9 Minuten/)).toBeVisible();
@@ -183,7 +183,7 @@ test("without route record: unknown hops instead of invented relays, parent hint
     await expect(r.getByText("unbekannt (2 Hops)")).toBeVisible();
     await expect(r.getByText(/Kein Parent bekannt/)).toBeVisible();
     await expect(r.getByText("über Küche Decke (Last Hop)")).toBeVisible();
-    await expect(r.getByText("Ohne Route Record ist keine Relaiskette bekannt.")).toBeVisible();
+    await expect(r.getByText("Ohne Route Record sind die Router der Route nicht bekannt.")).toBeVisible();
 });
 
 test("presumed parent is shown as presumed, never as a fact (decision 2026-12-23)", async ({ page }) => {
@@ -199,7 +199,7 @@ test("frequent changes: view jumps to 2 h with the reason, rare paths folded, al
     await page.goto(`${DEVICE(6)}?mode=ha`);
     const r = route(page);
     await expect(r.getByText(/Zeigt 2 h, weil die Route oft wechselt \(24-mal\)/)).toBeVisible();
-    await expect(r.locator("details.rare summary")).toHaveText("Seltene Wege (2)");
+    await expect(r.locator("details.rare summary")).toHaveText("Seltene Routen (2)");
     await expect(r.locator("table.changes tbody tr")).toHaveCount(5);
     await r.getByRole("button", { name: "Alle 24 Wechsel anzeigen" }).click();
     await expect(r.locator("table.changes tbody tr")).toHaveCount(24);
@@ -231,9 +231,9 @@ test("overview card 'Aktive Router' with usage bars, period and basis (A8.26)", 
     await page.goto("/azd/?mode=ha");
     const card = page.locator("azd-router-card").first();
     await expect(card.getByRole("heading", { name: "Aktive Router" })).toBeVisible();
-    await expect(card.getByText(/Zeitraum .* · Grundlage: \d+ Geräte mit Wegdaten/)).toBeVisible();
+    await expect(card.getByText(/Zeitraum .* · Grundlage: \d+ Geräte mit Routendaten/)).toBeVisible();
     await expect(card.locator("ul.top li")).toHaveCount(2);
-    await expect(card.locator(".bar").first()).toHaveAttribute("aria-label", /der Geräte mit Wegdaten/);
+    await expect(card.locator(".bar").first()).toHaveAttribute("aria-label", /der Geräte mit Routendaten/);
     await card.getByRole("link", { name: "Alle Router" }).click();
     await expect(page).toHaveURL(/\/azd\/diagnosis\/routers$/);
 });

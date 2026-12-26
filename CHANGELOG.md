@@ -6,6 +6,13 @@ All notable changes to AZD for users. The format follows [Keep a Changelog](http
 
 ## [Unreleased]
 
+## [1.0.0-beta.12] - 2026-12-26
+
+### Changed
+
+- **German interface:** Zigbee terms now consistently use the English names, such as hop, last hop, route, frame, join, pairing, ACK, retries, neighbor table, routing table, end device and endpoint. The English texts are unchanged.
+- The German name of the Home Assistant entity “Retries per request” is now “Retries je Anfrage”. Existing entity IDs and names you set yourself stay.
+
 ## [1.0.0-beta.11] - 2026-12-26
 
 ### Changed

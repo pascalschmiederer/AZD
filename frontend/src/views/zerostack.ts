@@ -1,6 +1,6 @@
 // ZeroStack: the setting row of Settings → System (check by click, switch only when
 // confirmed) and the coordinator telemetry of one device for the diagnosis panel,
-// the router card and "Weg zum Coordinator". The values come from the coordinator itself
+// the router card and "Route zum Coordinator". The values come from the coordinator itself
 // and are always labelled "Coordinator (ZeroStack)"; its table is the coordinator's view at
 // reading time and never mixed with hops AZD measured.
 

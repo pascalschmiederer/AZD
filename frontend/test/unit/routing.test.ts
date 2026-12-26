@@ -114,7 +114,7 @@ test("an unknown section says why and how many hops; a known one names source an
     assert.match(text, /^vermutet · Last Hop am Coordinator · geschätzte Hop-Zahl · /);
     assert.equal(
         unknownReason(de, "needs_neighbor_or_routing_table"),
-        "Nachbartabellen kommen erst mit dem Kartenscan",
+        "Neighbor Tables kommen erst mit dem Kartenscan",
     );
     assert.equal(unknownReason(de, "something_new"), "Grund unbekannt");
 });

@@ -252,7 +252,7 @@
         "firmware_changed": "Firmware gewechselt",
         "infrastructure_problem": "Infrastrukturproblem",
         "mass_outage": "Massenausfall",
-        "pairing_failed": "Kopplung gescheitert",
+        "pairing_failed": "Pairing gescheitert",
         "planned_interruption": "Geplante Unterbrechung",
         "rating_changed": "Bewertung geändert",
         "recording_stopped": "Mitschnitt beendet",
@@ -301,7 +301,7 @@
         "name": "Unbeantwortete Anfragen"
       },
       "retry_rate": {
-        "name": "Wiederholungen je Anfrage"
+        "name": "Retries je Anfrage"
       },
       "bottleneck_routers": {
         "name": "Engpass-Router"

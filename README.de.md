@@ -10,11 +10,11 @@
 
 ## Auf einen Blick
 
-- **Weg zum Coordinator:** Für jedes Gerät die ganze Route über Parent und Relais bis zum Coordinator, mit Signalstärke an jedem Abschnitt (LQI, mit ZeroStack auch RSSI) und der Herkunft jeder Angabe. Dazu der Verlauf: welche Wege das Gerät im Zeitraum genommen hat, wie oft es gewechselt hat, wie lange ein Weg hielt und ob der letzte Sprung am Coordinator zur gespeicherten Route passt.
+- **Route zum Coordinator:** Für jedes Gerät die ganze Route über Parent und Router bis zum Coordinator, mit Signalstärke an jedem Abschnitt (LQI, mit ZeroStack auch RSSI) und der Herkunft jeder Angabe. Dazu der Verlauf: welche Routen das Gerät im Zeitraum genommen hat, wie oft es gewechselt hat, wie lange eine Route hielt und ob der Last Hop am Coordinator zur gespeicherten Route passt.
 - **Übersicht:** Auf einen Blick, ob alles läuft, welche Geräte Ärger machen und seit wann das Netz ruhig ist („Stabil seit“). Dazu Antwortzeiten, Anfragen ohne Antwort und der Zustand von MQTT, Zigbee2MQTT und Coordinator.
 - **Diagnose je Gerät:** Kritisch, Warnung, Beobachten oder unauffällig, immer mit Grund, etwa „Antwortet nicht · 9 von 12 ohne Antwort“. Die Grenzwerte dazu stehen unter „Details und Grenzwerte“. Batteriegeräte, schlafende Geräte und Steckdosen werden nach eigenen Profilen bewertet.
 - **Router und Engpässe:** Über welche Router die Geräte senden, welche Router zu viele Geräte tragen und welche Geräte an einem einzigen Router hängen.
-- **Netzwerkkarte:** Eine bewegliche Karte mit Coordinator, Routern und Endgeräten, beobachteten Wegen, schwachen Verbindungen und früheren Routen.
+- **Netzwerkkarte:** Eine bewegliche Karte mit Coordinator, Routern und End Devices, beobachteten Routen, schwachen Verbindungen und früheren Routen.
 - **Funkanalyse:** Energy Scan aller 16 Zigbee-Kanäle mit WLAN-Überlappung und gespeicherten Messungen zum Vergleichen.
 - **Tests auf Knopfdruck:** Ein Gerät, alle Router oder ein Batteriegerät beim Aufwachen gezielt abfragen, mit Antwortzeit und Fehlercode.
 - **Home Assistant:** Diagnose-Entitäten, Aktionen für Automationen, Ereignisse, Einträge im Logbuch und zusammengefasste Benachrichtigungen mit Ruhezeiten.
@@ -25,11 +25,11 @@ AZD sendet im Normalbetrieb nichts ins Zigbee-Netz. Tests und Scans laufen nur, 
 
 ## Bilder
 
-### Weg zum Coordinator
+### Route zum Coordinator
 
-Der ganze Weg eines Geräts mit Signal je Abschnitt, dazu der Verlauf der Route mit Wechseln und Abweichungen.
+Die ganze Route eines Geräts mit Signal je Abschnitt, dazu ihr Verlauf mit Wechseln und Abweichungen.
 
-![Weg zum Coordinator](docs/bilder/weg-de.png)
+![Route zum Coordinator](docs/bilder/weg-de.png)
 
 ### Diagnose
 
@@ -51,7 +51,7 @@ Nutzung, Engpässe und Abhängigkeiten. Bei Coordinatoren mit ZeroStack steht de
 
 ### Netzwerkkarte
 
-Coordinator, Router und Endgeräte mit ihren Verbindungen. Ein Gerät antippen zeigt Details und den Weg.
+Coordinator, Router und End Devices mit ihren Verbindungen. Ein Gerät antippen zeigt Details und die Route.
 
 ![Netzwerkkarte](docs/bilder/karte-de.png)
 
@@ -99,7 +99,7 @@ Ohne HACS: `azd.zip` aus den [Releases](https://github.com/pascalschmiederer/AZD
 
 ### 3. Sammler installieren
 
-**Zigbee Diagnostics** in der Seitenleiste öffnen. Die Übersicht zeigt „Sammler nicht installiert“; auf **Sammler installieren** klicken und bestätigen. Fertig ist es, wenn die Karte **Bestätigt** zeigt. Ohne Sammler gibt es nur Antwortzeiten und LQI, keine Wege und keinen letzten Router. Klappt es nicht, nennt AZD den Grund; siehe [docs/SAMMLER_INSTALLATION.md](docs/SAMMLER_INSTALLATION.de.md).
+**Zigbee Diagnostics** in der Seitenleiste öffnen. Die Übersicht zeigt „Sammler nicht installiert“; auf **Sammler installieren** klicken und bestätigen. Fertig ist es, wenn die Karte **Bestätigt** zeigt. Ohne Sammler gibt es nur Antwortzeiten und LQI, keine Routen und keinen Last Hop. Klappt es nicht, nennt AZD den Grund; siehe [docs/SAMMLER_INSTALLATION.md](docs/SAMMLER_INSTALLATION.de.md).
 
 ### 4. Einen Tag Zeit lassen
 
@@ -110,7 +110,7 @@ Direkt nach dem Start zeigen viele Geräte **Zu wenig Daten**. Für eine Bewertu
 - **Einstellungen → Info:** welche Werte dein Coordinator und der Sammler liefern.
 - **Übersicht:** Ist etwas kritisch oder offline?
 - **Diagnose:** die Geräte, um die du dich kümmern solltest, jeweils mit Grund.
-- **Ein Gerät → Weg zum Coordinator:** wie es den Coordinator erreicht und wo das Signal schwach ist.
+- **Ein Gerät → Route zum Coordinator:** wie es den Coordinator erreicht und wo das Signal schwach ist.
 
 ### Optional: Energy Scan einrichten
 
@@ -151,9 +151,9 @@ Bewertet AZD etwas falsch oder zeigt einen Fehler, hilft ein pseudonymisierter E
 
 AZD ist eine Beta. Manches taucht in der Oberfläche auf, hängt aber vom Coordinator ab oder konnte noch nicht an echter Hardware geprüft werden. Welche Werte deine Umgebung liefert, steht unter **Einstellungen → Info** als Fähigkeiten je Instanz.
 
-- **Geprüfte Hardware:** Bisher lief AZD an echter Hardware nur mit einem Z-Stack-Coordinator mit ZeroStack-Firmware (Home Assistant 2026.12, Zigbee2MQTT 2.14). Alles andere ist nur durch automatische Tests abgedeckt. Bei Z-Stack erscheinen letzter Router und Hop-Zahl nur, wenn die Firmware sie mitschickt.
-- **EmberZNet (z. B. Sonoff ZBDongle-E, SkyConnect):** Vom Sammler unterstützt (RSSI je Nachricht, Sendestatus, Fehler der seriellen Verbindung), aber nur gegen den Ember-Code von Zigbee2MQTT (zigbee-herdsman) getestet, nicht mit einem echten Ember-Coordinator. EmberZNet meldet keinen letzten Router und keine Hop-Zahl; „Weg zum Coordinator“ und „Router“ zeigen diese Teile deshalb als „nicht unterstützt“. Die Reihenfolge der Relais in Routen, die ein Ember-Coordinator meldet, ist nach der Zigbee-Spezifikation angenommen und nicht bestätigt. Der Diagnose-Export enthält die Ember-eigenen Ereignisse noch nicht.
-- **Andere Adapter (deCONZ, ZiGate, ZBOSS, …):** Nur Antwortzeiten und LQI. Weg, Router-Nutzung, Sendestatus und RSSI erscheinen als „nicht unterstützt“. Nicht an Hardware getestet.
+- **Geprüfte Hardware:** Bisher lief AZD an echter Hardware nur mit einem Z-Stack-Coordinator mit ZeroStack-Firmware (Home Assistant 2026.12, Zigbee2MQTT 2.14). Alles andere ist nur durch automatische Tests abgedeckt. Bei Z-Stack erscheinen Last Hop und Hop-Zahl nur, wenn die Firmware sie mitschickt.
+- **EmberZNet (z. B. Sonoff ZBDongle-E, SkyConnect):** Vom Sammler unterstützt (RSSI je Nachricht, Sendestatus, Fehler der seriellen Verbindung), aber nur gegen den Ember-Code von Zigbee2MQTT (zigbee-herdsman) getestet, nicht mit einem echten Ember-Coordinator. EmberZNet meldet keinen Last Hop und keine Hop-Zahl; „Route zum Coordinator“ und „Router“ zeigen diese Teile deshalb als „nicht unterstützt“. Die Reihenfolge der Router in Routen, die ein Ember-Coordinator meldet, ist nach der Zigbee-Spezifikation angenommen und nicht bestätigt. Der Diagnose-Export enthält die Ember-eigenen Ereignisse noch nicht.
+- **Andere Adapter (deCONZ, ZiGate, ZBOSS, …):** Nur Antwortzeiten und LQI. Route, Router-Nutzung, Sendestatus und RSSI erscheinen als „nicht unterstützt“. Nicht an Hardware getestet.
 - **Geräte ohne abrufbaren Wert (z. B. reine Repeater):** Geräte- und Router-Test erreichen sie mit einer Grundabfrage der Zigbee-Version, derselben Prüfung, die Zigbee2MQTT für die Verfügbarkeit nutzt. Die Antwort sieht AZD nur über den Sammler, daher lassen sich diese Geräte nur mit installiertem Sammler testen. Der bisherige Weg über Zigbee2MQTT (jetzt der Fallback) ist an einem echten Repeater mit Z-Stack-Coordinator bestätigt; der neue Abfragekanal des Sammlers ist bisher nur gegen ein nachgebautes Zigbee2MQTT geprüft, nicht auf echter Hardware.
 - **ZeroStack-Telemetrie:** Zähler verworfener Duplikate brauchen ZeroStack-Firmware 1.1 oder neuer.
 - **Funkanalyse (Energy Scan):** Nur mit Z-Stack-Coordinatoren und nur mit dem Zigbee2MQTT-Add-on unter dem Home-Assistant-Supervisor (Home Assistant OS oder Supervised). Zigbee2MQTT stoppt während eines Scans etwa 30 s. Einmal an einer echten Installation ausprobiert; bei einem per USB angeschlossenen Coordinator kann AZD den Stick unter Home Assistant OS meist nicht öffnen, dieser Fall ist ungetestet.

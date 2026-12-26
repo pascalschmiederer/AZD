@@ -1,8 +1,8 @@
-// Router page (stop "Relais/Router" of the diagnosis) and the card
+// Router page (stop "Router" of the diagnosis) and the card
 // "Aktive Router" of the overview. Every router can be opened and lists the
 // devices whose frames reached the coordinator through it, sorted by share; a click
 // opens the device. Usage, dependency, bottleneck and critical dependency come from
-// routing/routers of the core; the bottleneck basis ("Geräte mit Pfaddaten") is named.
+// routing/routers of the core; the bottleneck basis ("Geräte mit Routendaten") is named.
 
 import { css, html, nothing, type TemplateResult } from "lit";
 import type { MetricPeriod } from "../api/metrics-types.ts";
@@ -147,7 +147,7 @@ const pageStyles = css`
     }
 `;
 
-/** Router list of the diagnosis stop "Relais/Router". */
+/** Router list of the diagnosis stop "Router". */
 export class AzdRouters extends SafeElement {
     static override properties = { ...SafeElement.properties, period: { type: String } };
     period: MetricPeriod = "24h";
