@@ -9,23 +9,23 @@
 
 ## Voraussetzungen
 
-- Home Assistant 2026.11 oder neuer
+- Home Assistant 2026.11 oder neuer; der Marketplace ist eingebaut
 - eingerichtete MQTT-Integration von Home Assistant, verbunden mit dem Broker, an dem Zigbee2MQTT hängt. Zigbee2MQTT selbst kann als Add-on, in Docker oder auf einem anderen Rechner laufen. Home Assistant hat genau einen Broker; Zigbee2MQTT an einem anderen Broker erreicht AZD nur über eine Broker-Bridge (siehe [KOMPATIBILITAET.de.md](KOMPATIBILITAET.de.md#installationsarten)).
-- für HACS: HACS 2.x
+- für den Marketplace: ein GitHub-Konto, weil AZD als benutzerdefiniertes Repository hinzugefügt wird
 
 ## Installation
 
-### Über HACS
+### Über den Marketplace
 
-HACS installiert das Release-ZIP `azd.zip` (`zip_release` in `hacs.json`). Es enthält die Integration, den Laufzeitteil des Core und den gebauten Sammler `azd_collector.cjs` für Zigbee2MQTT. Den Sammler installiert ein Administrator auf Klick aus der AZD-Oberfläche (**Einstellungen → Sammler**, mit Bestätigungsdialog; fehlt er, verlinkt ein Hinweis in der Übersicht dorthin) oder von Hand; siehe [SAMMLER_INSTALLATION.de.md](SAMMLER_INSTALLATION.de.md).
+Der Marketplace installiert das Release-ZIP `azd.zip` (`zip_release` in `hacs.json`). Es enthält die Integration, den Laufzeitteil des Core und den gebauten Sammler `azd_collector.cjs` für Zigbee2MQTT. Den Sammler installiert ein Administrator auf Klick aus der AZD-Oberfläche (**Einstellungen → Sammler**, mit Bestätigungsdialog; fehlt er, verlinkt ein Hinweis in der Übersicht dorthin) oder von Hand; siehe [SAMMLER_INSTALLATION.de.md](SAMMLER_INSTALLATION.de.md).
 
-1. In HACS das Repository `https://github.com/pascalschmiederer/AZD` als „Benutzerdefiniertes Repository“ vom Typ „Integration“ hinzufügen.
-2. „Advanced Zigbee Diagnostics“ herunterladen.
+1. Unter **Einstellungen → Marketplace** **Über Link hinzufügen** wählen und `https://github.com/pascalschmiederer/AZD` eintragen. Wird nach dem Typ gefragt, **Integration** wählen. Beim ersten Mal zeigt der Marketplace einen Hinweis zu den Risiken von Community-Inhalten und fordert dazu auf, GitHub zu verbinden.
+2. Auf der Seite von **Advanced Zigbee Diagnostics** **Installieren** wählen.
 3. Home Assistant neu starten.
 
-Updates kommen danach ebenfalls über HACS. Dateien in `config/custom_components/azd/` nicht von Hand ändern: HACS überschreibt sie beim nächsten Update.
+Updates kommen danach ebenfalls über den Marketplace und stehen unter **Einstellungen → Updates**. Dateien in `config/custom_components/azd/` nicht von Hand ändern: Der Marketplace überschreibt sie beim nächsten Update.
 
-### Ohne HACS
+### Ohne Marketplace
 
 1. Das Release-ZIP `azd.zip` aus den [Releases auf GitHub](https://github.com/pascalschmiederer/AZD/releases) herunterladen (mit `SHA256SUMS` zum Prüfen) oder selbst bauen (der gebaute Sammler liegt versioniert unter `core/src/azd_core/bundles/`; `bash scripts/sammler-pruefen.sh` prüft ihn mit Docker gegen den Quelltext):
 
@@ -37,7 +37,7 @@ Updates kommen danach ebenfalls über HACS. Dateien in `config/custom_components
 2. Den Inhalt des ZIP nach `config/custom_components/azd/` in Home Assistant entpacken. Die Datei `manifest.json` muss danach direkt in diesem Ordner liegen.
 3. Home Assistant neu starten.
 
-Wer später auf HACS umsteigt, lässt HACS den Ordner übernehmen.
+Wer später auf den Marketplace umsteigt, installiert AZD dort wie oben beschrieben; er übernimmt dann den Ordner.
 
 ## Einrichtung
 
@@ -103,7 +103,7 @@ Alle angemeldeten Benutzer sehen das Panel; Benutzer ohne Administratorrecht seh
 
 Entfernt man einen AZD-Eintrag, bleibt all das liegen; siehe [Entfernen](#entfernen) zum Löschen der Daten einer Instanz oder aller Daten.
 
-HACS ersetzt bei einem Update nur `custom_components/azd/`; alles oben bleibt.
+Der Marketplace ersetzt bei einem Update nur `custom_components/azd/`; alles oben bleibt.
 
 ## Sichern und Wiederherstellen
 
@@ -128,7 +128,7 @@ HACS ersetzt bei einem Update nur `custom_components/azd/`; alles oben bleibt.
 
 - **Vor einem Update** ein Backup von Home Assistant erstellen. Es ist der Rückweg.
 - **Beim ersten Start nach dem Update** hebt AZD die Datenbank Stufe für Stufe auf das aktuelle Schema (`PRAGMA user_version`, jede Stufe in einer eigenen Transaktion; scheitert eine Stufe, bleibt der vorherige Stand vollständig erhalten). Veraltete Werte in den Einstellungen werden beim Laden angepasst; ein ungültiger Abschnitt fällt auf den Standard zurück und bleibt unverändert unter `rejected` in `.storage/azd.settings` erhalten. Profile, Einstellungen, Verlauf, gespeicherte Scans und Ereignisse bleiben. Geprüft wird das mit den gespeicherten Daten älterer Versionen (Entwicklungsstände 0.0.50 mit Schema 3 und 0.0.60 mit Schema 4, vor der ersten öffentlichen Version), die deren eigener Code erzeugt hat (`tests/ha/test_migration.py`, Daten in `tests/ha/daten_migration/`). Die Stufe auf Schema 5 baut den Index der Rohmessungen neu auf: bei einer Datei von 1 GB rund 20 s auf einer NVMe-SSD, auf einer SD-Karte länger, und vorübergehend rund 250 MB freier Platz. Home Assistant startet währenddessen normal, der Verlauf steht erst danach bereit.
-- **Zurückgehen:** Das vor dem Update erstellte Backup wiederherstellen; es enthält auch `custom_components/azd/` in der alten Version. Das ist der einzige vollständige Rückweg. Ohne dieses Backup in HACS „Erneut herunterladen“ wählen, die ältere Version auswählen und Home Assistant neu starten. Dann gilt: Hat das Update das Datenbankschema angehoben, lehnt die ältere Version `azd/azd.db` ab, ändert die Datei nicht und meldet das unter **Reparaturen** („Verlaufsdatenbank stammt aus einer neueren Version“); Live-Daten funktionieren weiter, nur ohne gespeicherten Verlauf. Nach erneutem Update auf die neuere Version ist der Verlauf wieder da. Einen Einstellungsabschnitt, den die ältere Version nicht annimmt, legt sie unter `rejected` ab, statt ihn zu löschen (das tut jede veröffentlichte Version; intern seit Entwicklungsstand 0.0.60), und arbeitet für ihn mit Standardwerten; auch nach erneutem Update bleibt er dort und muss von Hand zurückgeholt werden. Ein Herunterstufen der Datenbank selbst gibt es nicht.
+- **Zurückgehen:** Das vor dem Update erstellte Backup wiederherstellen; es enthält auch `custom_components/azd/` in der alten Version. Das ist der einzige vollständige Rückweg. Ohne dieses Backup auf der Seite von AZD im Marketplace **⋮ → Andere Version installieren** wählen, die ältere Version auswählen und Home Assistant neu starten. Dann gilt: Hat das Update das Datenbankschema angehoben, lehnt die ältere Version `azd/azd.db` ab, ändert die Datei nicht und meldet das unter **Reparaturen** („Verlaufsdatenbank stammt aus einer neueren Version“); Live-Daten funktionieren weiter, nur ohne gespeicherten Verlauf. Nach erneutem Update auf die neuere Version ist der Verlauf wieder da. Einen Einstellungsabschnitt, den die ältere Version nicht annimmt, legt sie unter `rejected` ab, statt ihn zu löschen (das tut jede veröffentlichte Version; intern seit Entwicklungsstand 0.0.60), und arbeitet für ihn mit Standardwerten; auch nach erneutem Update bleibt er dort und muss von Hand zurückgeholt werden. Ein Herunterstufen der Datenbank selbst gibt es nicht.
 - **Vom Altprojekt (`z2m`):** [MIGRATION_ALTPROJEKT.de.md](MIGRATION_ALTPROJEKT.de.md).
 
 ## Ressourcenbedarf
@@ -257,4 +257,4 @@ Den Eintrag unter **Geräte & Dienste** löschen. Die Daten unter `/config/azd/`
 - **Wann nicht gelöscht wird:** während ein Backup läuft (Hinweis „Ein Backup läuft“, später erneut versuchen) und sobald wieder ein AZD-Eintrag existiert. Vor dem Löschen schreibt AZD den Puffer und schließt die Verlaufsdatenbank; währenddessen kann keine Instanz starten. Lässt sich eine Datei nicht löschen, versucht AZD die übrigen trotzdem, entfernt die Einstellungen und nennt die verbliebenen Dateien.
 - **Einzelne Instanz entfernen** (andere bleiben): Ruhezeiten der Benachrichtigungen und Ergebnisse der Hintergrundprüfungen dieser Instanz gehen sofort mit. Ihr Verlauf in der Datenbank und ihre Einträge in den `azd-*.json` (Routing-Verlauf, Netzwerkkarte, Diagnose-Bewertung, Firmware-Stand, ZeroStack-Wunsch, Aufgabenjournal, Energy Scans, Aufzeichnung) bleiben; Neuladen eines Eintrags behält sie ebenfalls. Hat die Instanz Daten hinterlassen, erscheint unter **Einstellungen → Reparaturen** der Hinweis „Daten der entfernten Zigbee2MQTT-Instanz … übrig“ mit Name, Kennung und Umfang (Geräte, Ereignisse, rund so viele Messwerte, Einträge in den Statusdateien). Er bietet **Daten behalten** (Standard) oder **Daten dieser Instanz löschen …** mit Bestätigungsschritt. Gelöscht werden nur die Zeilen dieser Instanz in `azd.db` (in einer Transaktion) und ihre Einträge in den `azd-*.json`; Dateien werden nicht gelöscht, andere Instanzen bleiben unverändert. Ein offener Energy-Scan-Eingriff bleibt stehen, damit AZD Zigbee2MQTT wieder starten kann, falls die Instanz zurückkommt. Nicht gelöscht wird während eines Backups und sobald ein Eintrag mit derselben Instanzkennung wieder eingerichtet ist; dann verschwindet der Hinweis. Der Hinweis ist nicht dauerhaft: Nach jedem Neustart von Home Assistant bietet AZD die Daten jeder entfernten Instanz ohne Eintrag erneut an (dann mit der Instanzkennung statt des Namens); „Daten behalten“ wird gemerkt: Danach kommt der Hinweis nicht wieder, auch nicht nach einem Neustart oder Update. Wird eine Instanz mit demselben Basistopic wieder hinzugefügt, macht sie unter ihrer alten Instanzkennung mit den behaltenen Daten weiter; ein späteres Entfernen fragt erneut. Ist die Datenbank beim Entfernen noch nicht geöffnet, erscheint der Hinweis erst nach dem nächsten Neustart; das Entfernen wartet nie darauf. Der Speicherplatz der gelöschten Zeilen wird schrittweise freigegeben (siehe [Verlaufsdatenbank](#verlaufsdatenbank)). Wird ein Eintrag auf ein anderes Basistopic umkonfiguriert (anderes Netz), beginnen Routing-Verlauf, Netzwerkkarte und Firmware-Stand dieser Instanz neu.
 
-Danach in HACS „Entfernen“ wählen bzw. den Ordner `config/custom_components/azd/` löschen und Home Assistant neu starten. Wer die Daten erst nach einem Neustart loswerden will, löscht die oben genannten Dateien bei gestopptem Home Assistant von Hand.
+Danach auf der Seite von AZD im Marketplace **⋮ → Deinstallieren** wählen bzw. den Ordner `config/custom_components/azd/` löschen und Home Assistant neu starten. Wer die Daten erst nach einem Neustart loswerden will, löscht die oben genannten Dateien bei gestopptem Home Assistant von Hand.

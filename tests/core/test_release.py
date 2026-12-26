@@ -1,4 +1,4 @@
-"""HACS release ZIP and the local manifest checks (scripts/release-bauen.py, ha-pruefen.py)."""
+"""Release ZIP and the local manifest checks (scripts/release-bauen.py, ha-pruefen.py)."""
 
 from __future__ import annotations
 
@@ -156,7 +156,7 @@ def test_release_content_listing(tmp_path: Path) -> None:
 
 
 def test_license_is_the_plain_mit_text() -> None:
-    """GitHub and the HACS check identify the license only from the unchanged MIT text."""
+    """GitHub and the Marketplace check identify the license only from the unchanged MIT text."""
     text = (ROOT / "LICENSE").read_text(encoding="utf-8")
     assert text.startswith("MIT License\n\nCopyright (c) ")
     assert text.endswith("OTHER DEALINGS IN THE\nSOFTWARE.\n")

@@ -23,7 +23,7 @@ Binding rules for all contributors are in `AGENTS.md` and `CONTRIBUTING.md` in t
 ├── core/                  Python core azd_core (platform-independent, testable without Home Assistant)
 │   └── src/azd_core/      api.py (command table, permissions), runtime.py (Core, wires up all modules),
 │                          diagnosis/, routing/, networkmap/, operations/, active_tests/, storage/, …
-├── custom_components/azd/ Home Assistant integration (HACS); azd_core is a symlink to core/src/azd_core
+├── custom_components/azd/ Home Assistant integration (Marketplace); azd_core is a symlink to core/src/azd_core
 │   └── frontend/          built bundles azd-panel.js and azd-card.js (checked in, never edit by hand)
 ├── frontend/              interface in TypeScript and Lit
 │   ├── src/views/         one file per view; src/router.ts (paths), src/components/app-shell.ts (navigation)
@@ -94,7 +94,7 @@ bash scripts/im-tmp.sh venv/bin/python ../scripts/testdaten-erzeugen.py --pruefe
 bash scripts/im-tmp.sh venv/bin/python -m azd_core.export --recording /path/RECORDING.jsonl --output export.json.gz
 ```
 
-Give your own files with an absolute path, because the start runs in `tmp/`. A replay never sends. Formats: [TESTDATENFORMAT.md](TESTDATENFORMAT.md), [EXPORTFORMAT.md](EXPORTFORMAT.md). `python3 scripts/release-bauen.py` builds the HACS release ZIP into `tmp/release/azd.zip`. Load measurement: `bash scripts/im-tmp.sh venv/bin/python -B ../scripts/lastmessung.py --help`.
+Give your own files with an absolute path, because the start runs in `tmp/`. A replay never sends. Formats: [TESTDATENFORMAT.md](TESTDATENFORMAT.md), [EXPORTFORMAT.md](EXPORTFORMAT.md). `python3 scripts/release-bauen.py` builds the release ZIP for the Marketplace into `tmp/release/azd.zip`. Load measurement: `bash scripts/im-tmp.sh venv/bin/python -B ../scripts/lastmessung.py --help`.
 
 ## Adding a command
 

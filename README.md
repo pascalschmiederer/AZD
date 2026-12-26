@@ -1,6 +1,6 @@
 # Advanced Zigbee Diagnostics (AZD)
 
-[![Validate](https://github.com/pascalschmiederer/AZD/actions/workflows/validate.yml/badge.svg)](https://github.com/pascalschmiederer/AZD/actions/workflows/validate.yml) [![Tests](https://github.com/pascalschmiederer/AZD/actions/workflows/tests.yml/badge.svg)](https://github.com/pascalschmiederer/AZD/actions/workflows/tests.yml) [![HACS Custom](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](https://hacs.xyz/docs/faq/custom_repositories) [![Downloads](https://img.shields.io/github/downloads/pascalschmiederer/AZD/total)](https://github.com/pascalschmiederer/AZD/releases)
+[![Validate](https://github.com/pascalschmiederer/AZD/actions/workflows/validate.yml/badge.svg)](https://github.com/pascalschmiederer/AZD/actions/workflows/validate.yml) [![Tests](https://github.com/pascalschmiederer/AZD/actions/workflows/tests.yml/badge.svg)](https://github.com/pascalschmiederer/AZD/actions/workflows/tests.yml) [![Marketplace: custom repository](https://img.shields.io/badge/Marketplace-custom_repository-41BDF5.svg)](https://www.home-assistant.io/integrations/marketplace/) [![Downloads](https://img.shields.io/github/downloads/pascalschmiederer/AZD/total)](https://github.com/pascalschmiederer/AZD/releases)
 
 **English** | [Deutsch](README.de.md)
 
@@ -84,23 +84,26 @@ Targeted queries with the result per device or router.
 
 ### Before you start
 
-- Home Assistant 2026.11 or newer (tested with 2026.11 and 2026.12), with HACS 2.x
+- Home Assistant 2026.11 or newer (tested with 2026.11 and 2026.12); the Marketplace is built in
 - Zigbee2MQTT 2.x (ZHA is currently not supported), connected to the same MQTT broker as the MQTT integration in Home Assistant
 - Only for the collector: external extensions allowed in Zigbee2MQTT (`advanced.enable_external_js: true`). New installations of Zigbee2MQTT 2.11.0 or later have this off by default. The basic diagnosis (response times, LQI, availability) works without it.
 - A fresh backup of Home Assistant and Zigbee2MQTT. Installing the collector changes a running Zigbee2MQTT.
 
 ### 1. Install
 
-[![Open AZD in HACS in your Home Assistant](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=pascalschmiederer&repository=AZD&category=integration)
+[![Open AZD in the Marketplace of your Home Assistant](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=pascalschmiederer&repository=AZD&category=integration)
 
-The button opens AZD in HACS in your own Home Assistant (via my.home-assistant.io); then download **Advanced Zigbee Diagnostics** and continue with step 2. Or by hand:
+The button opens AZD in the Marketplace of your own Home Assistant (via my.home-assistant.io). Confirm adding the custom repository, select **Install**, restart Home Assistant and continue with step 2. Or by hand:
 
-1. In HACS open **⋮ → Custom repositories**, add `https://github.com/pascalschmiederer/AZD` as type **Integration** and download **Advanced Zigbee Diagnostics**.
-2. Restart Home Assistant.
+1. Open **Settings → Marketplace**, select **Add from link** and enter `https://github.com/pascalschmiederer/AZD`. If you are asked for the type, choose **Integration**.
+2. On the page of **Advanced Zigbee Diagnostics** select **Install**.
+3. Restart Home Assistant.
 
-HACS installs the newest release and its `azd.zip`. The repository state itself cannot be installed: if HACS offers a commit (e.g. "Version 8dc7f41") instead of a version number, do not download it; switch on **Show beta versions** in the download dialog instead.
+The first time, the Marketplace shows a notice about the risks of community content, which you have to accept. For custom repositories it also needs a connection to a GitHub account (**Connect GitHub**); after connecting, use the button above again.
 
-Without HACS: unpack `azd.zip` from the [releases](https://github.com/pascalschmiederer/AZD/releases) into `config/custom_components/azd/` and restart.
+The Marketplace installs the newest release and its `azd.zip`. The repository state itself cannot be installed: if the Marketplace offers a commit (e.g. "Version 8dc7f41") instead of a version number, do not install it; select **⋮ → Include pre-releases** on the page of AZD instead.
+
+Without the Marketplace: unpack `azd.zip` from the [releases](https://github.com/pascalschmiederer/AZD/releases) into `config/custom_components/azd/` and restart.
 
 ### 2. Set up
 
@@ -140,12 +143,12 @@ AZD never changes the channel; it only shows the measurements and, once there ar
 ### Good to know
 
 - Tests send to your network. Background checks are off by default. Run an energy scan when nobody needs the lights.
-- Updates come through HACS. When the collector then differs from the one shipped with AZD, the overview offers the update; if you like, AZD updates it by itself (Settings → Collector).
+- Updates come through the Marketplace and appear under **Settings → Updates**. When the collector then differs from the one shipped with AZD, the overview offers the update; if you like, AZD updates it by itself (Settings → Collector).
 - Backup, update, removal and all settings: [docs/INSTALLATION_HA.md](docs/INSTALLATION_HA.md).
 
 ## Privacy
 
-Everything runs locally in your Home Assistant. AZD has no telemetry, no cloud service and no account, and it does not contact any server on the internet: no usage statistics, no update check, no web fonts or scripts loaded from elsewhere. It only talks to your own MQTT broker and Zigbee2MQTT and, for the optional energy scan, to the Home Assistant Supervisor or your coordinator in your own network. All data stays in `/config/azd/` and in Home Assistant's own storage. An export is only created when you ask for one, and you decide whether to share it. When you remove the last AZD entry, the data stays; a hint under **Settings → Repairs** offers to delete it, showing size and content first (keeping is the default). Removing one of several entries works the same way for the data of that instance only. Installing and updating through HACS downloads AZD from GitHub; that is HACS, not AZD.
+Everything runs locally in your Home Assistant. AZD has no telemetry, no cloud service and no account, and it does not contact any server on the internet: no usage statistics, no update check, no web fonts or scripts loaded from elsewhere. It only talks to your own MQTT broker and Zigbee2MQTT and, for the optional energy scan, to the Home Assistant Supervisor or your coordinator in your own network. All data stays in `/config/azd/` and in Home Assistant's own storage. An export is only created when you ask for one, and you decide whether to share it. When you remove the last AZD entry, the data stays; a hint under **Settings → Repairs** offers to delete it, showing size and content first (keeping is the default). Removing one of several entries works the same way for the data of that instance only. Installing and updating through the Marketplace downloads AZD from GitHub; that is the Marketplace, not AZD.
 
 ## Reporting a problem
 

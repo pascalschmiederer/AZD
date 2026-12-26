@@ -21,7 +21,7 @@ bash scripts/entwicklung-einrichten.sh   # once
 bash scripts/pruefen.sh                  # all checks; collector and frontend need Docker
 ```
 
-Pull requests must pass the Validate and Tests workflows; they start on every push and pull request. Locally, `bash scripts/pruefen.sh` with Docker runs the same checks; only hassfest, the HACS check and the test against Home Assistant's newest beta run on GitHub alone.
+Pull requests must pass the Validate and Tests workflows; they start on every push and pull request. Locally, `bash scripts/pruefen.sh` with Docker runs the same checks; only hassfest, the Marketplace check (`hacs/action`) and the test against Home Assistant's newest beta run on GitHub alone.
 
 Details on the layout, the checks and common extensions: [docs/ENTWICKLUNG.md](docs/ENTWICKLUNG.md).
 

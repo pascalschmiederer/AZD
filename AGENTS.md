@@ -30,7 +30,7 @@ These rules apply to everyone who changes this repository, people and AI coding 
 - Add tests where they matter: relevant behaviour, error cases, security boundaries. Put them next to the existing ones (`tests/`, `frontend/test/`, `z2m_extension/test/`).
 - Run everything with `tmp/` as working directory: `bash scripts/im-tmp.sh COMMAND …`. Caches, builds, test data and reports stay under `tmp/`. Only `tmp/.gitkeep` is versioned; never add anything else from `tmp/`.
 - One-time setup: `bash scripts/entwicklung-einrichten.sh` (Python 3.14). Before a pull request `bash scripts/pruefen.sh` must pass. The collector and frontend checks need Docker; without Docker they are skipped with a notice, so say in the pull request which checks ran.
-- Pull requests must pass the **Validate** and **Tests** workflows on GitHub (`.github/workflows/`). Locally, `bash scripts/pruefen.sh` with Docker runs the same checks; the workflows add hassfest, the HACS check and Home Assistant's newest beta, and run the browser tests in Chromium only.
+- Pull requests must pass the **Validate** and **Tests** workflows on GitHub (`.github/workflows/`). Locally, `bash scripts/pruefen.sh` with Docker runs the same checks; the workflows add hassfest, the Marketplace check (`hacs/action`) and Home Assistant's newest beta, and run the browser tests in Chromium only.
 - After changes under `frontend/src/` rebuild the checked-in bundles with `bash scripts/frontend-pruefen.sh --build`.
 - Tests and scripts must not create, change or delete files outside the repository.
 

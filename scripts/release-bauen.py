@@ -1,6 +1,6 @@
-"""Was: Das HACS-Release-ZIP ``azd.zip`` bauen (Inhalt von custom_components/azd).
+"""Was: Das Release-ZIP ``azd.zip`` bauen (Inhalt von custom_components/azd).
 
-Warum: HACS installiert mit ``zip_release`` nur dieses ZIP. Es enthält genau den
+Warum: Der Marketplace installiert mit ``zip_release`` nur dieses ZIP. Es enthält genau den
 HA-Adapter, den Laufzeitteil von ``azd_core`` (ohne Testhilfen, Beispiele und
 Kommandozeile), Lizenz und Herkunftshinweise (``LICENSE``, ``NOTICE``,
 ``LICENSE-APACHE-2.0``) und, sobald vorhanden, das gebaute Frontend und den gebauten Sammler

@@ -6,6 +6,12 @@ Alle wichtigen Änderungen an AZD für Nutzer. Das Format folgt [Keep a Changelo
 
 ## [Unveröffentlicht]
 
+## [1.0.0-beta.16] - 2026-12-26
+
+### Geändert
+
+- **Dokumentation:** Installation, Updates und Entfernen sind jetzt für den Marketplace beschrieben, der seit 2026.11 in Home Assistant eingebaut ist (vorher HACS). Bestehende HACS-Installationen übernimmt der Marketplace.
+
 ## [1.0.0-beta.15] - 2026-12-26
 
 ### Neu

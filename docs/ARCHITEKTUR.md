@@ -89,7 +89,7 @@ In the ingest path, after the diagnosis, the routing analysis receives the obser
 - **Rendering:** In HA, existing HA elements (`ha-card`, `ha-svg-icon`) are used as soon as they are registered; otherwise lean components of our own draw with the same HA CSS variables. Errors of one component stay confined to it.
 - **Views:** Overview, devices (tabs list, groups, bindings), device detail (tabs "Diagnosis" `/devices/<instance>/<ieee>` and "Management" `/devices/<instance>/<ieee>/manage`), performance (`/performance`: response time by way back, hops and route changes, its own period of up to 48 h), radio analysis (`/radio`: energy scan, channel occupancy as its own SVG component `energy-chart.ts` (16 fixed bars with value labels, a frame for the operating channel, a hatched Wi-Fi row and a table as alternative need no library), comparison, recommendation; card "Radio channels" in the overview only with a stored scan), tasks (tabs "Running and waiting" and history, `/tasks`, `/tasks/history`; header chip and counter in the navigation show running tasks), events and settings.
 - **Texts:** All texts are in `src/locales/de.json` and `en.json`; a test checks equal keys, placeholders and that no fixed texts are in templates.
-- **Build:** esbuild builds two bundles, `custom_components/azd/frontend/azd-panel.js` (panel) and `custom_components/azd/frontend/azd-card.js` (Lovelace card). Both are in the repository so that the HACS package needs no Node. Node only runs in a container (`scripts/frontend-pruefen.sh`, `--build` rebuilds); the check compares the checked-in bundles with a fresh build and runs browser tests in Chromium, Firefox and WebKit (Playwright container).
+- **Build:** esbuild builds two bundles, `custom_components/azd/frontend/azd-panel.js` (panel) and `custom_components/azd/frontend/azd-card.js` (Lovelace card). Both are in the repository so that the Marketplace package needs no Node. Node only runs in a container (`scripts/frontend-pruefen.sh`, `--build` rebuilds); the check compares the checked-in bundles with a fresh build and runs browser tests in Chromium, Firefox and WebKit (Playwright container).
 
 ## Safety of test and replay
 
@@ -99,10 +99,10 @@ Every transport has a kind (`production`, `replay`, `test`). A runtime in replay
 
 | Target | Content | Not included |
 | --- | --- | --- |
-| HACS (ZIP release, `zip_release: true`) | `custom_components/azd/` with HA adapter, the runtime part of `azd_core` (including the built collector `bundles/azd_collector.cjs` for installation from the interface), built frontend bundle and the built `azd_collector.cjs` for manual installation | Sources of frontend and collector, replay command line, examples, tests (including `tests/azd_testing`), documentation |
+| Marketplace (ZIP release, `zip_release: true`) | `custom_components/azd/` with HA adapter, the runtime part of `azd_core` (including the built collector `bundles/azd_collector.cjs` for installation from the interface), built frontend bundle and the built `azd_collector.cjs` for manual installation | Sources of frontend and collector, replay command line, examples, tests (including `tests/azd_testing`), documentation |
 | Development | whole repository; environment under `tmp/venv` | – |
 
-`scripts/release-bauen.py` builds the HACS content without examples, command line, replay starter and replay summary (the test helpers live under `tests/azd_testing/` anyway); `LICENSE`, `NOTICE` and `LICENSE-APACHE-2.0` are added. `tests/core/test_release.py` lists the content and loads the bundled core without replay tools. The version always comes from `VERSION`; `scripts/version.py` carries it into all targets.
+`scripts/release-bauen.py` builds the Marketplace content without examples, command line, replay starter and replay summary (the test helpers live under `tests/azd_testing/` anyway); `LICENSE`, `NOTICE` and `LICENSE-APACHE-2.0` are added. `tests/core/test_release.py` lists the content and loads the bundled core without replay tools. The version always comes from `VERSION`; `scripts/version.py` carries it into all targets.
 
 ## Load target
 

@@ -1,6 +1,6 @@
 """Was: Manifest, hacs.json und Übersetzungen der HA-Integration prüfen.
 
-Warum: hassfest und die HACS-Prüfung laufen nur in deren eigenen Repositories bzw. in
+Warum: hassfest und die Marketplace-Prüfung laufen nur in deren eigenen Repositories bzw. in
 CI; dieses Skript prüft lokal die Regeln, die uns betreffen. Exitcode 0 = in Ordnung.
 """
 

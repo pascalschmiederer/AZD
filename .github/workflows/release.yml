@@ -5,9 +5,9 @@ name: Release
 # into the tag annotation ("azd.zip SHA-256: <hex>"). Here the ZIP is built again from the
 # tagged commit with scripts/release-bauen.py (fixed timestamps, sorted entries, so the bytes
 # are reproducible); the release is created only if both checksums match and every check of
-# tests.yml and validate.yml passes on the tagged commit. Assets: azd.zip (installed by HACS,
+# tests.yml and validate.yml passes on the tagged commit. Assets: azd.zip (installed by the Marketplace,
 # see hacs.json) and SHA256SUMS. A beta is marked as pre-release only once a stable release
-# exists: HACS installs only releases that are not pre-releases and would otherwise offer a
+# exists: the Marketplace installs only releases that are not pre-releases and would otherwise offer a
 # commit, which cannot be installed (only the ZIP carries the core and the collector).
 # The release text is the section "## [<VERSION>]" of CHANGELOG.md; without it there is no
 # release (the release script refuses to tag without it, too).

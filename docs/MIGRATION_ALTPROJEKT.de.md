@@ -66,7 +66,7 @@ Dabei beachten:
 
 Wenn AZD alles Benötigte zeigt:
 
-1. Den Eintrag des Altprojekts unter **Geräte & Dienste** löschen und es in HACS entfernen bzw. `config/custom_components/z2m/` löschen.
+1. Den Eintrag des Altprojekts unter **Geräte & Dienste** löschen und es im Marketplace deinstallieren bzw. `config/custom_components/z2m/` löschen.
 2. Die Erweiterungen `z2m_ha_lqi.js` und `z2m_ha_timing.js` in Zigbee2MQTT entfernen (Oberfläche von Zigbee2MQTT, „Erweiterungen“). Das Altprojekt entfernt sie nicht selbst.
 3. Home Assistant neu starten.
 4. Optional die Dateien `/config/.storage/z2m.latency`, `z2m.energy_scans` und `z2m.log_restore` löschen. Ohne `z2m.latency` verschwindet der Menüpunkt zur Übernahme.

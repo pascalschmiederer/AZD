@@ -9,23 +9,23 @@
 
 ## Requirements
 
-- Home Assistant 2026.11 or newer
+- Home Assistant 2026.11 or newer; the Marketplace is built in
 - the MQTT integration of Home Assistant set up and connected to the broker Zigbee2MQTT uses. Zigbee2MQTT itself may run as an add-on, in Docker or on another machine. Home Assistant has exactly one broker; AZD reaches Zigbee2MQTT on another broker only through a broker bridge (see [KOMPATIBILITAET.md](KOMPATIBILITAET.md#installation-types)).
-- for HACS: HACS 2.x
+- for the Marketplace: a GitHub account, because AZD is added as a custom repository
 
 ## Installation
 
-### Via HACS
+### Via the Marketplace
 
-HACS installs the release ZIP `azd.zip` (`zip_release` in `hacs.json`). It contains the integration, the runtime part of the core and the built collector `azd_collector.cjs` for Zigbee2MQTT. An administrator installs the collector with a click from the AZD interface (**Settings → Collector**, with a confirmation dialog; if it is missing, a notice in the overview links there) or by hand; see [SAMMLER_INSTALLATION.md](SAMMLER_INSTALLATION.md).
+The Marketplace installs the release ZIP `azd.zip` (`zip_release` in `hacs.json`). It contains the integration, the runtime part of the core and the built collector `azd_collector.cjs` for Zigbee2MQTT. An administrator installs the collector with a click from the AZD interface (**Settings → Collector**, with a confirmation dialog; if it is missing, a notice in the overview links there) or by hand; see [SAMMLER_INSTALLATION.md](SAMMLER_INSTALLATION.md).
 
-1. In HACS add the repository `https://github.com/pascalschmiederer/AZD` as a "Custom repository" of type "Integration".
-2. Download "Advanced Zigbee Diagnostics".
+1. Under **Settings → Marketplace** select **Add from link** and enter `https://github.com/pascalschmiederer/AZD`. If you are asked for the type, choose **Integration**. The first time, the Marketplace shows a notice about the risks of community content and asks you to connect GitHub.
+2. On the page of **Advanced Zigbee Diagnostics** select **Install**.
 3. Restart Home Assistant.
 
-Updates then also come through HACS. Do not edit files in `config/custom_components/azd/` by hand: HACS overwrites them with the next update.
+Updates then also come through the Marketplace and appear under **Settings → Updates**. Do not edit files in `config/custom_components/azd/` by hand: the Marketplace overwrites them with the next update.
 
-### Without HACS
+### Without the Marketplace
 
 1. Download the release ZIP `azd.zip` from the [releases on GitHub](https://github.com/pascalschmiederer/AZD/releases) (with `SHA256SUMS` for checking) or build it yourself (the built collector is versioned under `core/src/azd_core/bundles/`; `bash scripts/sammler-pruefen.sh` checks it against the source with Docker):
 
@@ -37,7 +37,7 @@ Updates then also come through HACS. Do not edit files in `config/custom_compone
 2. Unpack the content of the ZIP into `config/custom_components/azd/` in Home Assistant. The file `manifest.json` must then sit directly in this folder.
 3. Restart Home Assistant.
 
-Anyone switching to HACS later lets HACS take over the folder.
+Anyone switching to the Marketplace later installs AZD there as described above; it then takes over the folder.
 
 ## Setup
 
@@ -103,7 +103,7 @@ All logged-in users see the panel; users without administrator rights see no but
 
 Removing an AZD entry leaves all of this in place; see [Removal](#removal) for deleting the data of one instance or all data.
 
-With an update HACS only replaces `custom_components/azd/`; everything above stays.
+With an update the Marketplace only replaces `custom_components/azd/`; everything above stays.
 
 ## Backup and restore
 
@@ -128,7 +128,7 @@ With an update HACS only replaces `custom_components/azd/`; everything above sta
 
 - **Before an update** create a Home Assistant backup. It is the way back.
 - **At the first start after the update** AZD upgrades the database step by step to the current schema (`PRAGMA user_version`, each step in its own transaction; if a step fails, the previous state stays fully intact). Outdated values in the settings are adjusted on loading; an invalid section falls back to the default and is kept unchanged under `rejected` in `.storage/azd.settings`. Profiles, settings, history, saved scans and events are kept. This is tested with the stored data of older versions (development versions 0.0.50 with schema 3 and 0.0.60 with schema 4, from before the first public release), produced by their own code (`tests/ha/test_migration.py`, data in `tests/ha/daten_migration/`). The step to schema 5 rebuilds the index of the raw measurements: about 20 s for a 1 GB file on an NVMe SSD, longer on an SD card, and temporarily about 250 MB of free space. Home Assistant starts normally meanwhile; the history is only available afterwards.
-- **Rolling back:** Restore the backup created before the update; it also contains `custom_components/azd/` in the old version. This is the only complete way back. Without this backup, choose "Redownload" in HACS, select the older version and restart Home Assistant. Then: if the update raised the database schema, the older version rejects `azd/azd.db`, does not change the file and reports this under **Repairs** ("History database is from a newer version"); live data keeps working, only without stored history. After updating to the newer version again, the history is back. A settings section the older version does not accept is put under `rejected` instead of being deleted (every published version does this; internally since development version 0.0.60), and the older version works with default values for it; it stays there even after updating again and has to be restored by hand. There is no downgrade of the database itself.
+- **Rolling back:** Restore the backup created before the update; it also contains `custom_components/azd/` in the old version. This is the only complete way back. Without this backup, choose **⋮ → Install another version** on the page of AZD in the Marketplace, select the older version and restart Home Assistant. Then: if the update raised the database schema, the older version rejects `azd/azd.db`, does not change the file and reports this under **Repairs** ("History database is from a newer version"); live data keeps working, only without stored history. After updating to the newer version again, the history is back. A settings section the older version does not accept is put under `rejected` instead of being deleted (every published version does this; internally since development version 0.0.60), and the older version works with default values for it; it stays there even after updating again and has to be restored by hand. There is no downgrade of the database itself.
 - **From the former project (`z2m`):** [MIGRATION_ALTPROJEKT.md](MIGRATION_ALTPROJEKT.md).
 
 ## Resource requirements
@@ -257,4 +257,4 @@ Delete the entry under **Devices & services**. The data under `/config/azd/` as 
 - **When nothing is deleted:** while a backup is running (notice "A backup is running", try again later) and as soon as an AZD entry exists again. Before deleting, AZD writes the buffer and closes the history database; meanwhile no instance can start. If a file cannot be deleted, AZD still tries the others, removes the settings and names the remaining files.
 - **Removing a single instance** (others stay): quiet times of the notifications and results of the background checks of this instance go immediately. Its history in the database and its entries in the `azd-*.json` (routing history, network map, diagnosis rating, firmware state, ZeroStack wish, task journal, energy scans, recording) stay; reloading an entry keeps them as well. If the instance has left data behind, the notice "Data of the removed Zigbee2MQTT instance … left" appears under **Settings → Repairs** with name, ID and extent (devices, events, about this many measurements, entries in the state files). It offers **Keep the data** (default) or **Delete the data of this instance…** with a confirmation step. Only the rows of this instance in `azd.db` (in one transaction) and its entries in the `azd-*.json` are deleted; no files are deleted, other instances stay unchanged. An open energy scan intervention stays so that AZD can start Zigbee2MQTT again if the instance comes back. Nothing is deleted during a backup or as soon as an entry with the same instance ID is set up again; the notice then disappears. The notice is not persistent: after every restart of Home Assistant AZD offers the data of every removed instance without an entry again (then with the instance ID instead of the name); "Keep the data" is remembered: after that the notice does not come back, not even after a restart or an update. Adding an instance with the same base topic again carries on under its old instance ID with the kept data; a later removal asks anew. If the database is not yet open at removal, the notice only appears after the next restart; removal never waits for it. The space of the deleted rows is freed gradually (see [History database](#history-database)). If an entry is reconfigured to a different base topic (a different network), routing history, network map and firmware state of this instance start anew.
 
-Then choose "Remove" in HACS or delete the folder `config/custom_components/azd/` and restart Home Assistant. Anyone who only wants to get rid of the data after a restart deletes the files named above by hand while Home Assistant is stopped.
+Then choose **⋮ → Uninstall** on the page of AZD in the Marketplace or delete the folder `config/custom_components/azd/` and restart Home Assistant. Anyone who only wants to get rid of the data after a restart deletes the files named above by hand while Home Assistant is stopped.

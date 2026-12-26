@@ -23,7 +23,7 @@ Verbindliche Regeln für alle Mitwirkenden stehen in `AGENTS.md` und `CONTRIBUTI
 ├── core/                  Python-Core azd_core (plattformunabhängig, ohne Home Assistant testbar)
 │   └── src/azd_core/      api.py (Befehlstabelle, Rechte), runtime.py (Core, verdrahtet alle Module),
 │                          diagnosis/, routing/, networkmap/, operations/, active_tests/, storage/, …
-├── custom_components/azd/ Home-Assistant-Integration (HACS); azd_core ist ein Symlink auf core/src/azd_core
+├── custom_components/azd/ Home-Assistant-Integration (Marketplace); azd_core ist ein Symlink auf core/src/azd_core
 │   └── frontend/          gebaute Bundles azd-panel.js und azd-card.js (eingecheckt, nie von Hand ändern)
 ├── frontend/              Oberfläche in TypeScript und Lit
 │   ├── src/views/         eine Datei je Ansicht; src/router.ts (Pfade), src/components/app-shell.ts (Navigation)
@@ -94,7 +94,7 @@ bash scripts/im-tmp.sh venv/bin/python ../scripts/testdaten-erzeugen.py --pruefe
 bash scripts/im-tmp.sh venv/bin/python -m azd_core.export --recording /pfad/AUFZEICHNUNG.jsonl --output export.json.gz
 ```
 
-Eigene Dateien mit absolutem Pfad angeben, weil der Start in `tmp/` läuft. Ein Replay sendet nie. Formate: [TESTDATENFORMAT.de.md](TESTDATENFORMAT.de.md), [EXPORTFORMAT.de.md](EXPORTFORMAT.de.md). Das HACS-Release-ZIP baut `python3 scripts/release-bauen.py` nach `tmp/release/azd.zip`. Lastmessung: `bash scripts/im-tmp.sh venv/bin/python -B ../scripts/lastmessung.py --help`.
+Eigene Dateien mit absolutem Pfad angeben, weil der Start in `tmp/` läuft. Ein Replay sendet nie. Formate: [TESTDATENFORMAT.de.md](TESTDATENFORMAT.de.md), [EXPORTFORMAT.de.md](EXPORTFORMAT.de.md). Das Release-ZIP für den Marketplace baut `python3 scripts/release-bauen.py` nach `tmp/release/azd.zip`. Lastmessung: `bash scripts/im-tmp.sh venv/bin/python -B ../scripts/lastmessung.py --help`.
 
 ## Neuen Befehl hinzufügen
 

@@ -66,7 +66,7 @@ Keep in mind:
 
 Once AZD shows everything you need:
 
-1. Delete the entry of the former project under **Devices & services** and remove it in HACS or delete `config/custom_components/z2m/`.
+1. Delete the entry of the former project under **Devices & services** and uninstall it in the Marketplace or delete `config/custom_components/z2m/`.
 2. Remove the extensions `z2m_ha_lqi.js` and `z2m_ha_timing.js` in Zigbee2MQTT (Zigbee2MQTT interface, "Extensions"). The former project does not remove them itself.
 3. Restart Home Assistant.
 4. Optionally delete the files `/config/.storage/z2m.latency`, `z2m.energy_scans` and `z2m.log_restore`. Without `z2m.latency` the menu item for the takeover disappears.

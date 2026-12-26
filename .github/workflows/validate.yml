@@ -1,6 +1,6 @@
 name: Validate
 
-# hassfest, the HACS check, the frontend (lint, types, unit tests, bundles, browser tests in
+# hassfest, the Marketplace check (hacs/action), the frontend (lint, types, unit tests, bundles, browser tests in
 # Chromium) and the collector. Same commands as scripts/frontend-pruefen.sh and
 # scripts/sammler-pruefen.sh, but Node runs directly instead of in a container.
 # Python checks: tests.yml.
@@ -12,7 +12,7 @@ on:
     branches: [main]
   pull_request:
   schedule:
-    # Weekly, so new versions of hassfest and the HACS check are seen without a change here.
+    # Weekly, so new versions of hassfest and the Marketplace check are seen without a change here.
     - cron: "17 5 * * 1"
   workflow_dispatch:
   workflow_call:
@@ -29,7 +29,7 @@ jobs:
       - uses: home-assistant/actions/hassfest@master
 
   hacs:
-    name: HACS
+    name: Marketplace
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7

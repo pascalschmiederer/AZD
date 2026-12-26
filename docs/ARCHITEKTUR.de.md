@@ -89,7 +89,7 @@ Die Routing-Analyse bekommt im Ingest-Pfad nach der Diagnose die Beobachtungen j
 - **Darstellung:** In HA werden vorhandene HA-Elemente (`ha-card`, `ha-svg-icon`) genutzt, sobald sie registriert sind; sonst zeichnen eigene schlanke Komponenten mit denselben HA-CSS-Variablen. Fehler einer Komponente bleiben auf diese beschränkt.
 - **Ansichten:** Übersicht, Geräte (Reiter Liste, Gruppen, Bindings), Gerätedetail (Reiter „Diagnose“ `/devices/<instanz>/<ieee>` und „Verwaltung“ `/devices/<instanz>/<ieee>/manage`), Performance (`/performance`: Antwortzeit nach Rückweg, Hops und Routenwechsel, eigener Zeitraum bis 48 h), Funkanalyse (`/radio`: Energy Scan, Kanalbelegung als eigene SVG-Komponente `energy-chart.ts` (16 feste Balken mit Wertebeschriftung, Rahmen für den Betriebskanal, schraffierter WLAN-Zeile und Tabelle als Alternative brauchen keine Bibliothek), Vergleich, Empfehlung; Karte „Funkkanäle“ in der Übersicht nur mit gespeichertem Scan), Aufgaben (Reiter „Laufend und wartend“ und Verlauf, `/tasks`, `/tasks/history`; Kopfzeilen-Chip und Zähler in der Navigation zeigen laufende Aufgaben), Ereignisse und Einstellungen.
 - **Texte:** Alle Texte stehen in `src/locales/de.json` und `en.json`; ein Test prüft gleiche Schlüssel, Platzhalter und dass keine festen Texte in Vorlagen stehen.
-- **Build:** esbuild baut zwei Bundles, `custom_components/azd/frontend/azd-panel.js` (Panel) und `custom_components/azd/frontend/azd-card.js` (Lovelace-Karte). Beide liegen im Repository, damit das HACS-Paket ohne Node auskommt. Node läuft nur im Container (`scripts/frontend-pruefen.sh`, `--build` baut neu); die Prüfung vergleicht die eingecheckten Bundles mit einem frischen Build und führt Browser-Tests in Chromium, Firefox und WebKit (Playwright-Container) aus.
+- **Build:** esbuild baut zwei Bundles, `custom_components/azd/frontend/azd-panel.js` (Panel) und `custom_components/azd/frontend/azd-card.js` (Lovelace-Karte). Beide liegen im Repository, damit das Marketplace-Paket ohne Node auskommt. Node läuft nur im Container (`scripts/frontend-pruefen.sh`, `--build` baut neu); die Prüfung vergleicht die eingecheckten Bundles mit einem frischen Build und führt Browser-Tests in Chromium, Firefox und WebKit (Playwright-Container) aus.
 
 ## Sicherheit von Test und Replay
 
@@ -99,10 +99,10 @@ Jeder Transport trägt eine Art (`production`, `replay`, `test`). Eine Laufzeit 
 
 | Ziel | Inhalt | Nicht enthalten |
 | --- | --- | --- |
-| HACS (ZIP-Release, `zip_release: true`) | `custom_components/azd/` mit HA-Adapter, Laufzeitteil von `azd_core` (darin der gebaute Sammler `bundles/azd_collector.cjs` für die Installation aus der Oberfläche), gebautem Frontend-Bundle und dem gebauten `azd_collector.cjs` für die Installation von Hand | Quellen von Frontend und Sammler, Replay-Kommandozeile, Beispiele, Tests (samt `tests/azd_testing`), Dokumentation |
+| Marketplace (ZIP-Release, `zip_release: true`) | `custom_components/azd/` mit HA-Adapter, Laufzeitteil von `azd_core` (darin der gebaute Sammler `bundles/azd_collector.cjs` für die Installation aus der Oberfläche), gebautem Frontend-Bundle und dem gebauten `azd_collector.cjs` für die Installation von Hand | Quellen von Frontend und Sammler, Replay-Kommandozeile, Beispiele, Tests (samt `tests/azd_testing`), Dokumentation |
 | Entwicklung | gesamtes Repository; Umgebung unter `tmp/venv` | – |
 
-Den HACS-Inhalt baut `scripts/release-bauen.py` ohne Beispiele, Kommandozeile, Replay-Starter und Replay-Zusammenfassung (die Testhilfen liegen ohnehin unter `tests/azd_testing/`); dazu kommen `LICENSE`, `NOTICE` und `LICENSE-APACHE-2.0`. `tests/core/test_release.py` listet den Inhalt und lädt den mitgelieferten Core ohne Replay-Werkzeuge. Die Version stammt immer aus `VERSION`; `scripts/version.py` überträgt sie in alle Ziele.
+Den Marketplace-Inhalt baut `scripts/release-bauen.py` ohne Beispiele, Kommandozeile, Replay-Starter und Replay-Zusammenfassung (die Testhilfen liegen ohnehin unter `tests/azd_testing/`); dazu kommen `LICENSE`, `NOTICE` und `LICENSE-APACHE-2.0`. `tests/core/test_release.py` listet den Inhalt und lädt den mitgelieferten Core ohne Replay-Werkzeuge. Die Version stammt immer aus `VERSION`; `scripts/version.py` überträgt sie in alle Ziele.
 
 ## Lastziel
 

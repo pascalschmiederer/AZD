@@ -50,7 +50,7 @@ Der Build läuft im Node-Container (Docker nötig). Ergebnis ist eine einzelne C
 bash scripts/sammler-pruefen.sh
 ```
 
-Ergebnis: `tmp/z2m/azd_collector.cjs`. Das Skript prüft vorher Formatierung, Typen und Tests und lädt den Build danach so, wie Zigbee2MQTT es tut, mit Node 22.2, der aktuellen Node 22 und Node 24. Zum Schluss vergleicht es den Build mit dem ausgelieferten Sammler `core/src/azd_core/bundles/azd_collector.cjs`; weichen sie ab, übernimmt `bash scripts/sammler-pruefen.sh --build` den Build. Diese versionierte Datei liefert AZD im HACS-ZIP aus, damit die Installation aus der Oberfläche überall dieselben Bytes sendet; ihre Versionszeile führt `scripts/version.py` mit. Mit der HACS-Installation liegt der Sammler außerdem für die Installation von Hand in `config/custom_components/azd/azd_collector.cjs`.
+Ergebnis: `tmp/z2m/azd_collector.cjs`. Das Skript prüft vorher Formatierung, Typen und Tests und lädt den Build danach so, wie Zigbee2MQTT es tut, mit Node 22.2, der aktuellen Node 22 und Node 24. Zum Schluss vergleicht es den Build mit dem ausgelieferten Sammler `core/src/azd_core/bundles/azd_collector.cjs`; weichen sie ab, übernimmt `bash scripts/sammler-pruefen.sh --build` den Build. Diese versionierte Datei liefert AZD im Release-ZIP aus, damit die Installation aus der Oberfläche überall dieselben Bytes sendet; ihre Versionszeile führt `scripts/version.py` mit. Mit der Installation über den Marketplace liegt der Sammler außerdem für die Installation von Hand in `config/custom_components/azd/azd_collector.cjs`.
 
 ## Installieren
 
@@ -84,7 +84,7 @@ AZD installiert nie anderen Code und nie unter anderem Namen. Liegt eine Kopie u
 
 Ein Weg genügt:
 
-Die Datei `azd_collector.cjs` liegt nach der HACS-Installation in `config/custom_components/azd/`, ebenso in der obersten Ebene des Release-ZIPs; selbst gebaut unter `tmp/z2m/`.
+Die Datei `azd_collector.cjs` liegt nach der Installation über den Marketplace in `config/custom_components/azd/`, ebenso in der obersten Ebene des Release-ZIPs; selbst gebaut unter `tmp/z2m/`.
 
 1. **Über die Zigbee2MQTT-Oberfläche:** Unter „Erweiterungen“ (Extensions) eine neue Erweiterung mit dem Namen `azd_collector.cjs` anlegen, den Inhalt von `azd_collector.cjs` einfügen und speichern. Zigbee2MQTT lädt sie sofort.
 2. **Als Datei:** `azd_collector.cjs` in den Ordner `external_extensions` im Datenverzeichnis von Zigbee2MQTT kopieren und Zigbee2MQTT neu starten. Den Ordner anlegen, falls er fehlt. Wo das Datenverzeichnis liegt:
