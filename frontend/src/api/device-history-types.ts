@@ -16,6 +16,8 @@ export interface EventEntry extends Entry {
 export interface AvailabilityEntry extends Entry {
     kind: "availability";
     state: "online" | "offline";
+    /** False: only found like this after a time nobody watched; the change may be older. */
+    exact: boolean;
 }
 
 export interface RouteChangedEntry extends Entry {

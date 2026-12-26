@@ -75,6 +75,14 @@ interface ParamFormat {
 type Values = Record<string, unknown>;
 type ParamRule = (f: ParamFormat, v: Values, ref: Values) => Record<string, string>;
 
+function span(f: ParamFormat, ms: unknown): string {
+    return typeof ms === "number" ? duration(f.i18n, ms) : f.i18n.t("diag.unknown_time");
+}
+
+function when(f: ParamFormat, at: unknown): string {
+    return typeof at === "number" ? f.i18n.dateTime(at) : f.i18n.t("diag.unknown_time");
+}
+
 function relayParams(f: ParamFormat, v: Values): Record<string, string> {
     const flags = Array.isArray(v.relay_flags) ? v.relay_flags : [];
     return {
@@ -177,6 +185,16 @@ const PARAMS = new Map<string, ParamRule>([
         (f, v, ref) => ({ last: ago(f.i18n, v.last_seen, f.now), interval: f.minutes(ref.report_interval_min) }),
     ],
     [
+        "was_offline",
+        (f, v) => ({
+            count: f.num(v.count),
+            total: span(f, v.total_ms),
+            duration: span(f, v.last_ms),
+            from: when(f, v.last_start),
+            to: when(f, v.last_end),
+        }),
+    ],
+    [
         "low_availability",
         (f, v, ref) => ({
             share: f.pct(v.share),
@@ -252,6 +270,10 @@ export function reasonSentence(
     if (r.code === "weak_signal" && r.values.transmits_reliably === true) key = "diag.reason.weak_signal_reliable";
     if (r.code === "offline" && r.values.since == null && r.values.last_seen == null)
         key = "diag.reason.offline_unknown";
+    if (r.code === "was_offline") {
+        if (r.values.last_end == null) key = "diag.reason.was_offline_open";
+        else if (Number(r.values.count) > 1) key = "diag.reason.was_offline_many";
+    }
     if (r.code === "unpowered" && r.values.now !== true) key = "diag.reason.unpowered_before";
     else if (r.code === "unpowered" && r.values.last_seen == null) key = "diag.reason.unpowered_unknown";
     const parts = [i18n.textOr(key, i18n.t("diag.reason.other", { code: r.code }), p)];

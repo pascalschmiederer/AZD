@@ -41,6 +41,7 @@ from .azd_core.firmware.tracker import STATE_FILE as FIRMWARE_FILE
 from .azd_core.infrastructure.monitor import STATE_FILE as INFRASTRUCTURE_FILE
 from .azd_core.networkmap.state import STATE_FILE as NETWORK_MAP_FILE
 from .azd_core.operations.journal import JOURNAL_FILE
+from .azd_core.outages import STATE_FILE as AVAILABILITY_FILE
 from .azd_core.routing.state import STATE_FILE as ROUTING_FILE
 from .azd_core.zerostack.service import STATE_FILE as ZEROSTACK_FILE
 from .const import (
@@ -62,6 +63,7 @@ EXPORTS_NAME = EXPORT_FOLDER[1]
 #: State files next to the database (``statefile`` also writes ``.tmp``/``.broken``).
 STATE_FILES = frozenset(
     {
+        AVAILABILITY_FILE,
         BACKGROUND_FILE,
         DIAGNOSIS_FILE,
         ENERGY_SCAN_FILE,

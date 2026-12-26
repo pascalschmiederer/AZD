@@ -98,6 +98,7 @@ test("tab Verlauf: entries of every kind with time, link to the test, nothing se
         "Im Netz angemeldet",
         "Routertest",
     ]);
+    await expect(items.nth(0)).toContainText("Laut Zigbee2MQTT");
     await expect(items.nth(1)).toContainText("Bestanden: 3 von 3 Antworten, Median 42 ms");
     await expect(items.nth(2)).toContainText("Von unauffällig zu Warnung");
     await expect(items.nth(3)).toContainText(

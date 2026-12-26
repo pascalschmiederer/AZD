@@ -42,7 +42,7 @@ export function deviceHistory(params: Record<string, unknown>, list: DeviceEntry
     let entries: Array<Record<string, unknown>> = [];
     if (index === 2) {
         entries = [
-            { at: now - 5 * MIN, kind: "availability", state: "online" },
+            { at: now - 5 * MIN, kind: "availability", state: "online", exact: true },
             {
                 at: now - 20 * MIN,
                 kind: "test",

@@ -6,6 +6,12 @@ Alle wichtigen Änderungen an AZD für Nutzer. Das Format folgt [Keep a Changelo
 
 ## [Unveröffentlicht]
 
+## [1.0.0-beta.18] - 2026-12-26
+
+### Neu
+
+- **Diagnose:** Vergangene Ausfälle. Hat Zigbee2MQTT oder ZHA ein Gerät als offline gemeldet, sagt die Diagnose das jetzt auch, wenn das Gerät wieder da ist, mit Beginn, Ende, Dauer und Anzahl. Bisher konnte so ein Gerät als unauffällig erscheinen. AZD merkt sich die Wechsel ab diesem Update 14 Tage lang; der Verlauf des Geräts zeigt jeden einzelnen. Zeiten, in denen AZD oder Zigbee2MQTT nicht lief, zählen nicht.
+
 ## [1.0.0-beta.17] - 2026-12-26
 
 ### Neu

@@ -70,6 +70,7 @@ def owners(core: Core) -> dict[str, InstanceDataOwner]:
         "recording": core.recording,
         "background_checks": core.active_tests.background,
         "firmware": core.firmware,
+        "availability": core.outages,
     }
 
 

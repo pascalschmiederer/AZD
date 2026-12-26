@@ -247,3 +247,27 @@ test("a device without power: now, earlier or since an unknown time", () => {
     assert.match(text({ now: true, last_seen: null, failed: 12 }), /^Gerade ohne Strom\. .*: 12\. \(vermutlich\)$/);
     assert.match(text({ now: false, last_seen: now, failed: 3 }), /^War zeitweise ohne Strom/);
 });
+
+test("a past outage names its time, several their number", () => {
+    const from = Date.UTC(2026, 11, 26, 5);
+    const to = from + 5 * 3_600_000;
+    const text = (values: Record<string, unknown>) =>
+        reasonSentence(
+            de,
+            {
+                code: "was_offline",
+                certainty: "observed",
+                values,
+                reference: {},
+                persistent: null,
+            } as unknown as Reason,
+            "",
+        );
+    const one = { count: 1, total_ms: 18_000_000, last_ms: 18_000_000, last_start: from, last_end: to };
+    assert.equal(text(one), `War laut Zigbee2MQTT offline: ${de.dateTime(from)} bis ${de.dateTime(to)} (5 Stunden).`);
+    assert.match(
+        text({ ...one, count: 3, total_ms: 21_600_000 }),
+        /3-mal offline, zusammen 6 Stunden\. Zuletzt .*\(5 Stunden\)\.$/,
+    );
+    assert.match(text({ ...one, last_end: null }), /offline seit .*, am Ende des Zeitraums noch immer\.$/);
+});

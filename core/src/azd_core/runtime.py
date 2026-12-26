@@ -74,6 +74,7 @@ from .model import (
 )
 from .networkmap import register_network_map_commands
 from .operations import register_operations_commands
+from .outages import AvailabilityLog
 from .params import (
     instance_param,
     int_param,
@@ -217,6 +218,8 @@ class Core:
         self.energy_scan = register_energy_scan_commands(self)
         #: Router usage, path and parent per device.
         self.routing = register_routing_commands(self)
+        #: Online/offline changes of the devices and past outages.
+        self.outages = AvailabilityLog(self)
         # What happened to one device (events, routing, tests), read only.
         register_device_history_command(self)
         #: Network map: tables, stable layout, map scan.
@@ -284,6 +287,8 @@ class Core:
         await self.network_map.load()
         # Heartbeat, open infrastructure incidents, storage medium.
         await self.infrastructure.monitor.load()
+        # Online/offline changes; blind since the last heartbeat before this start.
+        await self.outages.load(self.infrastructure.monitor.alive_at)
         # Stored ZeroStack wish and last check result.
         await self.zerostack.load()
         # Last known coordinator firmware.
@@ -396,6 +401,7 @@ class Core:
         await self.routing.close()
         await self.network_map.close()
         await self.infrastructure.monitor.close()
+        await self.outages.close()
         await self.zerostack.close()
         await self.firmware.close()
         await self.active_tests.background.close()
@@ -409,6 +415,8 @@ class Core:
             await self.infrastructure.monitor.attach(instance.id)
         except Exception:
             _LOGGER.exception("restoring the infrastructure state of %s failed", instance.id)
+        # Blind until the backend says it is online.
+        self.outages.pause(instance.id, self.services.clock.now_ms())
         if instance.backend is not Backend.ZIGBEE2MQTT:
             return  # No MQTT: the host reads the data (azd_core.zha).
         connector = self.services.connector
@@ -427,6 +435,7 @@ class Core:
             await transport.subscribe(f"{instance.base_topic}/#", self._bridge_handler(instance.id))
 
     async def _disconnect(self, instance_id: str) -> None:
+        self.outages.pause(instance_id, self.services.clock.now_ms())
         self.operations.forget(instance_id)
         self.management.forget(instance_id)
         self.active_tests.forget(instance_id)
@@ -480,6 +489,7 @@ class Core:
                 message.topic, message.payload, message.retained, self.services.clock.now_ms()
             )
             self._push_changes(instance_id, changes)
+            self._watch_availability(instance_id, mirror, message.topic, changes)
             if any(change.part == "info" for change in changes):
                 # Coordinator firmware of bridge/info against the last known one.
                 self.firmware.on_info(instance_id, mirror.info, mirror.coordinator_release)
@@ -498,6 +508,23 @@ class Core:
         except Exception:
             # Never log the payload: it may carry sensor values.
             _LOGGER.exception("bridge message of instance %s failed", instance_id)
+
+    def _watch_availability(
+        self, instance_id: str, mirror: BridgeMirror, topic: str, changes: list[BridgeChange]
+    ) -> None:
+        """Hand availability and backend state of Zigbee2MQTT to the log of outages."""
+        if topic == f"{mirror.base_topic}/bridge/state":
+            self.outages.on_backend_state(
+                instance_id, mirror.state, mirror.state_at or self.services.clock.now_ms()
+            )
+        if any(change.part == "devices" for change in changes):
+            # Availability may arrive before the inventory names the device.
+            for ieee in mirror.devices:
+                self.outages.observe(instance_id, ieee, mirror.availability(ieee))
+        elif topic.endswith("/availability"):
+            for change in changes:
+                if change.ieee is not None:
+                    self.outages.observe(instance_id, change.ieee, mirror.availability(change.ieee))
 
     def _push_changes(self, instance_id: str, changes: list[BridgeChange]) -> None:
         if not self._update_handlers:

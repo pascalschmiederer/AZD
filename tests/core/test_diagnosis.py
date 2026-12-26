@@ -1298,3 +1298,16 @@ def test_rule_tables_cover_every_reason() -> None:
             | rules.WATCH_REASONS
             | rules.INFO_REASONS
         ), code
+
+
+def test_past_outage_follows_the_switches_of_offline() -> None:
+    values = {"count": 2, "total_ms": 90 * MINUTE, "last_end": T1 - MINUTE}
+    rating = _rate(_device(lqi=200, lqi_n=10, availability=("online", T1), outages=values))
+    assert [(r["code"], r["severity"]) for r in rating["reasons"]] == [("was_offline", "watch")]
+    for own in (
+        {"availability_check": False},
+        {"excluded_warnings": ["offline"]},
+        {"regularly_unpowered": True},
+    ):
+        rating = _rate(_device(lqi=200, lqi_n=10, outages=values, own=own))
+        assert "was_offline" not in {r["code"] for r in rating["reasons"]}, own

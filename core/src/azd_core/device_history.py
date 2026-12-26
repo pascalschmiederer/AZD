@@ -3,8 +3,8 @@
 Collects entries from data AZD keeps anyway, nothing new is recorded and nothing is
 sent: events of the device (rating changes, address changes, failed pairings,
 outages, failed tests), route and parent changes and joins from the routing analysis,
-finished tests of the device from the task history, and the last availability report
-of Zigbee2MQTT. docs/API.md, "Result device/history".
+finished tests of the device from the task history, and its online/offline changes.
+docs/API.md, "Result device/history".
 """
 
 from __future__ import annotations
@@ -90,17 +90,6 @@ def _tests(core: Core, instance_id: str, ieee: str, start: int, end: int) -> lis
     return out
 
 
-def _availability(core: Core, instance_id: str, ieee: str, start: int, end: int) -> list[Any]:
-    """The last availability report of Zigbee2MQTT, if it falls in the period.
-
-    Its time is when the report arrived; AZD keeps no history of earlier reports.
-    """
-    found = core.inventory(instance_id).availability(ieee)
-    if found is None or not start <= found[1] < end:
-        return []
-    return [{"at": found[1], "kind": "availability", "state": found[0]}]
-
-
 async def _device_history(core: Core, params: Mapping[str, Any]) -> dict[str, Any]:
     instance_id, ieee = _target(core, params)
     if ieee is None:
@@ -129,7 +118,9 @@ async def _device_history(core: Core, params: Mapping[str, Any]) -> dict[str, An
     entries += [{**c, "kind": "tables_changed"} for c in routing["tables"]]
     entries += [{**c, "kind": "joined"} for c in routing["joins"]]
     entries += _tests(core, instance_id, ieee, start, end)
-    entries += _availability(core, instance_id, ieee, start, end)
+    entries += [
+        {**c, "kind": "availability"} for c in core.outages.changes(instance_id, ieee, start, end)
+    ]
     # Newest first; at the same time in a fixed order of the kinds.
     order = [
         "availability",

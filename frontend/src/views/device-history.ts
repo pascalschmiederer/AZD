@@ -179,7 +179,7 @@ export class AzdDeviceHistory extends SafeElement {
             case "availability":
                 return {
                     title: i18n.t(`history.availability.${e.state}`),
-                    text: i18n.t("history.availability.note"),
+                    text: i18n.t(e.exact ? "history.availability.note" : "history.availability.found"),
                     tone: e.state === "online" ? "ok" : "warn",
                 };
             case "route_changed":

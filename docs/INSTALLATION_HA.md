@@ -100,7 +100,7 @@ All logged-in users see the panel; users without administrator rights see no but
 | `.storage/azd.settings` | settings: storage, metrics, tasks, diagnosis profiles with limits, assignments and exclusions, energy scan setup |
 | `.storage/azd.notifications` | last notification per event type and instance, so that the quiet time of notifications survives a restart |
 | `azd/azd.db` (with `azd.db-wal`, `azd.db-shm`) | history: measurements, rolled-up values, events, devices and addresses |
-| `azd/azd-*.json` | saved energy scans, network map with layout and neighbour tables, routing history, open infrastructure problems, task journal, results of the background checks, state of the diagnosis rating (reported and pending levels), marker file of the recording |
+| `azd/azd-*.json` | saved energy scans, network map with layout and neighbour tables, routing history, open infrastructure problems, task journal, results of the background checks, state of the diagnosis rating (reported and pending levels), online/offline changes of the devices, marker file of the recording |
 | `azd/exports/` | exports of the action `azd.export` |
 
 Removing an AZD entry leaves all of this in place; see [Removal](#removal) for deleting the data of one instance or all data.

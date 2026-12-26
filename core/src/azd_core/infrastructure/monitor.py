@@ -266,6 +266,8 @@ class InfrastructureMonitor:
         self._gap_due: set[str] = set()
         self._path: Path | None = None
         self._last_heartbeat: int | None = None
+        #: Heartbeat of the run before this one.
+        self.alive_at: int | None = None
         self._tasks: set[asyncio.Task[Any]] = set()
         self._lock = asyncio.Lock()
         self.medium: medium_mod.Medium | None = None
@@ -622,9 +624,13 @@ class InfrastructureMonitor:
         connected: bool = tstate.connected
         if not connected and st.transport_down_since is None:
             st.transport_down_since = tstate.since or now
+            self.core.outages.pause(instance_id, st.transport_down_since)
         elif connected and st.transport_down_since is not None:
             events.append(self._gap(instance_id, "mqtt_disconnected", st.transport_down_since, now))
             st.transport_down_since = None
+            self.core.outages.on_backend_state(
+                instance_id, self.core.inventory(instance_id).state, now
+            )
             # Batches need up to a heartbeat to come again: silence counts from now.
             st.quiet_reference = now
         dropped = int(getattr(tstate, "dropped", 0) or 0)
@@ -1287,6 +1293,7 @@ class InfrastructureMonitor:
             self._last_heartbeat = None
             return
         alive = data.get("alive_at")
+        self.alive_at = alive if isinstance(alive, int) else None
         instances = data.get("instances")
         if isinstance(instances, dict):
             self._kept = {str(i): item for i, item in instances.items() if isinstance(item, dict)}

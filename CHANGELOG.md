@@ -6,6 +6,12 @@ All notable changes to AZD for users. The format follows [Keep a Changelog](http
 
 ## [Unreleased]
 
+## [1.0.0-beta.18] - 2026-12-26
+
+### Added
+
+- **Diagnosis:** past outages. If Zigbee2MQTT or ZHA reported a device as offline, the diagnosis now says so after the device is back, with start, end, duration and number. Until now such a device could be shown as fine. AZD remembers the changes from this update on, for 14 days; the history of the device shows each one. Times in which AZD or Zigbee2MQTT was not running do not count.
+
 ## [1.0.0-beta.17] - 2026-12-26
 
 ### Added

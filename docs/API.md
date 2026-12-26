@@ -267,7 +267,7 @@ All with kind `query`, permission `read`, impact `none`. Errors as for the other
 | `kind` | Fields | Source |
 |---|---|---|
 | `event` | `event` (`DiagnosticEvent.to_dict()`, e.g. `rating_changed`, `address_changed`, `pairing_failed`, `mass_outage`, `test_failed`) | event history, only events with this device (as `event/list` with `ieee`) |
-| `availability` | `state` (`online`, `offline`) | last availability message from Zigbee2MQTT, only if it arrived in the period; `at` = time of receipt. AZD does not keep earlier messages |
+| `availability` | `state` (`online`, `offline`), `exact` | every change according to Zigbee2MQTT or ZHA, at most 14 days back; `exact` `false`: found like this after a time without observation, the change may have been earlier ([Outages](DATENMODELL.md#outages)) |
 | `route_changed` | `from[]`, `to[]` (nodes as in `routing/device`), `hops_from`, `hops_to` | route changes from the stored routing state |
 | `parent_changed` | `parent` (node), `previous` (node or `null` for the first known parent), `sources` | parent history as `routing/device` `parent.history`, not for routers |
 | `tables_changed` | `added[]`, `removed[]` (nodes), `routes[]` (`{destination, from, to}`, nodes; only active entries whose next hop changed) | only with ZHA and only for routers and the coordinator: difference between two tables ZHA read itself; `at` = at the latest. The newest 50 per router, in `azd-networkmap.json` |

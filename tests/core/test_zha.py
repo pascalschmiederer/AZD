@@ -253,6 +253,36 @@ def test_rating_without_answers_is_limited_at_best(make_core: CoreFactory) -> No
     run(make_core, scenario)
 
 
+def test_a_past_outage_is_rated_a_stop_of_zha_is_not(make_core: CoreFactory) -> None:
+    async def scenario(core: Core, clock: ManualClock) -> None:
+        async def minutes(count: int, *, available: bool = True, online: bool = True) -> None:
+            for _ in range(count):
+                devices = small_network()
+                for item in devices:
+                    item["last_seen_ms"] = clock.now_ms() - 1_000
+                devices[3]["available"] = available
+                await core.zha.ingest(INSTANCE_ID, snapshot(devices, online=online))
+                clock.advance(60_000)
+
+        async def reasons() -> dict[str, Any]:
+            result = await core.diagnosis.evaluate(INSTANCE_ID, NOW_MS, clock.now_ms())
+            rating = next(r for r in result["devices"] if r["ieee"] == KEY)
+            return {r["code"]: r for r in rating["reasons"]}
+
+        await minutes(5)
+        await minutes(10, online=False)
+        await minutes(1, available=False)
+        await minutes(5)
+        assert "was_offline" not in await reasons()
+        await minutes(7, available=False)
+        await minutes(5)
+        found = (await reasons())["was_offline"]
+        assert (found["values"]["count"], found["values"]["total_ms"]) == (1, 7 * 60_000)
+        assert found["reference"] == {"source": "zha_availability"}
+
+    run(make_core, scenario)
+
+
 # -- tables -------------------------------------------------------------------------------
 
 

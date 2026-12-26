@@ -82,6 +82,7 @@ EXCLUSION_KEY: dict[str, str | None] = {
     "missing_reports": "silent",
     "silent_router": "silent",
     "offline": "offline",
+    "was_offline": "offline",
     "low_availability": "offline",
     "pairing_failed": None,
     "route_search": None,
@@ -115,6 +116,7 @@ WATCH_REASONS = frozenset(
         "rejoins",
         "address_changes",
         "silent_router",
+        "was_offline",
         "low_availability",
         "pairing_failed",
         "slow_route",
@@ -178,6 +180,8 @@ class DeviceInput:
     profile: Mapping[str, Any]
     #: Zigbee2MQTT availability ``(state, at)`` or ``None``.
     availability: tuple[str, int | None] | None = None
+    #: Outages of the period that are over (``outages.summary``), or ``None``.
+    outages: Mapping[str, Any] | None = None
     #: Last sign of life (collector or Zigbee2MQTT ``last_seen``) or ``None``.
     last_seen: int | None = None
     #: Who says so (``reference`` of the reason ``offline``).
@@ -816,7 +820,7 @@ def _unpowered(a: Assessment, now: int) -> None:
 
 
 def _availability(a: Assessment, eng: EngineSettings, now: int) -> None:
-    """``offline`` (Z2M), ``missing_reports`` (report interval), low availability share."""
+    """``offline`` and ``was_offline`` (backend), ``missing_reports``, low share."""
     d, s = a.device, a.device.settings
     if s.get(UNPOWERED_FIELD):
         _unpowered(a, now)
@@ -842,6 +846,19 @@ def _availability(a: Assessment, eng: EngineSettings, now: int) -> None:
             reason["duration_ms"] = silent_ms
             reason["persistent"] = silent_ms is not None and silent_ms >= eng.persist_min * 60_000
             a.reasons.append(reason)
+    if s.get("availability_check", True) and d.outages is not None:
+        a.reasons.append(
+            _reason(
+                "was_offline",
+                certainty="observed",
+                cause="availability",
+                values=d.outages,
+                reference={"source": d.availability_source},
+                start=a.start,
+                end=a.end,
+                severity="watch",
+            )
+        )
     interval = s.get("report_interval_min")
     if d.live and interval:
         limit = int(interval) * 60_000

@@ -1422,6 +1422,7 @@
     "warning",
     [
      "unreliable",
+     "was_offline",
      "watch"
     ]
    ],

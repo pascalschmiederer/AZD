@@ -267,7 +267,7 @@ Alle mit Art `query`, Berechtigung `read`, Wirkung `none`. Fehler wie bei den ü
 | `kind` | Felder | Quelle |
 |---|---|---|
 | `event` | `event` (`DiagnosticEvent.to_dict()`, z. B. `rating_changed`, `address_changed`, `pairing_failed`, `mass_outage`, `test_failed`) | Ereignisverlauf, nur Ereignisse mit diesem Gerät (wie `event/list` mit `ieee`) |
-| `availability` | `state` (`online`, `offline`) | letzte Verfügbarkeitsmeldung von Zigbee2MQTT, nur wenn sie im Zeitraum ankam; `at` = Empfangszeit. Frühere Meldungen hält AZD nicht |
+| `availability` | `state` (`online`, `offline`), `exact` | jeder Wechsel laut Zigbee2MQTT oder ZHA, höchstens 14 Tage zurück; `exact` `false`: nach einer Zeit ohne Beobachtung so vorgefunden, der Wechsel kann früher gewesen sein ([Ausfälle](DATENMODELL.de.md#ausfälle)) |
 | `route_changed` | `from[]`, `to[]` (Knoten wie bei `routing/device`), `hops_from`, `hops_to` | Routenwechsel aus dem gespeicherten Routing-Zustand |
 | `parent_changed` | `parent` (Knoten), `previous` (Knoten oder `null` beim ersten bekannten Parent), `sources` | Parent-Verlauf wie `routing/device` `parent.history`, nicht für Router |
 | `tables_changed` | `added[]`, `removed[]` (Knoten), `routes[]` (`{destination, from, to}`, Knoten; nur aktive Einträge mit anderem Next Hop) | nur bei ZHA und nur für Router und Coordinator: Unterschied zweier Tabellen, die ZHA selbst gelesen hat; `at` = spätestens. Die neuesten 50 je Router, in `azd-networkmap.json` |

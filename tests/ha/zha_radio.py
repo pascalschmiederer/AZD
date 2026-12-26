@@ -7,6 +7,7 @@ into the network fail at once: AZD must not send any.
 
 from __future__ import annotations
 
+import asyncio
 import contextlib
 import time
 from collections.abc import AsyncGenerator, Callable
@@ -17,6 +18,8 @@ from unittest.mock import patch
 import zigpy.exceptions
 import zigpy.types as t
 import zigpy.zdo.types as zdo_t
+from homeassistant.components.zha.helpers import get_zha_gateway
+from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
 from pytest_homeassistant.common import MockConfigEntry
@@ -233,5 +236,11 @@ async def add_zha(hass: HomeAssistant) -> MockConfigEntry:
     )
     entry.add_to_hass(hass)
     await hass.config_entries.async_setup(entry.entry_id)
+    if entry.state is ConfigEntryState.LOADED:
+        # ZHA asks mains-powered devices for their state in the background after its
+        # start: wait for it, so that a test counts only what is sent later.
+        async with asyncio.timeout(30):
+            while not get_zha_gateway(hass).config.allow_polling:  # noqa: ASYNC110
+                await asyncio.sleep(0.01)
     await hass.async_block_till_done()
     return entry

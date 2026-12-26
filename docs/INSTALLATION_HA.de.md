@@ -100,7 +100,7 @@ Alle angemeldeten Benutzer sehen das Panel; Benutzer ohne Administratorrecht seh
 | `.storage/azd.settings` | Einstellungen: Speicher, Kennzahlen, Aufgaben, Diagnoseprofile mit Grenzwerten, Zuordnungen und Ausschlüssen, Energy-Scan-Einrichtung |
 | `.storage/azd.notifications` | letzter Versand je Ereignistyp und Instanz, damit die Ruhezeit der Benachrichtigungen einen Neustart übersteht |
 | `azd/azd.db` (mit `azd.db-wal`, `azd.db-shm`) | Verlauf: Messwerte, verdichtete Werte, Ereignisse, Geräte und Adressen |
-| `azd/azd-*.json` | gespeicherte Energy Scans, Netzwerkkarte samt Layout und Nachbartabellen, Routing-Verlauf, offene Infrastrukturprobleme, Aufgabenjournal, Ergebnisse der Hintergrundprüfungen, Stand der Diagnose-Bewertung (gemeldete und wartende Stufen), Merkdatei der Aufzeichnung |
+| `azd/azd-*.json` | gespeicherte Energy Scans, Netzwerkkarte samt Layout und Nachbartabellen, Routing-Verlauf, offene Infrastrukturprobleme, Aufgabenjournal, Ergebnisse der Hintergrundprüfungen, Stand der Diagnose-Bewertung (gemeldete und wartende Stufen), Online-/Offline-Wechsel der Geräte, Merkdatei der Aufzeichnung |
 | `azd/exports/` | Exporte der Aktion `azd.export` |
 
 Entfernt man einen AZD-Eintrag, bleibt all das liegen; siehe [Entfernen](#entfernen) zum Löschen der Daten einer Instanz oder aller Daten.

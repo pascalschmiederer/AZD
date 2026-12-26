@@ -169,6 +169,7 @@ class ZhaService:
             state = "online" if snapshot.online else "offline"
             changes += inventory.set_backend_state(state, now) if state != before else []
             core.infrastructure.monitor.on_backend_state(instance_id, before, state, now)
+            core.outages.on_backend_state(instance_id, state, now)
         devices: dict[str, ZhaDevice] = {}
         if snapshot.devices is not None and snapshot.online is not False:
             devices, st.dropped = parse_devices(snapshot.devices)
@@ -271,6 +272,7 @@ class ZhaService:
         self.core.infrastructure.monitor.on_backend_availability(
             instance_id, ieee, state, now, first=before is None
         )
+        self.core.outages.observe(instance_id, ieee, inventory.availability(ieee))
         return changes
 
     @staticmethod

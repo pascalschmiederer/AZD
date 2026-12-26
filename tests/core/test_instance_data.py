@@ -341,6 +341,7 @@ def _seed_services(core: Core, instance_id: str) -> None:
     )
     core.energy_scan.store.last_interruption[instance_id] = 1000
     core.recording.state.exported.append(instance_id)
+    core.outages.observe(instance_id, ieee, ("online", T0))
     core.active_tests.background._last_check[(instance_id, ieee)] = T0
     core.firmware.tracker.instances[instance_id] = {
         "current": {"type": "zStack3x0", "revision": "1", "release": None},

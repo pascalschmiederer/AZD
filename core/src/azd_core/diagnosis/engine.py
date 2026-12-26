@@ -36,6 +36,7 @@ from ..model import (
     StatsQuery,
 )
 from ..model.observation import Observation
+from ..outages import summary as outage_summary
 from ..ports import InboundMessage
 from ..profiles.classify import classify
 from ..profiles.fields import AUTO, BUILTIN_PROFILES, NONE
@@ -784,6 +785,14 @@ class DiagnosisEngine:
             profile=profile,
             availability=mirror.availability(dev),
             availability_source=mirror.availability_source,
+            outages=outage_summary(
+                [
+                    o
+                    for o in self.core.outages.outages(instance_id, dev, period_start, end)
+                    # One that lasts is the reason ``offline``.
+                    if o.end is not None or not ctx.live
+                ]
+            ),
             last_seen=last_seen,
             silent=silent,
             route_searches=searches,

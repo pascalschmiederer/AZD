@@ -119,6 +119,8 @@ def test_history_collects_events_routing_joins_tests_and_availability(
     assert at == sorted(at, reverse=True)
     availability = result["entries"][0]
     assert availability["state"] == "offline"
+    # Zigbee2MQTT never said it is online here: only found, not seen changing.
+    assert availability["exact"] is False
     tests = [e for e in result["entries"] if e["kind"] == "test"]
     assert [(e["test"], e["passed"]) for e in tests] == [
         ("network_test", False),
@@ -140,6 +142,57 @@ def test_history_collects_events_routing_joins_tests_and_availability(
     assert parents[-1]["previous"] is None
     assert result["joins_complete"] is True
     assert result["truncated"] is False
+
+
+def test_outage_stays_in_rating_and_history_after_the_return(make_core: CoreFactory) -> None:
+    """Five hours offline, then back: the rating still says so."""
+    hour = 60 * MINUTE
+
+    async def scenario(net: Net) -> Any:
+        def tell(topic: str, state: str, *, retained: bool = False) -> None:
+            payload = f'{{"state":"{state}"}}'.encode()
+            message = InboundMessage(f"zigbee2mqtt/{topic}", payload, retained, net.clock.now_ms())
+            net.core.ingest_bridge(INSTANCE_ID, message)
+
+        availability = f"{NAMES[E2]}/availability"
+        await net.hello()
+        tell("bridge/state", "online", retained=True)
+        tell(availability, "online", retained=True)
+        net.clock.advance(hour)
+        tell(availability, "offline")
+        net.clock.advance(5 * hour)
+        during = (await net.call("diagnostics/evaluate", ieee=E2, period="24h"))["devices"][0]
+        tell(availability, "online")
+        # The same state delivered again is no change.
+        tell(availability, "online", retained=True)
+        net.clock.advance(hour)
+        after = (await net.call("diagnostics/evaluate", ieee=E2, period="24h"))["devices"][0]
+        short = (await net.call("diagnostics/evaluate", ieee=E2, period="1h"))["devices"][0]
+        history = await net.call("device/history", ieee=E2, period="24h")
+        return net.start, during, after, short, history
+
+    start, during, after, short, history = _run(make_core, scenario)
+    codes = {r["code"] for r in during["reasons"]}
+    assert "offline" in codes
+    assert "was_offline" not in codes
+    assert after["category"] == "watch"
+    (reason,) = [r for r in after["reasons"] if r["code"] == "was_offline"]
+    assert reason["values"] == {
+        "count": 1,
+        "total_ms": 5 * hour,
+        "longest_ms": 5 * hour,
+        "last_start": start + hour,
+        "last_end": start + 6 * hour,
+        "last_ms": 5 * hour,
+    }
+    assert reason["reference"] == {"source": "z2m_availability"}
+    assert "was_offline" not in {r["code"] for r in short["reasons"]}
+    changes = [e for e in history["entries"] if e["kind"] == "availability"]
+    assert [(c["state"], c["exact"]) for c in changes] == [
+        ("online", True),
+        ("offline", True),
+        ("online", False),
+    ]
 
 
 def test_history_limit_period_and_errors(make_core: CoreFactory) -> None:
