@@ -26,7 +26,7 @@ import type { AppContext } from "../context.ts";
 import { mdiAccessPoint, mdiInformationOutline, mdiPlay, mdiSleep, mdiSpeedometer } from "../icons.ts";
 import type { Route } from "../router.ts";
 import { shared } from "../styles.ts";
-import { ask, callErrorText, impactBadge, loadingLine, writeState } from "./actions.ts";
+import { ask, callErrorText, loadingLine, writeState } from "./actions.ts";
 import { deviceName } from "./device-format.ts";
 import { taskBarStyles, taskTypeLabel } from "./tasks.ts";
 
@@ -520,7 +520,6 @@ export class AzdTests extends SafeElement {
                     @click=${() => this.start(instanceId)}
                 >
                     <azd-icon .path=${mdiPlay}></azd-icon>${i18n.t("tests.start.button")}
-                    ${impactBadge(this.ctx, START[choice.kind])}
                 </button>
                 <span class="grow" role="status">${this.targetText(status, chosen, devices)}</span>
             </div>
@@ -751,9 +750,6 @@ export class AzdTests extends SafeElement {
             <div class="row">
                 <div class="grow">
                     <strong>${label}</strong>
-                    <span class="impact impact-${task.impact}" title=${i18n.t(`impact.${task.impact}.help`)}
-                        >${i18n.t(`impact.${task.impact}`)}</span
-                    >
                     <div class="line">
                         ${this.phaseText(task)} ·
                         ${i18n.t("tasks.started", { time: i18n.dateTime(task.started_at ?? task.created_at) })}
@@ -883,7 +879,7 @@ export class AzdTests extends SafeElement {
                               ?disabled=${this.busy}
                               @click=${() => this.run("test/device/start", { instance_id: task.instance_id, ieee: row.ieee })}
                           >
-                              ${i18n.t("tests.again")} ${impactBadge(this.ctx, "test/device/start")}
+                              ${i18n.t("tests.again")}
                           </button>`
                         : nothing
                 }
@@ -1109,7 +1105,6 @@ export class AzdTests extends SafeElement {
                     @click=${() => this.run("test/e2e/start", { instance_id: instanceId })}
                 >
                     <azd-icon .path=${mdiSpeedometer}></azd-icon>${i18n.t("tests.e2e.button")}
-                    ${impactBadge(this.ctx, "test/e2e/start")}
                 </button>
             </div>
             <div class="row spaced">
@@ -1118,7 +1113,7 @@ export class AzdTests extends SafeElement {
                     <div class="line">${i18n.t("tests.routes.help")}</div>
                 </div>
                 <button class="btn secondary" ?disabled=${this.busy} @click=${routes}>
-                    ${i18n.t("tests.routes.button")} ${impactBadge(this.ctx, "network_map/scan")}
+                    ${i18n.t("tests.routes.button")}
                 </button>
             </div>
         </azd-card>`;
@@ -1248,6 +1243,13 @@ export class AzdDeviceTest extends SafeElement {
             .buttons.flush {
                 margin-top: 0;
             }
+            .buttons.flush > .btn {
+                min-width: min(100%, 15em);
+                justify-content: center;
+            }
+            .buttons.flush ~ .buttons.flush {
+                margin-top: 8px;
+            }
         `,
     ];
 
@@ -1304,7 +1306,6 @@ export class AzdDeviceTest extends SafeElement {
             <azd-icon .path=${wake ? mdiSleep : mdiPlay}></azd-icon>${i18n.t(
                 wake ? "tests.device.wake_button" : "tests.device.button",
             )}
-            ${impactBadge(this.ctx, command)}
         </button>`;
     }
 

@@ -9,12 +9,14 @@
 import type {
     ChainEntry,
     DeviceRouting,
+    DirectionLink,
     PathSegment,
     RouteChange,
     RouteNode,
     RouterDevice,
     RoutersResult,
     RouterUsage,
+    SectionLink,
     StripeRun,
 } from "../../src/api/routing-types.ts";
 import type { DeviceEntry } from "../../src/api/types.ts";
@@ -242,6 +244,32 @@ export class FakeRouting {
         const n = (id: string) => node(id, target);
         const unsupported = this.mode === "unsupported";
         const empty = this.mode === "empty" || unsupported;
+        const level = (lqi: number) => (lqi < 50 ? "weak" : lqi < 100 ? "medium" : lqi < 150 ? "good" : "strong");
+        const reported = (lqi: number): DirectionLink => ({
+            lqi,
+            level: level(lqi),
+            source: "neighbor_table",
+            observed_at: now - 94 * MIN,
+        });
+        /** Last section: the coordinator's own view, back from the relay's neighbour table. */
+        const heard = (lqi: number, count: number, back?: number): SectionLink => ({
+            state: "ok",
+            lqi,
+            level: level(lqi),
+            n: count,
+            source: "coordinator",
+            forward: { lqi, level: level(lqi), n: count, source: "coordinator" },
+            backward: back === undefined ? null : reported(back),
+        });
+        const table = (there: number, back: number): SectionLink => ({
+            state: "ok",
+            lqi: Math.min(there, back),
+            level: level(Math.min(there, back)),
+            source: "neighbor_table",
+            observed_at: now - 94 * MIN,
+            forward: reported(there),
+            backward: reported(back),
+        });
         const seg = (a: string, b: string, extra: Partial<PathSegment> = {}): PathSegment => ({
             from: a,
             to: b,
@@ -360,7 +388,7 @@ export class FakeRouting {
                           source: "last_hop",
                           observed_at: now - 11 * MIN,
                           age_ms: 11 * MIN,
-                          link: { state: "ok", lqi: 132, level: "good", n: 12 },
+                          link: heard(132, 12),
                       }),
                   ];
             path = {
@@ -422,10 +450,7 @@ export class FakeRouting {
                 route_superseded: false,
                 reverse: "presumed_reverse",
                 nodes: [n(target), n(ieee(0)), n("coordinator")],
-                segments: [
-                    seg(target, ieee(0)),
-                    seg(ieee(0), "coordinator", { link: { state: "ok", lqi: 125, level: "good", n: 30 } }),
-                ],
+                segments: [seg(target, ieee(0)), seg(ieee(0), "coordinator", { link: heard(125, 30) })],
                 last_hop_share: 0.48,
             };
             parent = { applicable: false, value: null, reliability: "unknown" };
@@ -454,7 +479,11 @@ export class FakeRouting {
                         seg(
                             a,
                             nodes[i + 1] as string,
-                            i === nodes.length - 2 ? { link: { state: "ok", lqi: 114, level: "good", n: 30 } } : {},
+                            i === nodes.length - 2
+                                ? { link: heard(114, 30, 148) }
+                                : i === nodes.length - 3 && !router
+                                  ? { link: table(127, 85) }
+                                  : {},
                         ),
                     ),
                 last_hop_share: 0.88,

@@ -85,8 +85,6 @@ test("an open coordinator hang and a flag are shown as one infrastructure proble
 test("'Jetzt prüfen' asks the bridge; no answer means not reachable (A11.27)", async ({ page }) => {
     await page.goto("/azd/diagnosis/coordinator?mode=ha");
     const facts = coord(page).locator("azd-card", { hasText: "Coordinator und Netz" }).first();
-    // the action shows its impact class (passive: no Zigbee radio traffic).
-    await expect(facts.locator('[data-impact="passive"]')).toHaveText("passiv");
     await facts.getByRole("button", { name: "Jetzt prüfen" }).click();
     await expect(facts).toContainText("Antwortet (38 ms)");
     await page.evaluate(() => {
@@ -101,7 +99,6 @@ test("check for missing routers: confirm, list, read failure is no empty success
     await page.goto("/azd/diagnosis/coordinator?mode=ha");
     const card = coord(page).locator("azd-card", { hasText: "Fehlende Router laut Coordinator" }).first();
     await expect(card).toContainText("Noch nicht geprüft.");
-    await expect(card).toContainText("aktiv");
     await card.getByRole("button", { name: "Erneut prüfen" }).click();
     await expect(dialog(page)).toContainText("etwa 45 s");
     await dialog(page).getByRole("button", { name: "Abbrechen" }).click();
@@ -384,7 +381,6 @@ test("English: coordinator stop, host card and system texts are translated (G10)
     await page.goto("/azd/diagnosis/coordinator?mode=ha&lang=en&infra=host");
     await expect(page.locator("nav.stops a").nth(2)).toBeVisible();
     await expect(coord(page).locator('[data-card="host"]').first()).toContainText("Connection mode");
-    await expect(coord(page).locator('[data-impact="passive"]').first()).toHaveText("passive");
     const text = (await coord(page).locator("azd-card").allInnerTexts()).join(" ");
     expect(text).not.toMatch(/coord\.|sys\.|event\.|unbekannt|Jetzt prüfen/);
 });

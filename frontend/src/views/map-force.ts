@@ -133,7 +133,8 @@ export class ForceLayout {
         this.links = kept.map(({ a, b, distance, strength, hub }) => {
             const ca = count[a] ?? 1;
             const cb = count[b] ?? 1;
-            const share = hub ? Math.sqrt(Math.min(hubCount[a] ?? 1, hubCount[b] ?? 1)) : 1;
+            // A filter can leave only side links, which hubCount leaves out: never divide by 0.
+            const share = hub ? Math.sqrt(Math.max(1, Math.min(hubCount[a] ?? 1, hubCount[b] ?? 1))) : 1;
             return { a, b, distance, strength: strength / share, bias: ca / (ca + cb) };
         });
         // An end device follows its router only, so it may stay on the outer side.

@@ -167,8 +167,11 @@ test("device values with source 'Coordinator (ZeroStack)' in diagnosis, router c
     // The last section names the coordinator's RSSI beside its LQI when the table has the same sender.
     const rssi = page.locator("azd-device-route ol.path [data-rssi]");
     await expect(rssi).toHaveCount(1);
-    await expect(rssi).toHaveText("· RSSI -70 dBm");
-    await expect(rssi).toHaveAttribute("title", /Gerätetabelle über ZeroStack/);
+    await expect(rssi).toHaveText("RSSI -70 dBm");
+    await expect(page.locator("azd-device-route ol.path summary").last()).toHaveAttribute(
+        "title",
+        /-70 dBm · RSSI am Coordinator.*Gerätetabelle über ZeroStack/,
+    );
     expect(errors).toEqual([]);
 });
 

@@ -89,10 +89,9 @@ test("values carry unit, reference amount, provenance and period", () => {
     );
     assert.equal(lost.value, "1 %");
     assert.equal(lost.detail, "3 von 300 · davon 2 Zeitüberschreitungen");
-    const origin = originText(de, metric({ provenance: ["derived", "estimated"], complete: false }), "24h");
-    assert.equal(origin, "berechnet, geschätzt · letzte 24 h · Zeitraum nicht ganz aufgezeichnet");
-    const dated = originText(de, metric({}), "1h", Date.UTC(2026, 11, 22, 18, 30));
-    assert.match(dated, /^gemessen · letzte 1 h · Stand 22\.12\.26/);
+    const origin = originText(de, metric({ provenance: ["derived", "estimated"], complete: false }));
+    assert.equal(origin, "berechnet, geschätzt · Zeitraum nicht ganz aufgezeichnet");
+    assert.equal(originText(de, metric({})), "gemessen");
 });
 
 test("while disturbed, stable since names what is open and leads there", () => {

@@ -10,7 +10,7 @@ import type { Source, SourceState } from "../data/source.ts";
 let rendering: SafeElement | null = null;
 
 /**
- * State of ``source`` for a helper called while a view renders (e.g. the impact badge):
+ * State of ``source`` for a helper called while a view renders (e.g. the RSSI beside an LQI):
  * that view renders again when the source changes, like with ``watch``.
  */
 export function watchWhileRendering<T>(source: Source<T>): SourceState<T> {

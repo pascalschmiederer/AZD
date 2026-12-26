@@ -370,7 +370,6 @@ export class AzdCoordinator extends SafeElement {
         const key = `health:${instance.id}`;
         return html`<div class="head">
                 <strong>${i18n.t("coord.health_check")}</strong>
-                <span class="impact impact-passive" data-impact="passive">${i18n.t("impact.passive")}</span>
                 <button class="btn secondary" ?disabled=${!!this.busy} @click=${() => this.healthCheck(instance)}>
                     <azd-icon .path=${mdiRefresh}></azd-icon>${this.busy === key ? i18n.t("coord.checking") : i18n.t("coord.check_now")}
                 </button>
@@ -444,7 +443,6 @@ export class AzdCoordinator extends SafeElement {
             ${
                 platform.canWrite
                     ? html`<div class="head">
-                          <span class="impact impact-active">${i18n.t("impact.active")}</span>
                           <button class="btn secondary" ?disabled=${!!this.busy || running !== undefined} @click=${() => this.coordinatorCheck(instance)}>
                               <azd-icon .path=${mdiRefresh}></azd-icon>${i18n.t("coord.check.start")}
                           </button>

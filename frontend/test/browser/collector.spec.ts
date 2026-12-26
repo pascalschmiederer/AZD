@@ -75,7 +75,6 @@ test("band links to the settings; the button asks first; Esc and cancel send not
     await band.getByRole("link", { name: "Sammler in den Einstellungen" }).click();
     await expect(page).toHaveURL(/\/azd\/settings\/collector(\?|$)/);
     const install = card(page, "Garage").getByRole("button", { name: /^Sammler installieren/ });
-    await expect(install).toContainText("ohne Funkverkehr");
     await install.click();
     await expect(dialog(page).getByRole("heading", { name: "Sammler installieren?" })).toBeVisible();
     await expect(dialog(page)).toContainText("0.0.55");

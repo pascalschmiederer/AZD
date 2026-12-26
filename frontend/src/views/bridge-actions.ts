@@ -12,7 +12,7 @@ import type { InstanceStatus } from "../api/types.ts";
 import { SafeElement } from "../components/safe-element.ts";
 import { inputValue } from "../components/ui.ts";
 import { shared } from "../styles.ts";
-import { type ActionStatus, actionButton, ask, impactBadge, renderStatus, runAction, writeState } from "./actions.ts";
+import { type ActionStatus, actionButton, ask, renderStatus, runAction, writeState } from "./actions.ts";
 
 const LEVELS = ["error", "warning", "info", "debug"];
 
@@ -47,7 +47,7 @@ export class AzdBridgeActions extends SafeElement {
         const level = instance.bridge.log_level ?? "";
         return html`<div class="action-row">
                 <label class="field"
-                    >${i18n.t("bridge.log_level")} ${impactBadge(this.ctx, "bridge/log_level")}
+                    >${i18n.t("bridge.log_level")}
                     <select
                         ?disabled=${this.busy}
                         .value=${live(this.chosen ?? level)}
@@ -65,7 +65,7 @@ export class AzdBridgeActions extends SafeElement {
                 >
                     ${i18n.t("bridge.log_level_apply")}
                 </button>
-                ${actionButton(this.ctx, "bridge/restart", i18n.t("bridge.restart"), () => this.restart(), { disabled: !!this.busy })}
+                ${actionButton(i18n.t("bridge.restart"), () => this.restart(), { disabled: !!this.busy })}
             </div>
             ${renderStatus(this.status)}`;
     }

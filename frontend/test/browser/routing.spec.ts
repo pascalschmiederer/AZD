@@ -116,15 +116,35 @@ test("whole path device -> parent -> relays -> coordinator with provenance per s
     await expect(r.locator("ol.path .node-name")).toHaveText([
         "Wohnzimmer Lampe",
         "Werkstatt Bewegung",
+        "Werkstatt Bewegung",
+        "Küche Decke",
         "Küche Decke",
         "Coordinator",
     ]);
-    await expect(r.locator("ol.path .tag").first()).toHaveText("Parent");
-    await expect(r.locator(".origin").first()).toContainText("gemessen · Route Record");
-    // The last section: receiver's view large with level text; unknown hops say why.
-    await expect(r.getByText("LQI 114")).toBeVisible();
-    await expect(r.getByText("Coordinator hört Küche Decke")).toBeVisible();
-    await expect(r.getByText("Nachbartabellen kommen erst mit dem Kartenscan").first()).toBeVisible();
+    // Each section: both directions with their own value, dashed when unknown.
+    const sections = r.locator("ol.path > li");
+    await expect(sections.nth(0).locator(".arrow.unknown")).toHaveCount(2);
+    await expect(sections.nth(1).locator(".arrow.forward")).toContainText("LQI 127");
+    await expect(sections.nth(1).locator(".arrow.backward")).toContainText("LQI 85");
+    const last = sections.nth(2);
+    await expect(last.locator(".arrow.forward")).toContainText("LQI 114");
+    await expect(last.locator(".arrow.backward")).toContainText("LQI 148");
+    await expect(last.locator(".arrow.unknown")).toHaveCount(0);
+    // Source and age: hidden at first, as tooltip and on click or key.
+    const origin = last.getByText("Coordinator hört Küche Decke · LQI 114 · vom Coordinator gemessen", {
+        exact: false,
+    });
+    await expect(origin).toBeHidden();
+    await expect(last.locator("summary")).toHaveAttribute(
+        "title",
+        /Küche Decke hört Coordinator · LQI 148 · Nachbartabelle/,
+    );
+    await last.locator("summary").focus();
+    await page.keyboard.press("Enter");
+    await expect(origin).toBeVisible();
+    await expect(last.getByText("Weg: gemessen · Route Record", { exact: false })).toBeVisible();
+    await sections.nth(0).locator("summary").click();
+    await expect(sections.nth(0).getByText("Nachbartabellen kommen erst mit dem Kartenscan").first()).toBeVisible();
     // Facts and tiles; deviation banner above 20 %.
     await expect(r.locator("dl.facts")).toContainText("Richtung Gerät → Coordinator");
     await expect(r.getByText(/Route vermutlich zeitweise veraltet: 9 Minuten/)).toBeVisible();
@@ -139,9 +159,9 @@ test("whole path device -> parent -> relays -> coordinator with provenance per s
         .first()
         .click();
     await expect(r.getByText(/Frühere Route: gültig/)).toBeVisible();
-    await expect(r.locator("ol.path .node-name")).toHaveCount(6);
+    await expect(r.locator("ol.path .node-name")).toHaveCount(10);
     await r.getByRole("button", { name: "Aktuelle Route zeigen" }).click();
-    await expect(r.locator("ol.path .node-name")).toHaveCount(4);
+    await expect(r.locator("ol.path .node-name")).toHaveCount(6);
     // The route has no period control of its own: it follows the one of the page.
     await expect(r.getByRole("group", { name: "Zeitraum" })).toHaveCount(0);
     await page.getByRole("group", { name: "Zeitraum" }).getByRole("button", { name: "7 d" }).click();
@@ -154,10 +174,13 @@ test("whole path device -> parent -> relays -> coordinator with provenance per s
 test("without route record: unknown hops instead of invented relays, parent hint (A8.10, A8.12)", async ({ page }) => {
     await page.goto(`${DEVICE(7)}?mode=ha`);
     const r = route(page);
-    await expect(r.locator("ol.path .node-name")).toHaveText(["Büro Taster", "Küche Decke", "Coordinator"]);
+    await expect(r.locator("ol.path .node-name")).toHaveText([
+        "Büro Taster",
+        "Küche Decke",
+        "Küche Decke",
+        "Coordinator",
+    ]);
     await expect(r.getByText("unbekannt (2 Hops)")).toBeVisible();
-    // The relay after two unknown hops is relay 2, not relay 1.
-    await expect(r.locator("ol.path .node-role").nth(1)).toContainText("Relais 2");
     await expect(r.getByText(/Kein Parent bekannt/)).toBeVisible();
     await expect(r.getByText("über Küche Decke (Last Hop)")).toBeVisible();
     await expect(r.getByText("Ohne Route Record ist keine Relaiskette bekannt.")).toBeVisible();
@@ -166,9 +189,8 @@ test("without route record: unknown hops instead of invented relays, parent hint
 test("presumed parent is shown as presumed, never as a fact (decision 2026-12-23)", async ({ page }) => {
     await page.goto(`${DEVICE(10)}?mode=ha`);
     const r = route(page);
-    await expect(r.locator("ol.path .tag").first()).toHaveText("Parent (vermutet)");
     await expect(r.locator("dl.facts")).toContainText("vermutet · Last Hop am Coordinator");
-    await expect(r.locator(".origin").first()).toContainText("vermutet");
+    await expect(r.locator("ol.path summary").first()).toHaveAttribute("title", /vermutet|unbekannt/);
 });
 
 test("frequent changes: view jumps to 2 h with the reason, rare paths folded, all changes on demand (A8.22)", async ({
@@ -236,7 +258,7 @@ test("mobile 390 px: relay names wrap and stay complete (A8.25, K-057)", async (
         .getByRole("button", { name: /Werkstatt Bewegung → .* → Küche Decke/ })
         .first()
         .click();
-    const long = r.locator("ol.path .node-name", { hasText: LONG });
+    const long = r.locator("ol.path .node-name", { hasText: LONG }).first();
     await expect(long).toHaveText(LONG);
     const fits = await long.evaluate(
         (el) => el.scrollWidth <= el.clientWidth + 1 && el.getBoundingClientRect().right <= 390,

@@ -6,6 +6,21 @@ All notable changes to AZD for users. The format follows [Keep a Changelog](http
 
 ## [Unreleased]
 
+## [1.0.0-beta.11] - 2026-12-26
+
+### Changed
+
+- **"Path to the coordinator":** every section now shows both devices and two arrows between them, one per direction, with signal bars, LQI and, where there is one, RSSI. Dashed means: no value known. Source and age appear on hover or tap.
+- Metrics only say below each value whether it is measured or derived; the time of the values stands once above them.
+- The labels "active", "passive", "disruptive" and "no radio traffic" on buttons and tasks are gone. The energy scan still asks before it starts.
+- Buttons below each other have the same width on the device page and on phones.
+- Overview, card "Zigbee2MQTT": the line "Pairing" is gone.
+
+### Fixed
+
+- **Network map:** with some filters the map jumped into the corner, and a click on a node reported "Invalid input (x must be a number)".
+- "Path to the coordinator": the last section did not show how the device hears the coordinator, although a map scan had told it.
+
 ## [1.0.0-beta.10] - 2026-12-25
 
 ### Added

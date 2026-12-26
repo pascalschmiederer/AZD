@@ -2,7 +2,7 @@
 // metric exactly as stats/summary delivers it. Missing values keep their state and
 // reason and never become 0; every value names provenance and period.
 
-import type { Metric, MetricPeriod, OpenDisturbance } from "../api/metrics-types.ts";
+import type { Metric, OpenDisturbance } from "../api/metrics-types.ts";
 import type { Translator } from "../i18n.ts";
 import type { Route } from "../router.ts";
 
@@ -178,12 +178,11 @@ export function showMetric(i18n: Translator, key: string, metric: Metric | undef
     }
 }
 
-/** "gemessen · letzte 24 h · Stand 22.12.26, 18:30:00", plus "unvollständig" when the period has gaps. */
-export function originText(i18n: Translator, metric: Metric | undefined, period: MetricPeriod, asOf?: number): string {
+/** "gemessen", plus "unvollständig" when the period has gaps; period and time stand once per page. */
+export function originText(i18n: Translator, metric: Metric | undefined): string {
     if (!metric) return "";
     const origin = metric.provenance.map((p) => i18n.textOr(`provenance.${p}`, p)).join(", ");
-    const parts = [origin, i18n.t(`metrics.period.short.${period}`)];
-    if (asOf) parts.push(i18n.t("metric.as_of", { time: i18n.dateTime(asOf) }));
+    const parts = [origin];
     if (metric.complete === false) parts.push(i18n.t("metric.incomplete"));
     return parts.filter(Boolean).join(" · ");
 }

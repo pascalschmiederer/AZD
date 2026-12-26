@@ -291,3 +291,16 @@ test("the path a router uses decides its group, not the strongest neighbour", ()
     assert.equal(routerTree(nodes, edges).get(router), realRouter(0));
     assert.equal(routerTree(moved, edges).get(router), via);
 });
+
+test("routers with only side links left by a filter keep valid positions", () => {
+    const layout = new ForceLayout(
+        ["a", "b"].map((id, i) => ({ id, role: "router" as const, x: i * 50, y: 0, fixed: false })),
+        [{ a: "a", b: "b", distance: 150, strength: 0.02, side: true }],
+    );
+    layout.start(0.5);
+    layout.settle();
+    for (const id of ["a", "b"]) {
+        const p = at(layout, id);
+        assert.ok(Number.isFinite(p.x) && Number.isFinite(p.y), `${id}: ${p.x}, ${p.y}`);
+    }
+});

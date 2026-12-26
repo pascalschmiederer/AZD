@@ -658,7 +658,15 @@ class RoutingService:
         seen = await self._link(instance_id, sender, start, end)
         # A known LQI from the neighbour tables stays when the coordinator's
         # own view is not available.
-        if seen["state"] == "ok" or last["link"].get("state") != "ok":
+        if seen["state"] == "ok":
+            # The coordinator's own view replaces only its direction; what the sender
+            # reported about the coordinator in its neighbour table stays.
+            seen["forward"] = {
+                key: seen[key] for key in ("lqi", "level", "n", "source", "provenance")
+            }
+            seen["backward"] = last["link"].get("backward")
+            last["link"] = seen
+        elif last["link"].get("state") != "ok":
             last["link"] = seen
 
     def _history(
@@ -965,7 +973,30 @@ class RoutingService:
             return {"state": "unknown", "reason": "not_reported"}
         if not found["measured"]:
             return {"state": "unknown", "reason": "not_measured", **found}
-        return {"state": "ok", "level": lqi_level(found["lqi"]), **found}
+
+        def heard_by(owner: str) -> dict[str, Any] | None:
+            """What ``owner`` reported about the other end (its receiving direction)."""
+            value = found["by"].get(owner)
+            if value is None:
+                return None
+            at = found["by_at"][owner]
+            return {
+                "lqi": value,
+                "level": lqi_level(value),
+                "source": found["source"],
+                "provenance": found["provenance"],
+                "observed_at": at,
+                "age_ms": found["age_ms"] + found["observed_at"] - at,
+            }
+
+        return {
+            "state": "ok",
+            "level": lqi_level(found["lqi"]),
+            **found,
+            # Along the path (``b`` hears ``a``) and back (``a`` hears ``b``).
+            "forward": heard_by(str(ends[1])),
+            "backward": heard_by(str(ends[0])),
+        }
 
     def _table_segments(
         self, instance_id: str, ieee: str, claims: list[Claim], now: int

@@ -6,6 +6,21 @@ Alle wichtigen Änderungen an AZD für Nutzer. Das Format folgt [Keep a Changelo
 
 ## [Unveröffentlicht]
 
+## [1.0.0-beta.11] - 2026-12-26
+
+### Geändert
+
+- **„Weg zum Coordinator“:** Jeder Abschnitt zeigt jetzt beide Geräte und dazwischen zwei Pfeile, einen je Richtung, mit Empfangsbalken, LQI und, wo es ihn gibt, RSSI. Gestrichelt heißt: kein Wert bekannt. Quelle und Alter erscheinen beim Darüberfahren oder Antippen.
+- Kennzahlen nennen unter jedem Wert nur noch, ob er gemessen oder berechnet ist; der Stand steht einmal darüber.
+- Die Kennzeichen „aktiv“, „passiv“, „unterbrechend“ und „ohne Funkverkehr“ an Knöpfen und Aufgaben entfallen. Der Energy Scan fragt wie bisher vor dem Start nach.
+- Untereinander stehende Knöpfe sind auf der Geräteseite und auf dem Handy gleich breit.
+- Übersicht, Karte „Zigbee2MQTT“: Die Zeile „Anlernen“ entfällt.
+
+### Behoben
+
+- **Netzwerkkarte:** Mit manchen Filtern sprang die Karte in die Ecke, und ein Klick auf einen Knoten meldete „Ungültige Eingabe (x must be a number)“.
+- „Weg zum Coordinator“: Im letzten Abschnitt fehlte der Empfang des Geräts, obwohl er aus einem Kartenscan bekannt war.
+
 ## [1.0.0-beta.10] - 2026-12-25
 
 ### Neu

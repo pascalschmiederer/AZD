@@ -36,9 +36,10 @@ test("overview: four cards with units and reasons, chart beside the infrastructu
     await ready(page);
     await expect(tile(page, "response_time")).toContainText("42 ms");
     await expect(tile(page, "response_time")).toContainText("Median · p95 110,5 ms");
-    await expect(tile(page, "response_time")).toContainText("gemessen · letzte 24 h");
+    await expect(tile(page, "response_time")).toContainText("gemessen");
+    await expect(tile(page, "response_time")).not.toContainText("letzte 24 h");
     // observation time of the values.
-    await expect(tile(page, "response_time")).toContainText("Stand 22.12.26");
+    await expect(page.locator("[data-as-of]").first()).toContainText("Stand: 22.12.26");
     await expect(tile(page, "unanswered_requests")).toContainText("0,5 %");
     await expect(tile(page, "unanswered_requests")).toContainText("6 von 1.210 · davon 4 Zeitüberschreitungen");
     // unsupported and not yet available values say so with a reason, never 0.
@@ -84,12 +85,14 @@ test("changing the period shows loading and asks for the new period", async ({ p
     await ready(page);
     await period(page, "7 d").click();
     await expect(page.getByText("Wird geladen").first()).toBeVisible();
-    await expect(tile(page, "response_time")).toContainText("letzte 7 Tage");
-    const periods = (await asked(page)).map((a) => a.params.period);
-    expect(periods).toContain("7d");
+    await expect(period(page, "7 d")).toHaveAttribute("aria-pressed", "true");
+    await expect(tile(page, "response_time")).toContainText(" ms");
+    const summaries = (await asked(page)).filter((a) => a.command === "stats/summary" && a.params.period === "7d");
+    // Both instances were asked for the new period.
+    expect(new Set(summaries.map((a) => a.params.instance_id)).size).toBe(2);
     // One control for the whole page, also with two instances: the second follows.
     await expect(page.getByRole("group", { name: "Zeitraum" })).toHaveCount(1);
-    await expect(page.locator('[data-metric="response_time"]').nth(1)).toContainText("letzte 7 Tage");
+    await expect(page.locator('[data-metric="response_time"]').nth(1)).toBeVisible();
     // The choice is kept for the device page.
     await page.goto(`${DEVICE}?mode=ha`);
     await ready(page);
@@ -110,7 +113,8 @@ test("marking a range in the chart zooms there; reset and a new period go back (
     await page.goto("/azd/?mode=ha");
     await ready(page);
     await period(page, "7 d").click();
-    await expect(tile(page, "response_time")).toContainText("letzte 7 Tage");
+    await expect(period(page, "7 d")).toHaveAttribute("aria-pressed", "true");
+    await expect(tile(page, "response_time")).toContainText(" ms");
     const plot = chart(page).locator(".plot");
     await plot.scrollIntoViewIfNeeded();
     const box = await plot.boundingBox();
@@ -126,7 +130,8 @@ test("marking a range in the chart zooms there; reset and a new period go back (
     const last = zoomed[zoomed.length - 1]?.params as { from: number; to: number };
     expect(last.to - last.from).toBeLessThan(2 * 86_400_000); // about a tenth of 7 days
     // The cards keep the period; only the chart follows the range.
-    await expect(tile(page, "response_time")).toContainText("letzte 7 Tage");
+    await expect(period(page, "7 d")).toHaveAttribute("aria-pressed", "true");
+    await expect(tile(page, "response_time")).toContainText(" ms");
     await page.getByRole("button", { name: "Zoom zurücksetzen" }).click();
     await expect(page.getByRole("button", { name: "Zoom zurücksetzen" })).toHaveCount(0);
     // A plain click is no selection.

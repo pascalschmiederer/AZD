@@ -27,6 +27,17 @@ export interface Claim {
     estimated: boolean;
 }
 
+/** What one end of a section receives from the other end. */
+export interface DirectionLink {
+    lqi: number;
+    level?: LqiLevel | null;
+    source?: "coordinator" | "neighbor_table";
+    /** Coordinator: messages behind the mean. */
+    n?: number | null;
+    /** Neighbour table: time of the reporting side's table. */
+    observed_at?: number;
+}
+
 export interface SectionLink {
     state: "ok" | "unknown";
     reason?: string;
@@ -37,6 +48,10 @@ export interface SectionLink {
     source?: "coordinator" | "neighbor_table";
     /** Neighbour tables: LQI each owner reported about the other side. */
     by?: Record<string, number | null>;
+    /** Towards the coordinator: how the next node hears this one; null when unknown. */
+    forward?: DirectionLink | null;
+    /** Back: how this node hears the next one; null when unknown. */
+    backward?: DirectionLink | null;
     observed_at?: number;
     age_ms?: number;
 }

@@ -9,6 +9,7 @@ import type { MetricPeriod } from "../api/metrics-types.ts";
 import type {
     ChainEntry,
     DeviceRouting,
+    DirectionLink,
     LastHopRow,
     PathSegment,
     RouteChange,
@@ -19,7 +20,6 @@ import { cssProps } from "../components/css-props.ts";
 import { SafeElement } from "../components/safe-element.ts";
 import { banner, type Column, dataTable } from "../components/ui.ts";
 import type { SourceState } from "../data/source.ts";
-import type { Translator } from "../i18n.ts";
 import { mdiAlert, mdiInformationOutline } from "../icons.ts";
 import { shared } from "../styles.ts";
 import { loadingLine } from "./actions.ts";
@@ -35,14 +35,13 @@ import {
     nodeName,
     position,
     reliabilityText,
-    reliabilityTone,
     segmentOrigin,
     shareText,
     sourceName,
     splitRare,
     unknownReason,
 } from "./routing-format.ts";
-import { rssiText, safeRssi, zerostackDevice } from "./zerostack.ts";
+import { type SafeRssi, safeRssi, zerostackDevice } from "./zerostack.ts";
 
 /** Periods of the path view; "auto" lets the core choose 24 h or 2 h. */
 /** Changes listed before "Alle n Wechsel anzeigen". */
@@ -57,24 +56,6 @@ function place(from: number, to: number | null, start: number, end: number) {
     return cssProps(
         to === null ? { left: `${left}%` } : { left: `${left}%`, width: `${position(to, start, end) - left}%` },
     );
-}
-
-/** Relay number from the hop position; unknown after a gap of unknown length. */
-function relayLabel(i18n: Translator, before: Section | undefined): string {
-    if (!before?.exact || (before.segment.unknown && before.segment.unknown_hops === null)) {
-        return i18n.t("route.node.relay_unnumbered");
-    }
-    const covered = before.segment.unknown ? (before.segment.unknown_hops ?? 1) : 1;
-    return i18n.t("route.node.relay", { n: i18n.number(before.hop + covered - 1) });
-}
-
-/** One drawn section between two nodes. */
-interface Section {
-    segment: PathSegment;
-    /** Number of the first hop of the section (1 = from the device). */
-    hop: number;
-    /** False after a gap of unknown length: the numbers are not known then. */
-    exact: boolean;
 }
 
 export class AzdDeviceRoute extends SafeElement {
@@ -139,49 +120,108 @@ export class AzdDeviceRoute extends SafeElement {
                 list-style: none;
                 margin: 0;
                 padding: 0;
+                container-type: inline-size;
             }
-            ol.path li.node {
+            ol.path > li + li {
+                border-top: 1px solid var(--divider-color, #e0e0e0);
+            }
+            .pair summary {
+                list-style: none;
+                cursor: pointer;
+                border-radius: 6px;
+            }
+            .pair summary::-webkit-details-marker {
+                display: none;
+            }
+            .pair summary:focus-visible {
+                outline: 2px solid var(--primary-color, #03a9f4);
+                outline-offset: 1px;
+            }
+            .pair-row {
                 display: grid;
-                grid-template-columns: 24px minmax(0, 1fr);
-                gap: 0 10px;
-            }
-            .dot-node {
-                width: 16px;
-                height: 16px;
-                border-radius: 50%;
-                border: 2px solid var(--secondary-text-color, #616161);
-                margin: 2px 0 0 2px;
-                box-sizing: border-box;
-                background: var(--card-background-color, #fff);
-            }
-            .dot-node.device {
-                background: var(--primary-text-color, #212121);
-                border-color: var(--primary-text-color, #212121);
-            }
-            .dot-node.parent {
-                border-color: var(--primary-color, #03a9f4);
-            }
-            .dot-node.coordinator {
-                background: color-mix(in srgb, var(--primary-color, #03a9f4) 30%, transparent);
-                border-color: var(--primary-color, #03a9f4);
-            }
-            .dot-node.unknown {
-                border-style: dashed;
+                grid-template-columns: minmax(0, 1fr) minmax(200px, 1.5fr) minmax(0, 1fr);
+                gap: 8px 14px;
+                align-items: center;
+                padding: 14px 0;
             }
             .node-name {
                 font-weight: 500;
                 overflow-wrap: anywhere;
             }
-            .node-name.unknown {
+            .node-name.to {
+                text-align: right;
+            }
+            .node-name.unresolved {
                 font-style: italic;
             }
-            .node-role {
-                font-size: 0.8rem;
-                color: var(--secondary-text-color, #616161);
+            /* Narrow: the names above, the arrows over the whole width. */
+            @container (max-width: 520px) {
+                .pair-row {
+                    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+                }
+                .arrows {
+                    grid-column: 1 / -1;
+                    grid-row: 2;
+                }
+            }
+            .arrow {
+                --arrow: var(--primary-color, #03a9f4);
+                position: relative;
                 display: flex;
                 flex-wrap: wrap;
-                gap: 4px 8px;
+                justify-content: center;
                 align-items: center;
+                gap: 0 10px;
+                min-height: 1.3em;
+                font-size: 0.875rem;
+                font-variant-numeric: tabular-nums;
+                border: 0 solid var(--arrow);
+            }
+            .arrow.unknown {
+                --arrow: color-mix(in srgb, var(--primary-color, #03a9f4) 45%, transparent);
+                border-style: dashed;
+                color: var(--secondary-text-color, #616161);
+            }
+            .arrow::after {
+                content: "";
+                position: absolute;
+                border: 5px solid transparent;
+            }
+            .arrow.forward {
+                padding-bottom: 6px;
+                border-bottom-width: 2px;
+            }
+            .arrow.forward::after {
+                right: -5px;
+                bottom: -6px;
+                border-left-color: var(--arrow);
+            }
+            .arrow.backward {
+                margin-top: 12px;
+                padding-top: 6px;
+                border-top-width: 2px;
+            }
+            .arrow.backward::after {
+                left: -5px;
+                top: -6px;
+                border-right-color: var(--arrow);
+            }
+            .arrow b {
+                font-weight: 500;
+            }
+            .arrow small {
+                font-size: 0.7rem;
+                color: var(--secondary-text-color, #616161);
+            }
+            .pair .detail {
+                margin: 0 0 12px;
+                font-size: 0.8rem;
+                color: var(--secondary-text-color, #616161);
+                overflow-wrap: anywhere;
+            }
+            .conflict {
+                margin: 0 0 12px;
+                font-size: 0.8rem;
             }
             .tag {
                 display: inline-block;
@@ -229,26 +269,15 @@ export class AzdDeviceRoute extends SafeElement {
             }
             .origin {
                 display: inline-block;
-                margin-top: 2px;
                 padding: 0 6px;
-                border: 1px solid var(--divider-color, #e0e0e0);
+                border: 1px solid color-mix(in srgb, var(--warning-color, #ffa600) 60%, transparent);
                 border-radius: 6px;
                 font-size: 0.75rem;
                 color: var(--secondary-text-color, #616161);
             }
-            .origin.warn {
-                border-color: color-mix(in srgb, var(--warning-color, #ffa600) 60%, transparent);
-            }
-            .origin.info {
-                border-style: dashed;
-            }
             .claims {
                 margin: 4px 0 0;
                 padding-left: 18px;
-                font-size: 0.8rem;
-            }
-            .reverse {
-                color: var(--secondary-text-color, #616161);
                 font-size: 0.8rem;
             }
             dl.facts {
@@ -578,67 +607,14 @@ export class AzdDeviceRoute extends SafeElement {
         return html`${out}`;
     }
 
-    /** Role line of a node: device type, parent (also presumed), relay number, target. */
-    private nodeRole(
-        data: DeviceRouting,
-        node: RouteNode,
-        index: number,
-        last: boolean,
-        before: Section | undefined,
-    ): TemplateResult {
-        const { i18n } = this.ctx;
-        if (index === 0) {
-            const role = data.role ? i18n.t(`route.role.${data.role}`) : i18n.t("route.role.unknown");
-            return html`${i18n.t("route.node.device_line", { role })}`;
-        }
-        if (last && node.kind === "coordinator") return html`${i18n.t("route.node.target")}`;
-        const parent = data.parent;
-        const isParent = index === 1 && parent.applicable && parent.value !== null && parent.value === node.id;
-        const lastHop = last
-            ? nothing
-            : data.last_hop.latest?.value === node.id
-              ? html`<span>${i18n.t("route.node.last_hop")}</span>`
-              : nothing;
-        return html`${
-            isParent
-                ? html`<span class="tag ${parent.reliability === "suspected" ? "info" : ""}"
-                      >${parent.reliability === "suspected" ? i18n.t("route.parent_presumed") : i18n.t("route.parent")}</span
-                  >`
-                : nothing
-        }<span>${relayLabel(i18n, before)}</span>${lastHop}`;
-    }
-
-    private renderNodes(data: DeviceRouting, nodes: RouteNode[], sections: Section[]): TemplateResult {
-        const { i18n } = this.ctx;
-        return html`<ol class="path" aria-label=${i18n.t("route.path_label")}>
-            ${nodes.map((node, index) => {
-                const last = index === nodes.length - 1;
-                const parent = index === 1 && data.parent.applicable && data.parent.value === node.id;
-                const cls =
-                    index === 0 ? "device" : node.kind === "coordinator" ? "coordinator" : parent ? "parent" : "";
-                return html`<li class="node">
-                        <span class="dot-node ${cls}" aria-hidden="true"></span>
-                        <div>
-                            <div class="node-name">${nodeName(i18n, node)}</div>
-                            <div class="node-role">${this.nodeRole(data, node, index, last, sections[index - 1])}</div>
-                        </div>
-                    </li>
-                    ${last ? nothing : this.renderSection(data, sections[index])}`;
-            })}
-        </ol>`;
-    }
-
     private renderPath(data: DeviceRouting): TemplateResult {
-        const path = data.path;
-        let hop = 1;
-        let exact = true;
-        const sections = path.segments.map((segment) => {
-            const section = { segment, hop, exact };
-            if (segment.unknown && segment.unknown_hops === null) exact = false;
-            hop += segment.unknown ? (segment.unknown_hops ?? 1) : 1;
-            return section;
-        });
-        return this.renderNodes(data, path.nodes, sections);
+        return this.renderSections(data, data.path.segments);
+    }
+
+    private renderSections(data: DeviceRouting, segments: PathSegment[]): TemplateResult {
+        return html`<ol class="path" aria-label=${this.ctx.i18n.t("route.path_label")}>
+            ${segments.map((segment) => this.renderSection(data, segment))}
+        </ol>`;
     }
 
     /** A former chain from the history: sections from its route records only. */
@@ -652,65 +628,139 @@ export class AzdDeviceRoute extends SafeElement {
         };
         const nodes = [first as RouteNode, ...chain.nodes, coordinator as RouteNode];
         const at = chain.record_times?.[chain.record_times.length - 1] ?? chain.last;
-        const sections = nodes.slice(0, -1).map((from, index) => ({
-            hop: index + 1,
-            exact: true,
-            segment: {
-                from: from.id,
-                to: nodes[index + 1]?.id ?? "",
-                from_node: from,
-                to_node: nodes[index + 1] as RouteNode,
-                source: "route_record" as const,
-                observed_at: at,
-                age_ms: null,
-                reliability: "confirmed" as const,
-                claims: [],
-                conflicts: [],
-                unknown: false,
-                unknown_hops: null,
-                link: { state: "unknown" as const, reason: "needs_neighbor_or_routing_table" },
-            },
+        const segments = nodes.slice(0, -1).map((from, index) => ({
+            from: from.id,
+            to: nodes[index + 1]?.id ?? "",
+            from_node: from,
+            to_node: nodes[index + 1] as RouteNode,
+            source: "route_record" as const,
+            observed_at: at,
+            age_ms: null,
+            reliability: "confirmed" as const,
+            claims: [],
+            conflicts: [],
+            unknown: false,
+            unknown_hops: null,
+            link: { state: "unknown" as const, reason: "needs_neighbor_or_routing_table" },
         }));
-        return this.renderNodes(data, nodes, sections);
+        return this.renderSections(data, segments);
     }
 
-    private renderSection(data: DeviceRouting, section: Section | undefined): TemplateResult | typeof nothing {
-        if (!section) return nothing;
+    /**
+     * One section: both nodes and between them an arrow per direction with what its
+     * receiver measures. Source and age are the tooltip and open on click, tap or key.
+     */
+    private renderSection(data: DeviceRouting, s: PathSegment): TemplateResult {
         const { i18n } = this.ctx;
-        const s = section.segment;
-        const hops = s.unknown && s.unknown_hops && s.unknown_hops > 1;
-        const label = !section.exact
-            ? i18n.t("route.hop_label_unnumbered")
-            : hops
-              ? i18n.t("route.hops_label", {
-                    from: i18n.number(section.hop),
-                    to: i18n.number(section.hop + (s.unknown_hops ?? 1) - 1),
-                })
-              : i18n.t("route.hop_label", { n: i18n.number(section.hop) });
-        const tone = reliabilityTone(s.reliability);
-        return html`<li class="section" aria-label=${label}>
-            <span class="line ${s.unknown ? "unknown" : ""}" aria-hidden="true"></span>
-            <div class="body">
-                <div class="hop">${label}</div>
-                ${s.unknown ? html`<div>${i18n.t("route.section_unknown", { why: i18n.t(`route.why.${data.path.kind === "unknown" ? "no_path_data" : "no_route_record"}`) })}</div>` : this.renderLink(s.link, s, data.generated_at)}
-                <span class="origin ${tone}">${segmentOrigin(i18n, s, data.generated_at)}</span>
-                ${
-                    s.reliability === "contradictory" && s.claims.length
-                        ? html`<ul class="claims">
-                              ${s.claims.map(
-                                  (c) => html`<li>
-                                      ${i18n.t("route.claim", {
-                                          source: sourceName(i18n, c.source),
-                                          value: this.valueName(data, c.value),
-                                          time: i18n.ago(c.observed_at, data.generated_at),
-                                      })}
-                                  </li>`,
-                              )}
-                          </ul>`
-                        : nothing
-                }
-            </div>
+        const from = nodeName(i18n, s.from_node);
+        const to = nodeName(i18n, s.to_node);
+        // RSSI only for the current section that ends at the coordinator, from the same sender.
+        const rssi =
+            this.selected === null && !s.unknown && s.to_node.kind === "coordinator"
+                ? safeRssi(this.ctx, this.instanceId, this.ieee, s.from_node.ieee)
+                : null;
+        const { forward, backward } = s.link;
+        const lines = s.unknown
+            ? [
+                  i18n.t("route.section_unknown", {
+                      why: i18n.t(`route.why.${data.path.kind === "unknown" ? "no_path_data" : "no_route_record"}`),
+                  }),
+              ]
+            : [
+                  this.directionText(to, from, forward, rssi, s.link, data.generated_at),
+                  this.directionText(from, to, backward, null, s.link, data.generated_at),
+                  i18n.t("route.section_origin", { origin: segmentOrigin(i18n, s, data.generated_at) }),
+              ];
+        const name = (node: RouteNode, text: string, end: string) =>
+            html`<span class="node-name ${end} ${node.kind === "unresolved" ? "unresolved" : ""}">${text}</span>`;
+        return html`<li>
+            <details class="pair">
+                <summary title=${lines.join("\n")}>
+                    <span class="pair-row">
+                        ${name(s.from_node, from, "from")}
+                        <span class="arrows">
+                            ${
+                                s.unknown
+                                    ? html`<span class="arrow forward unknown">${segmentOrigin(i18n, s, data.generated_at)}</span>`
+                                    : this.renderDirection("forward", forward, rssi)
+                            }
+                            ${s.unknown ? html`<span class="arrow backward unknown"></span>` : this.renderDirection("backward", backward, null)}
+                        </span>
+                        ${name(s.to_node, to, "to")}
+                    </span>
+                </summary>
+                <div class="detail">${lines.map((line) => html`<div>${line}</div>`)}</div>
+            </details>
+            ${s.reliability === "contradictory" ? this.renderConflict(data, s) : nothing}
         </li>`;
+    }
+
+    /** Contradictory sources stay visible without opening the section. */
+    private renderConflict(data: DeviceRouting, s: PathSegment): TemplateResult {
+        const { i18n } = this.ctx;
+        return html`<div class="conflict">
+            <span class="origin">${segmentOrigin(i18n, s, data.generated_at)}</span>
+            <ul class="claims">
+                ${s.claims.map(
+                    (c) => html`<li>
+                        ${i18n.t("route.claim", {
+                            source: sourceName(i18n, c.source),
+                            value: this.valueName(data, c.value),
+                            time: i18n.ago(c.observed_at, data.generated_at),
+                        })}
+                    </li>`,
+                )}
+            </ul>
+        </div>`;
+    }
+
+    /** Arrow of one direction with bars, LQI and, only where there is one, RSSI. */
+    private renderDirection(
+        direction: "forward" | "backward",
+        link: DirectionLink | null | undefined,
+        rssi: SafeRssi | null,
+    ): TemplateResult {
+        const { i18n } = this.ctx;
+        return html`<span class="arrow ${direction} ${link || rssi ? "" : "unknown"}">
+            ${lqiMark(i18n, link?.level)}
+            <span><small>${i18n.t("route.lqi_label")}</small> <b>${link ? i18n.number(link.lqi) : "–"}</b></span>
+            ${
+                rssi
+                    ? html`<span data-rssi><small>${i18n.t("route.rssi_label")}</small> <b>${i18n.withUnit(rssi.rssi, "unit.dbm")}</b></span>`
+                    : nothing
+            }
+        </span>`;
+    }
+
+    /** "A hört B · LQI 72 · Nachbartabelle · vor 1 h": one direction with source and age. */
+    private directionText(
+        receiver: string,
+        sender: string,
+        link: DirectionLink | null | undefined,
+        rssi: SafeRssi | null,
+        section: SectionLink,
+        now: number,
+    ): string {
+        const { i18n } = this.ctx;
+        const parts = [i18n.t("route.receiver_hears", { receiver, sender })];
+        if (link) {
+            parts.push(i18n.t("route.lqi_value", { value: i18n.number(link.lqi) }));
+            parts.push(
+                link.source === "neighbor_table"
+                    ? i18n.t("route.link.table_origin", {
+                          ago: link.observed_at ? i18n.ago(link.observed_at, now) : i18n.t("diag.unknown_time"),
+                      })
+                    : i18n.t("route.link.coordinator_origin", { count: i18n.number(link.n ?? 0) }),
+            );
+        } else {
+            const why = section.state === "ok" ? "" : ` (${unknownReason(i18n, section.reason)})`;
+            parts.push(`${i18n.t("route.signal_unknown")}${why}`);
+        }
+        if (rssi) {
+            parts.push(i18n.withUnit(rssi.rssi, "unit.dbm"));
+            parts.push(i18n.t("rssi.source", { ago: i18n.ago(rssi.at, now) }));
+        }
+        return parts.join(" · ");
     }
 
     /** Name of a claimed value; "self" means the device handed its frames over itself. */
@@ -736,53 +786,6 @@ export class AzdDeviceRoute extends SafeElement {
                       kind: id.startsWith("nwk:") ? "unresolved" : "relay",
                   })
         );
-    }
-
-    /**
-     * LQI of a section with its source and age. The core gives the value and
-     * its level; from neighbour tables also what each side reported about the other.
-     */
-    private renderLink(link: SectionLink, s: PathSegment, now: number): TemplateResult {
-        const { i18n } = this.ctx;
-        if (link.state === "ok" && typeof link.lqi === "number") {
-            const receiver = nodeName(i18n, s.to_node);
-            const sender = nodeName(i18n, s.from_node);
-            // RSSI only for the section that ends at the coordinator, from the same sender.
-            const rssi =
-                s.to_node.kind === "coordinator"
-                    ? safeRssi(this.ctx, this.instanceId, this.ieee, s.from_node.ieee)
-                    : null;
-            const head = html`${lqiMark(i18n, link.level)}
-                <strong>${i18n.t("route.lqi_value", { value: i18n.number(link.lqi) })}</strong>
-                ${link.level ? i18n.t(`route.lqi.${link.level}`) : nothing}${rssiText(this.ctx, rssi, now)}`;
-            if (link.source === "neighbor_table") {
-                const by = link.by ?? {};
-                const view = (owner: RouteNode, heard: string, ownerName: string) => {
-                    const value = by[owner.ieee ?? owner.id];
-                    return typeof value === "number"
-                        ? i18n.t("route.link.hears", { owner: ownerName, other: heard, value: i18n.number(value) })
-                        : i18n.t("route.link.not_reported", { owner: ownerName, other: heard });
-                };
-                return html`<div>
-                    ${head} · ${i18n.t("route.link.weaker")}
-                    <div class="small">${view(s.to_node, sender, receiver)} · ${view(s.from_node, receiver, sender)}</div>
-                    <div class="small muted">
-                        ${i18n.t("route.link.table_origin", { ago: link.observed_at ? i18n.ago(link.observed_at, now) : i18n.t("diag.unknown_time") })}
-                    </div>
-                </div>`;
-            }
-            return html`<div>
-                ${head} · ${i18n.t("route.receiver_hears", { receiver, sender })}
-                <span class="reverse">· ${i18n.t("route.reverse_unknown")}</span>
-                <div class="small muted">
-                    ${i18n.t("route.link.coordinator_origin", { count: i18n.number(link.n ?? 0) })}
-                </div>
-            </div>`;
-        }
-        return html`<div>
-            ${lqiMark(i18n, null)} ${i18n.t("route.signal_unknown")}
-            <span class="muted">(${unknownReason(i18n, link.reason)})</span>
-        </div>`;
     }
 
     private renderFacts(data: DeviceRouting): TemplateResult {

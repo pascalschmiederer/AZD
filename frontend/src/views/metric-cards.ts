@@ -236,8 +236,6 @@ abstract class MetricsBase extends SafeElement {
     zoom: { from: number; to: number } | null = null;
     private timer: ReturnType<typeof setInterval> | null = null;
     private lastRefresh = Date.now();
-    /** Time the shown summary refers to (end of the requested period), for "Stand". */
-    protected asOf: number | undefined;
 
     protected abstract sources(): Array<Source<unknown>>;
 
@@ -302,8 +300,16 @@ abstract class MetricsBase extends SafeElement {
                         : shown.detail
                 }</span
             >
-            <span class="muted origin">${originText(i18n, metric, this.period, this.asOf)}</span>
+            <span class="muted origin">${originText(i18n, metric)}</span>
         </div>`;
+    }
+
+    /** Time of the shown values, once for all tiles. */
+    protected asOfText(asOf: number | undefined): TemplateResult | typeof nothing {
+        const { i18n } = this.ctx;
+        return asOf
+            ? html`<span class="muted small" data-as-of>${i18n.t("state.as_of", { time: i18n.dateTime(asOf) })}</span>`
+            : nothing;
     }
 
     /** Firmware changes of the coordinator as markers of the chart. */
@@ -417,12 +423,12 @@ export class AzdMetricOverview extends MetricsBase {
         const series = this.watch(this.series());
         const name = this.multiple ? `${this.instance.name}: ` : "";
         const net = summary.data?.network;
-        this.asOf = summary.data?.requested_end;
         const waiting = this.stateOf(summary);
         const chartLabel = `${i18n.t("chart.title")}, ${i18n.t(`metrics.period.${this.period}`)}`;
         return html`
             <div class="head">
                 <h2>${name}${i18n.t("metrics.title")}${this.replayChip()}</h2>
+                ${this.asOfText(summary.data?.requested_end)}
             </div>
             ${
                 waiting
@@ -476,11 +482,11 @@ export class AzdMetricDevice extends MetricsBase {
         const summary = this.watch(this.summary());
         const series = this.watch(this.series());
         const m = summary.data?.devices?.[0]?.metrics;
-        this.asOf = summary.data?.requested_end;
         const waiting = this.stateOf(summary);
         const chartLabel = `${i18n.t("chart.title")}, ${i18n.t(`metrics.period.${this.period}`)}`;
         return html`<azd-card .heading=${i18n.t("metrics.device_title")}>
             <div class="head">
+                ${this.asOfText(summary.data?.requested_end)}
                 <span>${this.replayChip()}</span>
             </div>
             ${

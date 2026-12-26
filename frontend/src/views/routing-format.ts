@@ -44,20 +44,6 @@ export function reliabilityText(i18n: Translator, reliability: Reliability): str
     return i18n.t(`route.reliability.${reliability}`);
 }
 
-export function reliabilityTone(reliability: Reliability): "ok" | "warn" | "bad" | "unknown" | "info" {
-    switch (reliability) {
-        case "confirmed":
-            return "ok";
-        case "possibly_stale":
-        case "suspected":
-            return "info";
-        case "contradictory":
-            return "warn";
-        default:
-            return "unknown";
-    }
-}
-
 export function sourceName(i18n: Translator, source: string | null | undefined): string {
     if (!source) return i18n.t("route.source.none");
     return i18n.textOr(`route.source.${source}`, source);

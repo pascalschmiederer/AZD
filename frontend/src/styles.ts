@@ -354,34 +354,21 @@ export const shared = css`
     .error-box {
         color: var(--error-color, #db4437);
     }
-    /* Actions to Zigbee2MQTT: impact label and outcome of an action. */
-    .impact {
-        display: inline-block;
-        font-size: 0.75rem;
-        line-height: 1.4;
-        padding: 0 8px;
-        border-radius: 10px;
-        border: 1px solid var(--divider-color, #bdbdbd);
-        color: var(--secondary-text-color, #616161);
-        white-space: nowrap;
-        font-weight: 400;
-    }
-    /* On a filled button the label takes the button's text colour (contrast). */
-    .btn .impact {
-        color: inherit;
-    }
-    .impact-active {
-        border-color: var(--warning-color, #ffa600);
-    }
-    .impact-disruptive {
-        border-width: 2px;
-        border-color: var(--error-color, #db4437);
-    }
+    /* Actions to Zigbee2MQTT and their outcome. */
     .action-row {
         display: flex;
         flex-wrap: wrap;
         gap: 8px;
         align-items: center;
+    }
+    /* Wrapped buttons on phones have the same width. */
+    @media (max-width: 600px) {
+        .action-row > .btn,
+        .actions > .btn,
+        .buttons > .btn {
+            flex: 1 1 100%;
+            justify-content: center;
+        }
     }
     .action-row .btn {
         flex-wrap: wrap;

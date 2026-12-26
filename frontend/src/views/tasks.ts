@@ -521,9 +521,6 @@ export class AzdTasks extends SafeElement {
             <div>
                 <div class="title">
                     ${this.label(task)} · ${this.scope(task)}
-                    <span class="impact impact-${task.impact}" title=${i18n.t(`impact.${task.impact}.help`)}
-                        >${i18n.t(`impact.${task.impact}`)}</span
-                    >
                 </div>
                 <div class="line">${lines.join(" · ")}</div>
                 ${

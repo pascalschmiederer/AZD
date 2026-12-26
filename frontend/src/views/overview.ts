@@ -624,12 +624,6 @@ export class AzdOverview extends SafeElement {
                           ],
                           [i18n.t("bridge.channel"), bridge.network?.channel ?? missingText],
                           [
-                              i18n.t("bridge.permit_join"),
-                              known(bridge.permit_join, (open) =>
-                                  i18n.t(`bridge.permit_join.${open ? "open" : "closed"}`),
-                              ),
-                          ],
-                          [
                               i18n.t("bridge.availability"),
                               known(bridge.availability_enabled, (on) => i18n.t(on ? "value.on" : "value.off")),
                           ],

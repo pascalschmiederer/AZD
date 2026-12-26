@@ -114,7 +114,7 @@ Direkt nach dem Start zeigen viele Geräte **Zu wenig Daten**. Für eine Bewertu
 
 ### Optional: Energy Scan einrichten
 
-Der Energy Scan misst, wie stark die 16 Zigbee-Kanäle belegt sind, etwa durch WLAN. Dafür muss AZD Zigbee2MQTT für etwa 30 Sekunden stoppen und danach wieder starten; deshalb steht am Knopf **unterbrechend**. Ohne Einrichtung ist der Scan einfach aus, alles andere läuft weiter. Geht nur mit einem Z-Stack-Coordinator.
+Der Energy Scan misst, wie stark die 16 Zigbee-Kanäle belegt sind, etwa durch WLAN. Dafür muss AZD Zigbee2MQTT für etwa 30 Sekunden stoppen und danach wieder starten. Ohne Einrichtung ist der Scan einfach aus, alles andere läuft weiter. Geht nur mit einem Z-Stack-Coordinator.
 
 **Funkanalyse → Einrichten** (nur Administratoren):
 

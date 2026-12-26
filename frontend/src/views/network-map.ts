@@ -14,7 +14,7 @@ import type { Source } from "../data/source.ts";
 import { mdiCrosshairsGps, mdiMagnifyMinusOutline, mdiMagnifyPlusOutline, mdiRefresh } from "../icons.ts";
 import type { Route } from "../router.ts";
 import { shared } from "../styles.ts";
-import { callErrorText, impactBadge, loadingLine, writeState } from "./actions.ts";
+import { callErrorText, loadingLine, writeState } from "./actions.ts";
 import { deviceName } from "./device-format.ts";
 import { evaluationOf } from "./diagnosis.ts";
 import { mapLegend, mapLegendStyles } from "./map-legend.ts";
@@ -473,8 +473,7 @@ export class AzdNetworkMap extends SafeElement {
             >
             <button class="btn" ?disabled=${!!this.busy || lock > 0} @click=${() => void this.scan(data.instance_id)}>
                 <azd-icon .path=${mdiRefresh}></azd-icon>${i18n.t("map.scan.start")}
-            </button>
-            ${impactBadge(this.ctx, "network_map/scan")}`;
+            </button>`;
     }
 
     private renderLastScan(data: NetworkMapResult): TemplateResult {

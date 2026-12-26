@@ -1,12 +1,10 @@
-// Shared parts of the writing device management: may this user send, the
-// impact of an action (from system/info, so it always matches the core), running an
+// Shared parts of the writing device management: may this user send, running an
 // action with its phases and showing the outcome. Nothing is sent without a click, and
 // every confirmation goes through the shared Lit dialog (never confirm()).
 
 import { html, nothing, type TemplateResult } from "lit";
-import { type ActionResult, ApiCallError, type SystemInfo } from "../api/types.ts";
+import { type ActionResult, ApiCallError } from "../api/types.ts";
 import type { ConfirmOptions } from "../components/confirm-dialog.ts";
-import { watchWhileRendering } from "../components/safe-element.ts";
 import type { AppContext } from "../context.ts";
 import type { Translator } from "../i18n.ts";
 
@@ -25,23 +23,6 @@ export function writeState(ctx: AppContext): "write" | "read_only" | "replay" {
     if (!ctx.platform.canWrite) return "read_only";
     if (ctx.store.status.state.data?.mode === "replay") return "replay";
     return "write";
-}
-
-/** Impact of a command as registered in the core; null until system/info arrived. */
-export function impactOf(ctx: AppContext, command: string): string | null {
-    // The calling view renders again once the command list arrives (real test 2026-12-23).
-    const info = watchWhileRendering(ctx.store.query<SystemInfo>("system/info")).data;
-    return info?.commands.find((c) => c.name === command)?.impact ?? null;
-}
-
-/** Small label with the impact of an action (REQUIREMENTS: visible to the user). */
-export function impactBadge(ctx: AppContext, command: string): TemplateResult | typeof nothing {
-    const impact = impactOf(ctx, command);
-    if (!impact) return nothing;
-    const { i18n } = ctx;
-    return html`<span class="impact impact-${impact}" title=${i18n.t(`impact.${impact}.help`)}
-        >${i18n.t(`impact.${impact}`)}</span
-    >`;
 }
 
 /** Text of an error code of the core; an unknown code gets the text of ``fallback`` (null: none). */
@@ -147,15 +128,13 @@ export function renderStatus(status: ActionStatus | null): TemplateResult | type
     return html`<p class="action-status ${status.phase}" role="status" aria-live="polite">${status.text}</p>`;
 }
 
-/** Button of an action with its impact label; ``cls`` "btn" fills it. */
+/** Button of an action; ``cls`` "btn" fills it. */
 export function actionButton(
-    ctx: AppContext,
-    command: string,
     label: string,
     click: () => unknown,
     { icon = "", cls = "btn secondary", disabled = false } = {},
 ): TemplateResult {
     return html`<button class=${cls} ?disabled=${disabled} @click=${click}>
-        ${icon ? html`<azd-icon .path=${icon}></azd-icon>` : nothing}${label} ${impactBadge(ctx, command)}
+        ${icon ? html`<azd-icon .path=${icon}></azd-icon>` : nothing}${label}
     </button>`;
 }

@@ -242,8 +242,8 @@ test("wake-up test from the device page waits without radio and can be cancelled
     const errors = errorsOf(page);
     await page.goto(`/azd/devices/${HOME}/${id(1)}/manage?mode=ha`);
     // A battery device can be asked at once, too.
-    await expect(page.getByRole("button", { name: /^Gerät testen\s+aktiv$/ })).toBeVisible();
-    await page.getByRole("button", { name: /^Wake-up-Test\s+aktiv$/ }).click();
+    await expect(page.getByRole("button", { name: /^Gerät testen$/ })).toBeVisible();
+    await page.getByRole("button", { name: /^Wake-up-Test$/ }).click();
     await expect(page.getByText("Wake-up-Test wartet auf das Gerät …")).toBeVisible();
     await page.getByRole("link", { name: "Testergebnis" }).click();
     const v = view(page);
@@ -251,7 +251,7 @@ test("wake-up test from the device page waits without radio and can be cancelled
     await expect(v.getByText(/Wartende Geräte: 1 von höchstens 5/).first()).toBeVisible();
     await page.goBack();
     await page.getByRole("button", { name: "Wake-up-Test abbrechen" }).click();
-    await expect(page.getByRole("button", { name: /^Wake-up-Test\s+aktiv$/ })).toBeVisible();
+    await expect(page.getByRole("button", { name: /^Wake-up-Test$/ })).toBeVisible();
     expect((await api(page)).some((s) => s.command === "test/wake/cancel")).toBe(true);
     expect(errors).toEqual([]);
 });

@@ -42,6 +42,11 @@ export class AzdDeviceActions extends SafeElement {
     static override styles = [
         shared,
         css`
+            /* Same width as the test buttons below (tests.ts). */
+            .action-row > .btn {
+                min-width: min(100%, 15em);
+                justify-content: center;
+            }
             .read {
                 margin-top: 8px;
                 font-size: 0.875rem;
@@ -61,8 +66,6 @@ export class AzdDeviceActions extends SafeElement {
         const mode = writeState(this.ctx);
         if (mode === "read_only" || this.device.type === "Coordinator") return html``;
         if (mode === "replay") return html`<p class="muted small">${i18n.t("manage.replay_locked")}</p>`;
-        // Impact labels come from system/info: render again once it has arrived.
-        this.watch(this.ctx.store.query("system/info"));
         const read = this.watch(
             this.ctx.store.query<ReadResult | null>("device/read/result", {
                 instance_id: this.instanceId,
@@ -73,7 +76,7 @@ export class AzdDeviceActions extends SafeElement {
         // Nothing readable (e.g. many Aqara sensors): the click only checks that it answers.
         const nothingReadable = this.device.readable !== undefined && this.device.readable.length === 0;
         return html`<div class="action-row" role="group" aria-label=${i18n.t("manage.actions")}>
-                ${actionButton(this.ctx, "device/read", i18n.t("read.button"), () => this.read(), {
+                ${actionButton(i18n.t("read.button"), () => this.read(), {
                     icon: mdiRefresh,
                     cls: "btn",
                     disabled: !!this.busy || reading,

@@ -21,7 +21,7 @@ import { banner, facts, inputValue, options } from "../components/ui.ts";
 import type { AppContext } from "../context.ts";
 import { mdiAlert, mdiCogOutline, mdiDelete, mdiInformationOutline, mdiPencil } from "../icons.ts";
 import { shared } from "../styles.ts";
-import { ask, askForm, callErrorText, impactBadge, loadingLine, writeState } from "./actions.ts";
+import { ask, askForm, callErrorText, loadingLine, writeState } from "./actions.ts";
 
 const START = "energy_scan/start";
 /** Rows of the table "Größte Unterschiede". */
@@ -307,7 +307,7 @@ export class AzdRadio extends SafeElement {
                 ${
                     write
                         ? html`<button class="btn" ?disabled=${!ready || this.busy} @click=${() => this.start(inst)}>
-                              ${i18n.t("radio.start")} ${impactBadge(this.ctx, START)}
+                              ${i18n.t("radio.start")}
                           </button>`
                         : nothing
                 }

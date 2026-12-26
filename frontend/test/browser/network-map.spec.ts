@@ -258,7 +258,7 @@ test("the view stays where it is when new data arrives (A9.9)", async ({ page })
 test("scan: progress, current query, last answer, end and lock time (A9.13-A9.15, V38)", async ({ page }) => {
     await page.goto("/azd/map?mode=ha&map=fastscan");
     const start = view(page).getByRole("button", { name: /Aktualisieren/ });
-    await expect(view(page).locator(".scanbar .impact")).toBeVisible();
+    await expect(start).toBeVisible();
     // The hint names the routers asked and the bound the scan waits for (from the core).
     const hint = view(page).locator("[data-scan-hint]");
     await expect(hint).toContainText(/Fragt \d+ Router nacheinander ab/);
@@ -463,6 +463,23 @@ test("dragging a node pins it via layout/move (A9.8)", async ({ page }) => {
     await page.mouse.move(box.x + 80, box.y + 60, { steps: 6 });
     await page.mouse.up();
     await expect.poll(async () => (await sentMap(page)).includes("network_map/layout/move")).toBe(true);
+});
+
+test("every router filter keeps the map drawable: no invalid positions", async ({ page }) => {
+    await page.goto("/azd/map?mode=ha&map=real");
+    await expect(canvas(page).locator("g.node").first()).toBeVisible();
+    await atRest(page);
+    const filter = view(page).locator("select").nth(3);
+    const count = Math.min(5, await filter.locator("option").count());
+    for (let i = 1; i < count; i++) {
+        await filter.selectOption({ index: i });
+        await atRest(page);
+        const drawn = await canvas(page)
+            .locator("g.node, g.viewport")
+            .evaluateAll((all) => all.map((g) => g.getAttribute("transform") ?? ""));
+        expect(drawn.length).toBeGreaterThan(1);
+        expect(drawn.filter((t) => /NaN|Infinity/.test(t))).toEqual([]);
+    }
 });
 
 test("500 devices draw within 3 s (A9.11)", async ({ page }) => {

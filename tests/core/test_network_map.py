@@ -922,6 +922,45 @@ def test_routing_view_uses_child_entries_and_table_links() -> None:
     _run(body)
 
 
+def test_section_links_carry_both_directions() -> None:
+    """The coordinator's own view replaces its direction only, never the way back."""
+
+    async def body(h: H) -> None:
+        await h.z2m.send("bridge/response/networkmap", {"status": "ok", "data": _map()})
+        await h.until(lambda: any(e.type == "network_map_changed" for e in h.events))
+        routing = h.core.routing
+        between = routing._table_link(INSTANCE_ID, R1, R2)
+        assert between["forward"]["lqi"] == 45  # R2 hears R1
+        assert between["backward"]["lqi"] == 40  # R1 hears R2
+        child = routing._table_link(INSTANCE_ID, E1, "coordinator")
+        assert child["forward"]["lqi"] == 150
+        assert child["backward"] is None  # end devices keep no table
+
+        seen: dict[str, Any] = {
+            "state": "ok",
+            "lqi": 60.5,
+            "level": "medium",
+            "n": 13,
+            "source": "coordinator",
+            "provenance": "coordinator",
+        }
+
+        async def own_view(*_args: Any) -> dict[str, Any]:
+            return dict(seen)
+
+        routing._link = own_view  # type: ignore[assignment,method-assign]
+        link = routing._table_link(INSTANCE_ID, R1, "coordinator")
+        path = {"segments": [{"from": R1, "link": link}]}
+        await routing._last_section_link(INSTANCE_ID, path, 0, 1)
+        merged: Any = path["segments"][0]["link"]
+        assert merged["lqi"] == 60.5
+        assert (merged["forward"]["lqi"], merged["forward"]["n"]) == (60.5, 13)
+        assert merged["backward"]["lqi"] == 210
+        assert merged["backward"]["source"] == "neighbor_table"
+
+    _run(body)
+
+
 def test_failed_router_keeps_its_table_marked_failed() -> None:
     async def body(h: H) -> None:
         await h.z2m.send("bridge/response/networkmap", {"status": "ok", "data": _map()})

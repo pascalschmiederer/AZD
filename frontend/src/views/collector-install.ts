@@ -97,8 +97,6 @@ export class AzdCollectorInstall extends SafeElement {
         return html`${
             offer
                 ? actionButton(
-                      this.ctx,
-                      "collector/install",
                       fresh
                           ? i18n.t("collector_install.install")
                           : i18n.t("collector_install.update", { version: info.bundle?.version ?? "" }),
@@ -174,17 +172,17 @@ export class AzdCollectorInstall extends SafeElement {
                     : info.state === "not_installed" || info.state === "unknown"
                       ? i18n.t("collector_install.install")
                       : i18n.t("collector_install.reinstall", { version });
-            install = actionButton(this.ctx, "collector/install", label, () => this.install(info), {
+            install = actionButton(label, () => this.install(info), {
                 cls: "btn",
                 disabled,
             });
         } else if (info.state === "newer_installed") {
             const label = i18n.t("collector_install.downgrade", { version });
-            install = actionButton(this.ctx, "collector/install", label, () => this.install(info), { disabled });
+            install = actionButton(label, () => this.install(info), { disabled });
         }
         const removable = info.installed !== null || (!info.extensions_known && info.running_version !== null);
         const remove = removable
-            ? actionButton(this.ctx, "collector/remove", i18n.t("collector_install.remove"), () => this.uninstall(), {
+            ? actionButton(i18n.t("collector_install.remove"), () => this.uninstall(), {
                   disabled,
               })
             : nothing;

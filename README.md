@@ -114,7 +114,7 @@ Right after the start many devices show **Too little data**. A rating needs at l
 
 ### Optional: set up the energy scan
 
-The energy scan measures how busy the 16 Zigbee channels are, for example from Wi-Fi. To do that AZD has to stop Zigbee2MQTT for about 30 seconds and start it again; that is why the button says **disruptive**. Without the setup the scan is simply off, everything else keeps working. Only works with a Z-Stack coordinator.
+The energy scan measures how busy the 16 Zigbee channels are, for example from Wi-Fi. To do that AZD has to stop Zigbee2MQTT for about 30 seconds and start it again. Without the setup the scan is simply off, everything else keeps working. Only works with a Z-Stack coordinator.
 
 **Radio analysis → Set up** (admins only):
 

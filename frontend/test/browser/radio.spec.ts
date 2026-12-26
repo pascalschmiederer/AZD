@@ -49,7 +49,7 @@ test("start asks first, shows the stage of the backend and then the scan; the ov
     await expect(v.getByText("Noch keine Messung gespeichert.").first()).toBeVisible();
     await expect(v.getByText(/Für den Scan ist Zigbee2MQTT kurz aus/)).toBeVisible();
     const start = v.getByRole("button", { name: /Energy Scan starten/ });
-    await expect(start).toContainText("unterbrechend");
+    await expect(start).toHaveText("Energy Scan starten");
     // cancel and Esc stop nothing.
     await start.click();
     await expect(dialog(page).getByRole("heading", { name: "Energy Scan starten?" })).toBeVisible();

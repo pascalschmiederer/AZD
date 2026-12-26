@@ -336,7 +336,7 @@ test("phones: bottom bar with four views and 'Mehr'; the sheet closes with Esc, 
     );
     await expect(period).toHaveValue("24h");
     await period.selectOption("7d");
-    await expect(page.locator('[data-metric="response_time"]').first()).toContainText("letzte 7 Tage");
+    await expect(period).toHaveValue("7d");
     await page.setViewportSize({ width: 1280, height: 800 });
     await expect(page.getByRole("group", { name: "Zeitraum" }).getByRole("button", { name: "7 d" })).toHaveAttribute(
         "aria-pressed",

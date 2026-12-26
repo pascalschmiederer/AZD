@@ -419,7 +419,7 @@ test("T-007e screenshots: device tabs and the list with its column choice", asyn
             await page.screenshot({ path: `${shots}/geraet-diagnose-${width}-${scheme}.png`, fullPage: true });
             await page.goto(`/azd/devices/${HOME}/0x00158d0000000004/manage?mode=ha&hatheme=system`);
             await expect(page.getByText("Meldet an Zigbee2MQTT")).toBeVisible();
-            await expect(page.locator("azd-device .impact").first()).toBeVisible();
+            await expect(page.getByRole("button", { name: "Vom Gerät abrufen" })).toBeVisible();
             await page.screenshot({ path: `${shots}/geraet-verwaltung-${width}-${scheme}.png`, fullPage: true });
             await page.goto("/azd/devices?mode=ha&hatheme=system");
             await expect(rows(page)).toHaveCount(24);

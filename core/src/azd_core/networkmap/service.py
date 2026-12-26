@@ -290,6 +290,7 @@ class NetworkMapService:
             "lqi": min(values) if values else None,
             "measured": bool(values),
             "by": {owner: value for owner, value, _at in found},
+            "by_at": {owner: at for owner, _value, at in found},
             "observed_at": newest,
             "age_ms": now - newest,
             "source": "neighbor_table",
