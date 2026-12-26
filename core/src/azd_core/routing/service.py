@@ -24,6 +24,7 @@ from ..api import (
     ApiUnavailableError,
     command,
 )
+from ..backend import Backend
 from ..metrics.commands import _capabilities, _known_devices, _range, _target
 from ..metrics.compute import summarize
 from ..model import ModelError, ObservationKind, Resolution, StatsQuery
@@ -128,13 +129,13 @@ class RoutingService:
     # -- input ----------------------------------------------------------------------
 
     def _coordinator(self, instance_id: str) -> str | None:
-        info = self.core.bridge_mirror(instance_id).info or {}
+        info = self.core.inventory(instance_id).info or {}
         coordinator = info.get("coordinator") or {}
         ieee = coordinator.get("ieee")
         return ieee if isinstance(ieee, str) else None
 
     def _role(self, instance_id: str, ieee: str) -> str | None:
-        record = self.core.bridge_mirror(instance_id).devices.get(ieee) or {}
+        record = self.core.inventory(instance_id).devices.get(ieee) or {}
         return ROLES.get(str(record.get("type")))
 
     def on_observations(self, observations: Iterable[Observation]) -> None:
@@ -151,6 +152,21 @@ class RoutingService:
         except Exception:
             _LOGGER.exception("routing state not updated")
             return
+        self._save_now_and_then()
+
+    def on_table_parents(self, instance_id: str, parents: Mapping[str, Claim]) -> None:
+        """Parents named by the tables ZHA read; only end devices have one."""
+        self.state.table_parents(
+            instance_id,
+            (
+                (ieee, claim)
+                for ieee, claim in parents.items()
+                if self._role(instance_id, ieee) == "end_device"
+            ),
+        )
+        self._save_now_and_then()
+
+    def _save_now_and_then(self) -> None:
         if self.state.path is None or not self.state.dirty:
             return
         now = self.core.services.clock.monotonic_ms()
@@ -169,7 +185,7 @@ class RoutingService:
     def name_of(self, instance_id: str, label: str | None) -> str | None:
         if label is None or label in (SELF, COORDINATOR) or is_unresolved(label):
             return None
-        return self.core.bridge_mirror(instance_id).name_of(label)
+        return self.core.inventory(instance_id).name_of(label)
 
     def node(self, instance_id: str, label: str, device: str) -> dict[str, Any]:
         if label == COORDINATOR:
@@ -287,13 +303,14 @@ class RoutingService:
     async def device_changes(
         self, instance_id: str, ieee: str, start: int, end: int
     ) -> dict[str, Any]:
-        """Route changes, parent changes and joins of one device in ``[start, end)``.
+        """Route, parent and table changes and joins of one device in ``[start, end)``.
 
         Route and parent changes come from the stored routing state (kept across
         restarts, the newest ones per device); joins from the raw ``join_parent`` values,
         which reach back two days at most (``joins_complete`` says whether they cover the
         whole period). Parent changes only for devices that are not routers, as in
-        ``routing/device``. Oldest first; nothing is sent.
+        ``routing/device``. Table changes only where the backend reads the tables by
+        itself (ZHA). Oldest first; nothing is sent.
         """
         stored = self.state.get(instance_id, ieee)
         routes = [
@@ -335,7 +352,41 @@ class RoutingService:
             for p in points
             if isinstance(p.get("value"), str)
         ]
-        return {"routes": routes, "parents": parents, "joins": joins, "joins_complete": complete}
+        return {
+            "routes": routes,
+            "parents": parents,
+            "tables": self._table_changes(instance_id, ieee, start, end),
+            "joins": joins,
+            "joins_complete": complete,
+        }
+
+    def _table_changes(
+        self, instance_id: str, ieee: str, start: int, end: int
+    ) -> list[dict[str, Any]]:
+        coordinator = self._coordinator(instance_id)
+
+        def node(other: str) -> dict[str, Any]:
+            return self.node(instance_id, COORDINATOR if other == coordinator else other, ieee)
+
+        return [
+            {
+                "at": int(c["at"]),
+                "added": [node(i) for i in c["added"]],
+                "removed": [node(i) for i in c["removed"]],
+                "routes": [{k: node(i) for k, i in r.items()} for r in c["routes"]],
+            }
+            for c in self.core.network_map.table_changes(instance_id, ieee, start, end)
+        ]
+
+    def _children(self, instance_id: str) -> dict[str, list[dict[str, Any]]]:
+        """End devices per router by the child entries of the newest tables."""
+        out: dict[str, list[dict[str, Any]]] = {}
+        for ieee, claim in sorted(self.core.network_map.sole_parents(instance_id).items()):
+            if self._role(instance_id, ieee) == "end_device":
+                out.setdefault(claim.value, []).append(
+                    {"ieee": ieee, "name": self.name_of(instance_id, ieee), "at": claim.at}
+                )
+        return out
 
     # -- routers ---------------------------------------------------------
 
@@ -360,7 +411,7 @@ class RoutingService:
         core = self.core
         eng = core.diagnosis.settings
         limits = limits_of(eng)
-        mirror = core.bridge_mirror(instance_id)
+        mirror = core.inventory(instance_id)
         capabilities, ingest = _capabilities(core, instance_id)
         router_ids = sorted(ieee for ieee, d in mirror.devices.items() if d.get("type") == "Router")
         summary_result = await core.services.storage.query_stats(
@@ -409,6 +460,12 @@ class RoutingService:
             self._usage_unknown(instance_id, usage, router_ids, by_router)
         for router in (*usage["routers"], *usage["without_observed_traffic"]):
             router["regularly_unpowered"] = router["ieee"] in unpowered
+        instance = core.config.instance(instance_id)
+        if instance is not None and instance.backend is Backend.ZHA:
+            # Without last hops the tables are all that says who hangs on which router.
+            children = self._children(instance_id)
+            for router in (*usage["routers"], *usage["without_observed_traffic"]):
+                router["children"] = children.get(router["ieee"], [])
         return {
             "instance_id": instance_id,
             "requested_start": first["requested_start"],

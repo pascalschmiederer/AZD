@@ -32,7 +32,6 @@ const SPAN: Record<string, number> = {
     "1h": HOUR,
     "2h": 2 * HOUR,
     "24h": 24 * HOUR,
-    "48h": 48 * HOUR,
     "7d": 7 * 24 * HOUR,
     "14d": 14 * 24 * HOUR,
 };
@@ -135,9 +134,9 @@ export class FakeRouting {
             start,
             end,
             generated_at: now,
-            complete: period !== "48h" && period !== "14d",
+            complete: this.mode !== "short" && period !== "14d",
             gaps:
-                period === "48h" || period === "14d"
+                this.mode === "short" || period === "14d"
                     ? [{ reason: "retention", from: start, to: start + 9 * HOUR }]
                     : [],
             basis: end - start > 48 * HOUR ? "hourly" : "raw",

@@ -8,7 +8,7 @@ import type { InstanceStatus, StorageStatus, SystemStatus } from "../api/types.t
 import { appLink, followLink } from "../components/links.ts";
 import { SafeElement } from "../components/safe-element.ts";
 import { banner, facts } from "../components/ui.ts";
-import { chosenInstances, collectorDocUrl } from "../context.ts";
+import { chosenInstances, collectorDocUrl, contextFor, hasFeature, isZha } from "../context.ts";
 import {
     mdiAccessPoint,
     mdiAlert,
@@ -42,6 +42,7 @@ import {
     type Tone,
     worst,
     z2mFact,
+    zhaFact,
 } from "../status-model.ts";
 import { shared } from "../styles.ts";
 import { loadingLine } from "./actions.ts";
@@ -51,6 +52,8 @@ import { addCounts } from "./diagnosis-format.ts";
 import { PERIOD_EVENT, storedPeriod } from "./metric-cards.ts";
 
 const DISMISS_KEY = "azd.dismissed.collector.v1";
+/** Dismissed notes on the version of ZHA: "<instance>:<version>", so a new version speaks up again. */
+const DISMISS_ZHA_KEY = "azd.dismissed.zha.v1";
 
 export class AzdOverview extends SafeElement {
     static override styles = [
@@ -272,6 +275,7 @@ export class AzdOverview extends SafeElement {
     ];
 
     private dismissed = new Set<string>();
+    private dismissedZha = new Set<string>();
     /** The period of the key metrics changed: the ratings of the band follow. */
     private readonly onPeriod = () => this.requestUpdate();
 
@@ -283,11 +287,16 @@ export class AzdOverview extends SafeElement {
     override connectedCallback(): void {
         super.connectedCallback();
         window.addEventListener(PERIOD_EVENT, this.onPeriod);
+        this.dismissed = this.stored(DISMISS_KEY);
+        this.dismissedZha = this.stored(DISMISS_ZHA_KEY);
+    }
+
+    private stored(key: string): Set<string> {
         try {
-            const raw = this.ctx?.platform.storage?.getItem(DISMISS_KEY);
-            this.dismissed = new Set(raw ? (JSON.parse(raw) as string[]) : []);
+            const raw = this.ctx?.platform.storage?.getItem(key);
+            return new Set(raw ? (JSON.parse(raw) as string[]) : []);
         } catch {
-            this.dismissed = new Set();
+            return new Set();
         }
     }
 
@@ -309,35 +318,48 @@ export class AzdOverview extends SafeElement {
                         ? [
                               // Key metrics and response time chart with the infrastructure
                               // card beside the chart, as in the reference.
-                              each(
-                                  (instance) => html`<azd-metric-overview
+                              // ZHA measures no answers: only the infrastructure is left of it.
+                              each((instance) =>
+                                  hasFeature(instance, "response_times")
+                                      ? html`<azd-metric-overview
                                       class="span-12"
-                                      .ctx=${this.ctx}
+                                      .ctx=${contextFor(this.ctx, instance)}
                                       .rev=${this.rev}
                                       .instance=${instance}
                                       ?multiple=${instances.length > 1}
                                       ><azd-card slot="side" class=${stale} .heading=${i18n.t("infra.title")}
                                           >${this.renderInfrastructure(instance, data)}</azd-card
                                       ></azd-metric-overview
-                                  >`,
+                                  >`
+                                      : card(i18n.t("infra.title"), this.renderInfrastructure(instance, data)),
                               ),
-                              each((instance) => card(i18n.t("bridge.title"), this.renderBridge(instance))),
+                              each((instance) =>
+                                  isZha(instance)
+                                      ? card(i18n.t("zha.title"), this.renderZha(instance))
+                                      : card(i18n.t("bridge.title"), this.renderBridge(instance)),
+                              ),
                               // Active routers with usage bars, period and basis.
-                              each(
-                                  (instance) => html`<azd-router-card
+                              instances
+                                  .filter((i) => i.zha?.extended !== false)
+                                  .map(
+                                      (instance) => html`<azd-router-card
                                       class="span-6"
-                                      .ctx=${this.ctx}
+                                      .ctx=${contextFor(this.ctx, instance)}
                                       .rev=${this.rev}
                                       .instance=${instance}
                                       .period=${storedPeriod(this.ctx.platform.storage ?? undefined)}
                                   ></azd-router-card>`,
-                              ),
+                                  ),
                               // Radio channel card: hidden until a scan exists.
-                              each(
-                                  (instance) =>
-                                      html`<azd-radio-card class="span-6" .ctx=${this.ctx} .rev=${this.rev} .instance=${instance}></azd-radio-card>`,
-                              ),
-                              each((instance) => card(i18n.t("collector.title"), this.renderCollector(instance))),
+                              instances
+                                  .filter((i) => hasFeature(i, "energy_scan"))
+                                  .map(
+                                      (instance) =>
+                                          html`<azd-radio-card class="span-6" .ctx=${this.ctx} .rev=${this.rev} .instance=${instance}></azd-radio-card>`,
+                                  ),
+                              instances
+                                  .filter((i) => hasFeature(i, "collector"))
+                                  .map((instance) => card(i18n.t("collector.title"), this.renderCollector(instance))),
                               card(i18n.t("storage.title"), this.renderStorage(data.storage)),
                           ]
                         : html`<azd-card class="span-6" .heading=${i18n.t("infra.title")}>${this.renderSourceState()}</azd-card>`
@@ -355,18 +377,21 @@ export class AzdOverview extends SafeElement {
         const items: TemplateResult[] = [];
         if (store.status.state.data?.mode === "replay")
             items.push(banner("info", mdiHelpCircleOutline, i18n.t("banner.replay")));
-        for (const instance of instances) {
-            if (!collectorMissing(instance) || this.dismissed.has(instance.id)) continue;
-            const dismiss = platform.storage
+        const dismissButton = (key: string, set: Set<string>, id: string) =>
+            platform.storage
                 ? html`<button
                       class="icon-btn"
-                      @click=${() => this.dismiss(instance.id)}
+                      @click=${() => this.dismiss(key, set, id)}
                       aria-label=${i18n.t("action.dismiss")}
                       title=${i18n.t("action.dismiss")}
                   >
                       <azd-icon .path=${mdiClose}></azd-icon>
                   </button>`
                 : nothing;
+        for (const instance of instances) items.push(...this.zhaBanners(instance, instances.length > 1, dismissButton));
+        for (const instance of instances) {
+            if (!collectorMissing(instance) || this.dismissed.has(instance.id)) continue;
+            const dismiss = dismissButton(DISMISS_KEY, this.dismissed, instance.id);
             items.push(
                 banner(
                     "warn",
@@ -413,10 +438,52 @@ export class AzdOverview extends SafeElement {
         return items.length ? html`<div class="span-12 banners">${items}</div>` : html``;
     }
 
-    private dismiss(instanceId: string): void {
-        this.dismissed.add(instanceId);
+    /**
+     * Two steps (user decision 2026-12-25): a version AZD was not checked with is a note
+     * that can be put away; parts that cannot be read are a warning that stays and names
+     * what is missing in AZD because of it.
+     */
+    private zhaBanners(
+        instance: InstanceStatus,
+        many: boolean,
+        dismissButton: (key: string, set: Set<string>, id: string) => TemplateResult | typeof nothing,
+    ): TemplateResult[] {
+        const { i18n } = this.ctx;
+        const zha = instance.zha;
+        if (!zha) return [];
+        const items: TemplateResult[] = [];
+        const name = many ? `${instance.name}: ` : "";
+        const version = zha.version ?? i18n.t("value.missing");
+        if (zha.extended && zha.missing.length) {
+            const parts = [...new Set(zha.missing.map((p) => i18n.textOr(`zha.part.${p}`, p)))].join(", ");
+            items.push(
+                banner(
+                    "warn",
+                    mdiAlert,
+                    html`<strong data-zha-missing>${name}${i18n.t("banner.zha_missing.title", { version })}</strong>
+                        – ${i18n.t("banner.zha_missing.text", { parts })}`,
+                ),
+            );
+        }
+        const id = `${instance.id}:${zha.version}`;
+        if (zha.version_tested === false && !this.dismissedZha.has(id)) {
+            items.push(
+                banner(
+                    "info",
+                    mdiInformationOutline,
+                    html`<strong data-zha-version>${name}${i18n.t("banner.zha_version.title", { version })}</strong>
+                        – ${i18n.t("banner.zha_version.text")}`,
+                    { end: dismissButton(DISMISS_ZHA_KEY, this.dismissedZha, id) },
+                ),
+            );
+        }
+        return items;
+    }
+
+    private dismiss(key: string, set: Set<string>, id: string): void {
+        set.add(id);
         try {
-            this.ctx.platform.storage?.setItem(DISMISS_KEY, JSON.stringify([...this.dismissed].slice(-50)));
+            this.ctx.platform.storage?.setItem(key, JSON.stringify([...set].slice(-50)));
         } catch {
             // Only a convenience; the band stays visible in the system view anyway.
         }
@@ -433,18 +500,28 @@ export class AzdOverview extends SafeElement {
                 </div>
             </div>`;
         }
-        const mqtt = instances.map(mqttFact);
-        const z2m = instances.map((i) => z2mFact(i, this.ctx.store.client.link));
-        const collector = instances.map((i) => collectorFact(i));
+        const link = this.ctx.store.client.link;
+        const others = instances.filter((i) => !isZha(i));
+        const mqtt = others.map(mqttFact);
+        const z2m = others.map((i) => z2mFact(i, link));
+        const collector = others.map((i) => collectorFact(i));
+        const zha = instances.filter(isZha).map((i) => zhaFact(i, link));
         const storage = storageFact(data.storage);
         // No collector data yet limits the collection; it does not make the whole state unknown.
         const collectorTones = collector.map((f) => (f.tone === "unknown" ? "warn" : f.tone));
         const tone =
             instances.length === 0
                 ? "unknown"
-                : worst([...mqtt.map((f) => f.tone), ...z2m.map((f) => f.tone), ...collectorTones, storage.tone]);
+                : worst([
+                      ...mqtt.map((f) => f.tone),
+                      ...z2m.map((f) => f.tone),
+                      ...zha.map((f) => f.tone),
+                      ...collectorTones,
+                      storage.tone,
+                  ]);
         const headline = instances.length === 0 ? i18n.t("band.no_instances") : i18n.t(`band.headline.${tone}`);
-        const sentence = instances.length === 0 ? i18n.t("band.add_instance") : this.bandSentence(mqtt, z2m, collector);
+        const sentence =
+            instances.length === 0 ? i18n.t("band.add_instance") : this.bandSentence(mqtt, z2m, collector, zha);
         const bridges = instances.map((i) => i.bridge).filter((b) => b && b.devices !== null);
         const sum = (key: "devices" | "routers" | "offline") =>
             bridges.some((b) => b?.[key] !== null && b?.[key] !== undefined)
@@ -453,7 +530,7 @@ export class AzdOverview extends SafeElement {
         const devices = bridges.length ? sum("devices") : instances.reduce((total, i) => total + i.devices, 0);
         const routers = sum("routers");
         const offline = sum("offline");
-        const connected = instances.filter((i) => i.connection?.connected).length;
+        const connected = instances.filter((i) => (isZha(i) ? i.zha?.online : i.connection?.connected)).length;
         const stat = (icon: string, value: string, label: string) => html`<div class="stat">
             <azd-icon .path=${icon}></azd-icon>
             <div>
@@ -510,16 +587,19 @@ export class AzdOverview extends SafeElement {
         return html`${link("critical", mdiAlertCircle)}${counts.warning > 0 ? link("warning", mdiAlert) : nothing}${link("watch", mdiEyeOutline)}`;
     }
 
-    private bandSentence(mqtt: Fact[], z2m: Fact[], collector: Fact[]): string {
+    private bandSentence(mqtt: Fact[], z2m: Fact[], collector: Fact[], zha: Fact[]): string {
         const { i18n } = this.ctx;
+        const zhaText = zha.length ? i18n.t(`band.zha.${worst(zha.map((f) => f.tone))}`) : "";
+        if (mqtt.length === 0) return zhaText;
         const mqttTone = worst(mqtt.map((f) => f.tone));
         const z2mTone = worst(z2m.map((f) => f.tone));
         const collectorTone = worst(collector.map((f) => f.tone));
-        return i18n.t("band.sentence", {
+        const sentence = i18n.t("band.sentence", {
             mqtt: i18n.t(`band.mqtt.${mqttTone}`),
             z2m: i18n.t(`band.z2m.${z2mTone}`),
             collector: i18n.t(`band.collector.${collectorTone}`),
         });
+        return zhaText ? `${sentence} · ${zhaText}` : sentence;
     }
 
     private dot(tone: Tone): TemplateResult {
@@ -539,6 +619,7 @@ export class AzdOverview extends SafeElement {
         const bridge = instance.bridge;
         const last = bridge?.last_device_message ?? null;
         const lastBatch = instance.ingest.last_batch_at;
+        const zha = isZha(instance) ? instance.zha : null;
         const note = (text: unknown) => (text ? html`<span class="muted small">${text}</span>` : nothing);
         const row = (icon: string, label: string, state: unknown) => html`<div class="row">
             <azd-icon .path=${icon}></azd-icon>
@@ -547,34 +628,52 @@ export class AzdOverview extends SafeElement {
         </div>`;
         return html`
             <div class="inst-title">
-                <strong>${instance.name}</strong><span class="muted small">${instance.base_topic}</span>
+                <strong>${instance.name}</strong>${isZha(instance) ? nothing : html`<span class="muted small">${instance.base_topic}</span>`}
             </div>
             <div class="rows">
-                ${row(
-                    mdiMessageOutline,
-                    i18n.t("infra.mqtt"),
-                    html`${this.badge(mqttFact(instance))}
-                    ${note(connection?.connected && connection.since && instance.transport !== "replay" ? i18n.t("infra.since", { time: i18n.dateTime(connection.since) }) : connection?.message)}`,
-                )}
-                ${row(
-                    mdiLayersOutline,
-                    i18n.t("infra.z2m"),
-                    html`${this.badge(z2m)} ${note(bridge?.version && i18n.t("infra.z2m.version", { version: bridge.version }))}
-                    ${note(bridge?.state_at && z2m.tone !== "unknown" && i18n.t("infra.z2m.reported", { time: i18n.ago(bridge.state_at, now) }))}`,
-                )}
-                ${row(
-                    mdiZigbee,
-                    i18n.t("infra.last_message"),
-                    last
-                        ? html`<span>${i18n.ago(last.at, now)}</span>${note(last.name ?? last.ieee)}`
-                        : html`<span class="badge">${this.dot("unknown")}${i18n.t("infra.last_message.none")}</span>`,
-                )}
-                ${row(
-                    mdiChip,
-                    i18n.t("infra.collector"),
-                    html`${this.badge(collectorFact(instance))}
-                    ${note(lastBatch && i18n.t("infra.collector.last", { time: i18n.ago(lastBatch, now) }))}`,
-                )}
+                ${
+                    zha
+                        ? row(
+                              mdiLayersOutline,
+                              i18n.t("zha.title"),
+                              html`${this.badge(zhaFact(instance, this.ctx.store.client.link))}
+                              ${note(zha.version && i18n.t("infra.z2m.version", { version: zha.version }))}
+                              ${note(zha.snapshot_at && i18n.t("infra.zha.read", { time: i18n.ago(zha.snapshot_at, now) }))}`,
+                          )
+                        : html`${row(
+                              mdiMessageOutline,
+                              i18n.t("infra.mqtt"),
+                              html`${this.badge(mqttFact(instance))}
+                              ${note(connection?.connected && connection.since && instance.transport !== "replay" ? i18n.t("infra.since", { time: i18n.dateTime(connection.since) }) : connection?.message)}`,
+                          )}
+                          ${row(
+                              mdiLayersOutline,
+                              i18n.t("infra.z2m"),
+                              html`${this.badge(z2m)} ${note(bridge?.version && i18n.t("infra.z2m.version", { version: bridge.version }))}
+                              ${note(bridge?.state_at && z2m.tone !== "unknown" && i18n.t("infra.z2m.reported", { time: i18n.ago(bridge.state_at, now) }))}`,
+                          )}`
+                }
+                ${
+                    zha && !zha.extended
+                        ? nothing
+                        : row(
+                              mdiZigbee,
+                              i18n.t("infra.last_message"),
+                              last
+                                  ? html`<span>${i18n.ago(last.at, now)}</span>${note(last.name ?? last.ieee)}`
+                                  : html`<span class="badge">${this.dot("unknown")}${i18n.t("infra.last_message.none")}</span>`,
+                          )
+                }
+                ${
+                    zha
+                        ? row(mdiChip, i18n.t("zha.extended"), i18n.t(zha.extended ? "value.on" : "value.off"))
+                        : row(
+                              mdiChip,
+                              i18n.t("infra.collector"),
+                              html`${this.badge(collectorFact(instance))}
+                              ${note(lastBatch && i18n.t("infra.collector.last", { time: i18n.ago(lastBatch, now) }))}`,
+                          )
+                }
                 ${row(mdiDatabaseOutline, i18n.t("infra.storage"), this.badge(storageFact(data.storage)))}
             </div>
             <div class="card-foot muted small">
@@ -651,6 +750,60 @@ export class AzdOverview extends SafeElement {
                     groups === null ? "" : i18n.t("bridge.nav.groups", { count: i18n.number(groups) }),
                 )}
                 ${nav({ view: "devices", tab: "bindings" }, mdiLinkVariant, i18n.t("devices.tab.bindings"), "")}
+            </nav>
+        `;
+    }
+
+    /** ZHA: what it is, what AZD reads from it, and what the option would add. */
+    private renderZha(instance: InstanceStatus): TemplateResult {
+        const { i18n, store } = this.ctx;
+        const zha = instance.zha;
+        const bridge = instance.bridge;
+        const missingText = i18n.t("value.missing");
+        const route: Route = { view: "devices", tab: "list" };
+        const devices = bridge?.devices ?? null;
+        const offline = bridge?.offline ?? null;
+        return html`
+            <div class="inst-title">
+                <strong>${instance.name}</strong>
+                ${this.badge(zhaFact(instance, store.client.link))}
+            </div>
+            ${facts([
+                [i18n.t("bridge.version"), zha?.version ?? missingText],
+                [
+                    i18n.t("bridge.coordinator"),
+                    bridge?.coordinator?.type
+                        ? [bridge.coordinator.type, bridge.coordinator.revision].filter(Boolean).join(" · ")
+                        : (zha?.radio ?? missingText),
+                ],
+                zha?.extended ? [i18n.t("bridge.channel"), bridge?.network?.channel ?? missingText] : null,
+                [i18n.t("zha.extended"), i18n.t(zha?.extended ? "value.on" : "value.off")],
+            ])}
+            ${zha && !zha.extended ? html`<p class="small" data-zha-basic>${i18n.t("zha.basic_hint")}</p>` : nothing}
+            <p class="muted small">${i18n.t("zha.experimental")}</p>
+            <nav class="navrows" aria-label=${i18n.t("bridge.nav")}>
+                <a
+                    class="navrow"
+                    href=${routePath(route, this.ctx.platform.basePath)}
+                    @click=${(e: MouseEvent) => followLink(this.ctx, e, route)}
+                >
+                    <azd-icon .path=${mdiAccessPoint}></azd-icon>
+                    <span class="grow"
+                        >${i18n.t("devices.tab.list")}<span class="muted small detail"
+                            >${
+                                devices === null
+                                    ? nothing
+                                    : offline === null
+                                      ? i18n.t("bridge.nav.devices", { count: i18n.number(devices) })
+                                      : i18n.t("bridge.nav.devices_offline", {
+                                            count: i18n.number(devices),
+                                            offline: i18n.number(offline),
+                                        })
+                            }</span
+                        ></span
+                    >
+                    <azd-icon .path=${mdiChevronRight}></azd-icon>
+                </a>
             </nav>
         `;
     }

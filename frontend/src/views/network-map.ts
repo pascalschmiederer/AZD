@@ -5,11 +5,14 @@
 // karte_scan-*.
 
 import { css, html, nothing, type TemplateResult } from "lit";
+import { categoryChoices } from "../api/diagnosis-types.ts";
 import type { MapEdge, MapNode, NetworkMapResult } from "../api/network-map-types.ts";
+import type { InstanceStatus } from "../api/types.ts";
 import { appLink } from "../components/links.ts";
 import type { AzdMapCanvas, RestPosition } from "../components/map-canvas.ts";
 import { SafeElement } from "../components/safe-element.ts";
 import { facts, inputChecked, inputValue, select } from "../components/ui.ts";
+import { hasFeature } from "../context.ts";
 import type { Source } from "../data/source.ts";
 import { mdiCrosshairsGps, mdiMagnifyMinusOutline, mdiMagnifyPlusOutline, mdiRefresh } from "../icons.ts";
 import type { Route } from "../router.ts";
@@ -354,6 +357,8 @@ export class AzdNetworkMap extends SafeElement {
 
     private renderScanBar(data: NetworkMapResult): TemplateResult {
         const { i18n } = this.ctx;
+        const instance = this.ctx.store.status.state.data?.instances.find((i) => i.id === data.instance_id);
+        if (!hasFeature(instance, "map_scan")) return this.renderPassiveState(data, instance);
         const scan = data.scan;
         const write = writeState(this.ctx);
         const lock = lockRemaining(data, this.now);
@@ -376,6 +381,25 @@ export class AzdNetworkMap extends SafeElement {
                       </p>`
                     : nothing
             }`;
+    }
+
+    /** ZHA reads the tables by itself; AZD shows them and starts no scan. */
+    private renderPassiveState(data: NetworkMapResult, instance: InstanceStatus | undefined): TemplateResult {
+        const { i18n } = this.ctx;
+        const at = data.tables.newest_at;
+        return html`<div class="scanbar" data-passive>
+            <div class="grow">
+                <span class="muted"
+                    >${
+                        instance?.zha?.extended === false
+                            ? i18n.t("map.zha.basic")
+                            : at
+                              ? i18n.t("map.zha.read", { time: i18n.dateTime(at), ago: i18n.ago(at, this.now) })
+                              : i18n.t("map.zha.none")
+                    }</span
+                >
+            </div>
+        </div>`;
     }
 
     /** Duration before a scan: the routers asked and the bound the scan waits for at most. */
@@ -629,7 +653,7 @@ export class AzdNetworkMap extends SafeElement {
             ])}
             ${filter(
                 "category",
-                ["critical", "warning", "watch", "insufficient", "ok"].map(
+                categoryChoices(this.ctx.store.status.state.data?.instances ?? []).map(
                     (c) => [c, i18n.t(`diag.category.${c}`)] as const,
                 ),
             )}
@@ -835,7 +859,7 @@ export class AzdNetworkMap extends SafeElement {
                       (${table.last_query.reason}) · ${i18n.t("map.table.data_from")}`
                 : i18n.t(`map.table.${table.status}`)
         } · ${i18n.t("map.table.entries", { n: table.neighbors })} ·
-            ${i18n.ago(table.at, this.now)} · ${i18n.t(`map.source.${table.source}`)}
+            ${table.exact === false ? i18n.t("map.table.at_or_before", { ago: i18n.ago(table.at, this.now) }) : i18n.ago(table.at, this.now)} · ${i18n.t(`map.source.${table.source}`)}
             ${table.routes_status !== "not_asked" ? html`<br />${i18n.t(`map.routes.${table.routes_status}`, { n: table.active_routes })}` : nothing}
             ${node.rtg_unsupported ? html`<br />${i18n.t("map.routes.remembered")}` : nothing}`;
     }

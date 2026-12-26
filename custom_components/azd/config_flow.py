@@ -1,17 +1,21 @@
-"""Setup dialog: automatic (HA MQTT, found instances) or manual base topic.
+"""Setup dialog: Zigbee2MQTT (automatic or manual base topic) or ZHA.
 
 * Automatic: uses the HA MQTT integration without own credentials and offers every
   Zigbee2MQTT instance that announces itself with a retained ``bridge/info``.
 * MQTT discovery: HA itself notices new instances (``mqtt`` topics in the manifest).
 * Manual: enter the base topic. A topic without a bridge info answer is reported once;
   submitting it again sets it up anyway (Zigbee2MQTT may simply be offline).
-One config entry per instance; the base topic is the unique id.
+* ZHA: offered only if ZHA is set up in Home Assistant, which has at most one ZHA network.
+  Without the MQTT integration it is the only choice. Nothing in ZHA is changed.
+One config entry per instance; the base topic is the unique id (``zha:network`` for ZHA).
 """
 
 from __future__ import annotations
 
 import json
 import uuid
+from collections.abc import Mapping
+from dataclasses import dataclass
 from typing import Any
 
 import probatio as vol  # HA 2026.11+: API-compatible successor of voluptuous
@@ -23,7 +27,7 @@ from homeassistant.config_entries import (
     ConfigFlowResult,
     OptionsFlow,
 )
-from homeassistant.core import callback
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.selector import (
     BooleanSelector,
     DeviceSelector,
@@ -46,13 +50,16 @@ from .azd_core.automation.notifications import (
     SEVERITIES,
     parse_notification_settings,
 )
+from .azd_core.backend import Backend
 from .azd_core.discovery import base_topic_of
 from .azd_core.infrastructure import medium as medium_mod
 from .azd_core.infrastructure.host_card import ROLE_DOMAINS, ROLES, suggest_roles
 from .azd_core.model import EventType
 from .azd_core.ports import DiscoveredInstance
 from .azd_core.profiles.former import FormerConfigError
+from .azd_core.zha import ZHA_NETWORK_KEY
 from .const import (
+    CONF_BACKEND,
     CONF_BASE_TOPIC,
     CONF_COORDINATOR_DEVICE,
     CONF_COORDINATOR_ENTITIES,
@@ -60,6 +67,7 @@ from .const import (
     CONF_INSTANCE_ID,
     CONF_NOTIFICATIONS,
     CONF_SHOW_IN_SIDEBAR,
+    CONF_ZHA_EXTENDED,
     DATABASE_PATH,
     DOMAIN,
     MAX_ENTITY_DEVICES,
@@ -67,11 +75,12 @@ from .const import (
 )
 from .coordinator_entities import assignment, device_entities, to_registry_ids
 from .former import async_former_exists, async_read_former, former_base_topic
-from .hub import HUB_KEY
+from .hub import HUB_KEY, is_zha
 from .instance_removal import async_reusable_instance
 from .notifications import CONF_PERSISTENT, core_settings, notification_options
 from .panel import show_in_sidebar
 from .transport import discover_instances
+from .zha import extended_readable, zha_entry
 
 DISCOVERY_TIMEOUT_S = 3.0
 DEFAULT_BASE_TOPIC = "zigbee2mqtt"
@@ -100,12 +109,30 @@ def _label(info: DiscoveredInstance) -> str:
     return f"{info.base_topic} ({details})" if details else info.base_topic
 
 
+def _extended_error(hass: HomeAssistant) -> str | None:
+    """Why the extended ZHA diagnosis cannot be turned on now."""
+    readable = extended_readable(hass)
+    if readable is None:
+        return "zha_not_running"
+    return None if readable else "zha_unreadable"
+
+
 def _lines(items: list[str], limit: int = 20) -> str:
     """Markdown list for a dialog; long lists end with the number left out."""
     lines = [f"- {item}" for item in items[:limit]]
     if len(items) > limit:
         lines.append(f"- … (+{len(items) - limit})")
     return "\n".join(lines) or "-"
+
+
+@dataclass(frozen=True)
+class _Pending:
+    """An entry about to be created."""
+
+    base: str
+    title: str
+    data: dict[str, Any]
+    options: dict[str, Any]
 
 
 class AzdConfigFlow(ConfigFlow, domain=DOMAIN):
@@ -121,17 +148,48 @@ class AzdConfigFlow(ConfigFlow, domain=DOMAIN):
         #: Manual topic the user confirmed although no instance answered on it.
         self._unanswered: str | None = None
         #: Entry waiting for the retention question of the first setup.
-        self._pending: tuple[str, str] | None = None
+        self._pending: _Pending | None = None
         self._retention: dict[str, Any] | None = None
 
     async def _mqtt_ready(self) -> bool:
         return await mqtt.async_wait_for_mqtt_client(self.hass)
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        """Choose automatic or manual setup."""
+        """Choose automatic or manual setup, or ZHA where it is set up."""
+        zha = zha_entry(self.hass) is not None
+        if zha:
+            configured = {entry.unique_id for entry in self._async_current_entries()}
+            zha = ZHA_NETWORK_KEY not in configured
         if not await self._mqtt_ready():
-            return self.async_abort(reason="mqtt_missing")
+            return await self.async_step_zha() if zha else self.async_abort(reason="mqtt_missing")
+        if zha:
+            return self.async_show_menu(step_id="source", menu_options=["auto", "manual", "zha"])
         return self.async_show_menu(step_id="user", menu_options=["auto", "manual"])
+
+    async def async_step_source(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """The menu with ZHA; same as the start."""
+        return await self.async_step_user()
+
+    async def async_step_zha(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Add the ZHA network: what works with it, and the extended diagnosis."""
+        await self.async_set_unique_id(ZHA_NETWORK_KEY, raise_on_progress=False)
+        self._abort_if_unique_id_configured()
+        if zha_entry(self.hass) is None:
+            return self.async_abort(reason="zha_missing")
+        errors: dict[str, str] = {}
+        extended = bool(user_input and user_input.get(CONF_ZHA_EXTENDED))
+        if user_input is not None:
+            error = _extended_error(self.hass) if extended else None
+            if error is None:
+                return await self._create(
+                    ZHA_NETWORK_KEY,
+                    "ZHA",
+                    {CONF_BACKEND: Backend.ZHA.value},
+                    {CONF_ZHA_EXTENDED: extended},
+                )
+            errors[CONF_ZHA_EXTENDED] = error
+        schema = vol.Schema({vol.Required(CONF_ZHA_EXTENDED, default=extended): BooleanSelector()})
+        return self.async_show_form(step_id="zha", data_schema=schema, errors=errors)
 
     async def async_step_auto(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Offer the instances found through HA MQTT."""
@@ -218,6 +276,8 @@ class AzdConfigFlow(ConfigFlow, domain=DOMAIN):
     ) -> ConfigFlowResult:
         """Change the base topic; the instance id (and its history) stays."""
         entry = self._get_reconfigure_entry()
+        if is_zha(entry):
+            return self.async_abort(reason="zha_no_base_topic")
         errors: dict[str, str] = {}
         if user_input is not None:
             base = valid_base_topic(user_input.get(CONF_BASE_TOPIC))
@@ -235,17 +295,31 @@ class AzdConfigFlow(ConfigFlow, domain=DOMAIN):
         )
         return self.async_show_form(step_id="reconfigure", data_schema=schema, errors=errors)
 
-    async def _create(self, base: str, title: str) -> ConfigFlowResult:
+    async def _create(
+        self,
+        base: str,
+        title: str,
+        data: Mapping[str, Any] | None = None,
+        options: Mapping[str, Any] | None = None,
+    ) -> ConfigFlowResult:
         # A pending discovery of the same instance must not block the user's own
         # setup; HA aborts it once this entry exists.
         await self.async_set_unique_id(base, raise_on_progress=False)
         self._abort_if_unique_id_configured()
+        pending = _Pending(base, title, dict(data or {}), dict(options or {}))
         question = await self._retention_question()
         if question is not None:
-            self._pending, self._retention = (base, title), question
+            self._pending, self._retention = pending, question
             return await self.async_step_storage()
-        data = {CONF_BASE_TOPIC: base, CONF_INSTANCE_ID: await self._instance_id(base)}
-        return self.async_create_entry(title=title, data=data)
+        return await self._finish(pending)
+
+    async def _finish(self, new: _Pending) -> ConfigFlowResult:
+        data = {
+            CONF_BASE_TOPIC: new.base,
+            CONF_INSTANCE_ID: await self._instance_id(new.base),
+            **new.data,
+        }
+        return self.async_create_entry(title=new.title, data=data, options=new.options)
 
     async def _instance_id(self, base: str) -> str:
         """The id a removed instance with this base topic left its data under, so the
@@ -289,9 +363,7 @@ class AzdConfigFlow(ConfigFlow, domain=DOMAIN):
             if user_input.get("write_less_often"):
                 storage["flush_interval_s"] = int(self._retention["flush_interval_s"])
             await store.async_save({**stored, "storage": storage})
-            base, title = self._pending
-            data = {CONF_BASE_TOPIC: base, CONF_INSTANCE_ID: await self._instance_id(base)}
-            return self.async_create_entry(title=title, data=data)
+            return await self._finish(self._pending)
         schema = vol.Schema(
             {
                 vol.Required(
@@ -322,7 +394,10 @@ class AzdConfigFlow(ConfigFlow, domain=DOMAIN):
 
 
 #: Options kept when another part of the options is saved.
-_KEPT_OPTIONS = (CONF_ENTITY_DEVICES, CONF_NOTIFICATIONS)
+_KEPT_OPTIONS = (CONF_ENTITY_DEVICES, CONF_NOTIFICATIONS, CONF_ZHA_EXTENDED)
+#: Event types only one of the backends has; the other one does not offer them.
+_ZIGBEE2MQTT_TYPES = frozenset({EventType.Z2M_RESTARTED, EventType.COLLECTOR_RESTARTED})
+_ZHA_TYPES = frozenset({EventType.ZHA_RESTARTED})
 
 
 class AzdOptionsFlow(OptionsFlow):
@@ -335,9 +410,25 @@ class AzdOptionsFlow(OptionsFlow):
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Choose the part of the options."""
         menu = ["general", "entities", "notifications"]
-        if await async_former_exists(self.hass):
+        if is_zha(self.config_entry):
+            menu.append("zha")
+        elif await async_former_exists(self.hass):
             menu.append("former")
         return self.async_show_menu(step_id="init", menu_options=menu)
+
+    async def async_step_zha(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Turn the extended ZHA diagnosis on or off; on only if it can read this ZHA."""
+        current = self.config_entry.options.get(CONF_ZHA_EXTENDED) is True
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            chosen = bool(user_input.get(CONF_ZHA_EXTENDED))
+            error = _extended_error(self.hass) if chosen and not current else None
+            if error is None:
+                options = {**self.config_entry.options, CONF_ZHA_EXTENDED: chosen}
+                return self.async_create_entry(data=options)
+            errors[CONF_ZHA_EXTENDED], current = error, chosen
+        schema = vol.Schema({vol.Required(CONF_ZHA_EXTENDED, default=current): BooleanSelector()})
+        return self.async_show_form(step_id="zha", data_schema=schema, errors=errors)
 
     async def async_step_former(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Take over thresholds, profiles and exclusions of the former project.
@@ -398,7 +489,7 @@ class AzdOptionsFlow(OptionsFlow):
         hub = self.hass.data.get(HUB_KEY)
         if hub is None or self.config_entry.entry_id not in hub.entries:
             return self.async_abort(reason="not_loaded")
-        mirror = hub.core.bridge_mirror(self.config_entry.runtime_data)
+        mirror = hub.core.inventory(self.config_entry.runtime_data)
         current = self.config_entry.options.get(CONF_ENTITY_DEVICES) or {}
         known: dict[str, dict[str, Any]] = {
             ieee: {"name": str(d.get("name") or ieee), "router": d.get("type") == "Router"}
@@ -465,6 +556,7 @@ class AzdOptionsFlow(OptionsFlow):
                 return self.async_create_entry(data=options)
         current_raw = notification_options(self.config_entry)
         current = core_settings(current_raw)
+        hidden = _ZIGBEE2MQTT_TYPES if is_zha(self.config_entry) else _ZHA_TYPES
         numbers = {
             key: NumberSelector(
                 NumberSelectorConfig(
@@ -483,9 +575,9 @@ class AzdOptionsFlow(OptionsFlow):
                 vol.Optional(
                     CONF_PERSISTENT, default=bool(current_raw.get(CONF_PERSISTENT, True))
                 ): BooleanSelector(),
-                vol.Optional("types", default=sorted(current.types)): SelectSelector(
+                vol.Optional("types", default=sorted(current.types - hidden)): SelectSelector(
                     SelectSelectorConfig(
-                        options=sorted(t.value for t in EventType),
+                        options=sorted(t.value for t in EventType if t not in hidden),
                         multiple=True,
                         mode=SelectSelectorMode.DROPDOWN,
                         translation_key="notification_types",

@@ -125,6 +125,8 @@ def test_conspicuous_devices_missing_without_a_rated_device(make_core: CoreFacto
         ({"ok": 4, "watch": 0, "warning": 1, "critical": 1, "insufficient": 0}, [], "critical"),
         ({"ok": 4, "watch": 0, "warning": 0, "critical": 0, "insufficient": 0}, ["x"], "critical"),
         (None, ["mass_outage"], "critical"),
+        ({"ok": 0, "limited": 4, "insufficient": 1}, [], "limited"),
+        ({"ok": 0, "limited": 4, "watch": 1}, [], "watch"),
     ],
 )
 def test_network_state(

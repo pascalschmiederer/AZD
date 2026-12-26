@@ -14,7 +14,7 @@ import {
 } from "../../src/data/store.ts";
 import { Translator } from "../../src/i18n.ts";
 import { type HistoryLike, Navigator, parentRoute, parsePath, routePath } from "../../src/router.ts";
-import { collectorFact, collectorMissing, mqttFact, storageFact, z2mFact } from "../../src/status-model.ts";
+import { collectorFact, collectorMissing, mqttFact, storageFact, z2mFact, zhaFact } from "../../src/status-model.ts";
 
 test("every view has a path and unknown paths lead to the start view", () => {
     assert.deepEqual(parsePath("/app/", "/app"), { route: { view: "overview" }, known: true });
@@ -311,6 +311,46 @@ test("states name observed facts only; without an observation they are unknown",
     assert.equal(storageFact({ backend: "sqlite", ready: false }).key, "infra.storage.opening");
     assert.equal(storageFact({ backend: "sqlite", ready: true, state: "open" }).tone, "ok");
     assert.equal(storageFact({ backend: "memory", ready: true, failure: "disk full" }).tone, "bad");
+});
+
+test("ZHA: running, stopped, starting and partly readable are different states", () => {
+    const zha = (extra: object) =>
+        instance({
+            backend: "zha",
+            connection: null,
+            zha: {
+                online: true,
+                extended: true,
+                version: "2.5.2",
+                version_tested: true,
+                radio: "znp",
+                missing: [],
+                snapshot_at: 1,
+                ...extra,
+            },
+        });
+    assert.equal(zhaFact(zha({}), "connected").tone, "ok");
+    assert.equal(zhaFact(zha({ online: false }), "connected").tone, "bad");
+    assert.equal(zhaFact(zha({ online: null }), "connected").tone, "unknown");
+    assert.equal(zhaFact(zha({ missing: ["routes"] }), "connected").tone, "warn");
+    // A version that was not checked is no fault by itself; a lost link says nothing on ZHA.
+    assert.equal(zhaFact(zha({ version_tested: false }), "connected").tone, "ok");
+    assert.equal(zhaFact(zha({ online: false }), "disconnected").key, "infra.zha.connecting");
+    assert.equal(collectorMissing(zha({})), false);
+});
+
+test("texts for ZHA exchange the product name in the text, never in a value", () => {
+    const own = new Translator("en", {
+        plain: "Reported by Zigbee2MQTT: {name}",
+        special: "Zigbee2MQTT needs MQTT",
+        "special@zha": "ZHA needs nothing",
+    });
+    const zha = own.forZha();
+    assert.equal(zha.t("plain", { name: "Zigbee2MQTT lamp" }), "Reported by ZHA: Zigbee2MQTT lamp");
+    assert.equal(zha.t("special"), "ZHA needs nothing");
+    assert.equal(zha.forZha(), zha);
+    assert.equal(own.t("plain", { name: "x" }), "Reported by Zigbee2MQTT: x");
+    assert.equal(own.t("special"), "Zigbee2MQTT needs MQTT");
 });
 
 test("texts fill placeholders and keep unknown keys visible", () => {

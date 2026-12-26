@@ -28,6 +28,11 @@ explicit_package_bases = true
 mypy_path = "tests"
 
 [[tool.mypy.overrides]]
-# The HA test harness ships without type information.
-module = ["pytest_homeassistant.*"]
+# The HA test harness and the Z-Stack radio library ship without type information.
+module = ["pytest_homeassistant.*", "zigpy_znp.*"]
 ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+# The made-up radio builds objects of zigpy, whose type information is incomplete.
+module = ["ha.zha_radio", "ha.test_zha", "tests.ha.zha_radio", "tests.ha.test_zha"]
+disallow_untyped_calls = false

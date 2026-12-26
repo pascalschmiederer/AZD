@@ -22,6 +22,19 @@ export function mqttFact(instance: InstanceStatus): Fact {
     return { tone: "bad", key: connection.problem ? `infra.mqtt.problem.${connection.problem}` : "infra.mqtt.down" };
 }
 
+/**
+ * State of ZHA from the host. "Missing" says that AZD cannot read a part of this version;
+ * ZHA itself runs then.
+ */
+export function zhaFact(instance: InstanceStatus, link: LinkState): Fact {
+    if (link !== "connected") return { tone: "unknown", key: "infra.zha.connecting" };
+    const zha = instance.zha;
+    if (!zha || zha.online === null) return { tone: "unknown", key: "infra.zha.starting" };
+    if (!zha.online) return { tone: "bad", key: "infra.zha.down" };
+    if (zha.extended && zha.missing.length) return { tone: "warn", key: "infra.zha.partial" };
+    return { tone: "ok", key: "infra.zha.running" };
+}
+
 /** The core judges whether the collector is active (system/status ``collector``). */
 export function collectorFact(instance: InstanceStatus): Fact {
     const state = instance.collector?.state ?? (instance.ingest.last_batch_at == null ? "none" : undefined);
@@ -48,7 +61,9 @@ export function z2mFact(instance: InstanceStatus, link: LinkState): Fact {
 
 /** True when no collector batch has ever arrived although MQTT is connected (Vorgabe 5). */
 export function collectorMissing(instance: InstanceStatus): boolean {
-    return instance.connection?.connected === true && instance.ingest.last_batch_at === null;
+    return (
+        instance.backend !== "zha" && instance.connection?.connected === true && instance.ingest.last_batch_at === null
+    );
 }
 
 export function storageFact(storage: StorageStatus | undefined): Fact {

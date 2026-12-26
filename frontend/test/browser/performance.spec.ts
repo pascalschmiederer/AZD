@@ -76,17 +76,13 @@ test("period: up to 14 days, comparisons only for the last two; others keep thei
     await page.setViewportSize({ width: 1440, height: 1000 });
     await page.goto("/azd/performance?mode=ha");
     const periods = page.getByRole("group", { name: "Zeitraum" }).getByRole("button");
-    await expect(periods).toHaveText(["1 h", "24 h", "48 h", "7 d", "14 d"]);
+    await expect(periods).toHaveText(["1 h", "24 h", "7 d", "14 d"]);
     await expect(page.getByText("Einzelwerte erst ab")).toHaveCount(0);
-    await periods.nth(2).click();
-    await expect(page.getByText(/Einzelwerte erst ab \d/).first()).toBeVisible();
-    const last = await server(page, (s) => s.routing.asked.filter((a) => a.command === "routing/performance").at(-1));
-    expect(last?.params.period).toBe("48h");
     await expect(part(page, "changes")).not.toContainText("nur für die letzten 48 Stunden");
-    await periods.nth(3).click();
+    await periods.nth(2).click();
     await expect(part(page, "changes")).toContainText("Vergleiche gibt es nur für die letzten 48 Stunden.");
     await expect(page.getByText("erst ab")).toHaveCount(0);
-    await periods.nth(4).click();
+    await periods.nth(3).click();
     await expect(page.getByText(/Rückwege sind erst ab \d.* gespeichert/).first()).toBeVisible();
     const longest = await server(page, (s) =>
         s.routing.asked.filter((a) => a.command === "routing/performance").at(-1),
@@ -97,6 +93,11 @@ test("period: up to 14 days, comparisons only for the last two; others keep thei
         "aria-pressed",
         "true",
     );
+});
+
+test("raw data kept for less than the period: says from when", async ({ page }) => {
+    await page.goto("/azd/performance?mode=ha&routing=short");
+    await expect(page.getByText(/Einzelwerte erst ab \d/).first()).toBeVisible();
 });
 
 test("coordinator without last hop: reason instead of empty tables, response time stays", async ({ page }) => {

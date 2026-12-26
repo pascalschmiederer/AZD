@@ -19,13 +19,15 @@ export interface MapTableInfo {
     reason: string | null;
     at: number;
     age_ms: number;
-    source: "azd_scan" | "z2m_request" | "z2m_observed";
+    source: "azd_scan" | "z2m_request" | "z2m_observed" | "zha_topology";
     neighbors: number;
     routes_status: string;
     routes_at: number | null;
     active_routes: number;
     /** The last query failed or was skipped; the data are from ``at``. */
     last_query: { status: "failed" | "offline_skipped"; reason: string } | null;
+    /** ``false``: read at ``at`` at the latest; ZHA does not say when. */
+    exact?: boolean;
 }
 
 export interface MapNode {
@@ -78,7 +80,7 @@ export interface MapEdge {
 export interface MapScan {
     running: boolean;
     task_id: string | null;
-    source: "azd_scan" | "z2m_request" | "z2m_observed";
+    source: "azd_scan" | "z2m_request" | "z2m_observed" | "zha_topology";
     mode: "streamed" | "not_streamed";
     routes: boolean;
     skip_offline?: boolean;

@@ -250,6 +250,8 @@ export interface RouterUsage {
     bottleneck: boolean | null;
     /** The profile says that the device is cut from power regularly. */
     regularly_unpowered?: boolean;
+    /** End devices whose parent it is by the newest tables; only with ZHA. */
+    children?: { ieee: string; name: string | null; at: number }[];
     critical_dependents: number | null;
     critical_hints?: number | null;
     link: LinkSummary;
@@ -298,10 +300,6 @@ export interface RoutersResult {
     critical_dependencies: CriticalDependency[];
 }
 
-/** routing/performance: single answers up to 48 h, hourly counts per way beyond. */
-export const PERFORMANCE_PERIODS = ["1h", "24h", "48h", "7d", "14d"] as const;
-export type PerformancePeriod = (typeof PERFORMANCE_PERIODS)[number];
-
 /** Response times in ms; null below ``settings.min_answers`` answers. */
 export interface Timing {
     n: number;
@@ -338,7 +336,7 @@ export interface WayChange {
 
 export interface PerformanceResult {
     instance_id: string;
-    period: PerformancePeriod | null;
+    period: MetricPeriod | null;
     start: number;
     end: number;
     generated_at: number;

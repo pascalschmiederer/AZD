@@ -7,6 +7,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
+from .backend import Backend
 from .energy_scan.settings import EnergyScanSettingsError
 from .energy_scan.settings import empty as empty_energy_scan
 from .energy_scan.settings import validate as validate_energy_scan
@@ -168,11 +169,20 @@ OPERATIONS_LIMITS: dict[str, tuple[int, int]] = {
 
 @dataclass(frozen=True, slots=True)
 class InstanceConfig:
-    """One Zigbee2MQTT instance, i.e. one Zigbee network."""
+    """One instance of a backend, i.e. one Zigbee network."""
 
     id: str
     name: str
     base_topic: str
+    backend: Backend = Backend.ZIGBEE2MQTT
+
+    def to_dict(self) -> dict[str, Any]:
+        """Plain data; ``backend`` only if it is not the default, so that stored settings
+        stay as they were and older versions read them."""
+        data: dict[str, Any] = {"id": self.id, "name": self.name, "base_topic": self.base_topic}
+        if self.backend is not Backend.ZIGBEE2MQTT:
+            data["backend"] = self.backend.value
+        return data
 
 
 @dataclass(frozen=True, slots=True)
@@ -196,13 +206,10 @@ class CoreConfig:
 
     def to_dict(self) -> dict[str, Any]:
         """Serialize to plain data."""
-        instances = [
-            {"id": i.id, "name": i.name, "base_topic": i.base_topic} for i in self.instances
-        ]
         n = self.normalizer
         return {
             "schema_version": CONFIG_SCHEMA_VERSION,
-            "instances": instances,
+            "instances": [i.to_dict() for i in self.instances],
             "normalizer": {
                 "max_future_skew_ms": n.max_future_skew_ms,
                 "max_event_age_ms": n.max_event_age_ms,
@@ -282,9 +289,12 @@ def _parse_instance(raw: object, path: str, problems: list[str]) -> InstanceConf
         or any(c in topic for c in "+#")
     ):
         problems.append(f"{path}.base_topic: MQTT topic without wildcards or edge slashes required")
+    backend = raw.get("backend", Backend.ZIGBEE2MQTT.value)
+    if not isinstance(backend, str) or backend not in set(Backend):
+        problems.append(f"{path}.backend: one of {', '.join(Backend)} required")
     if len(problems) != start or not isinstance(name, str) or not isinstance(topic, str):
         return None
-    return InstanceConfig(id=inst_id, name=name.strip(), base_topic=topic)
+    return InstanceConfig(inst_id, name.strip(), topic, Backend(backend))
 
 
 def _parse_normalizer(raw: object, problems: list[str]) -> NormalizerSettings:

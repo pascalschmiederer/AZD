@@ -6,6 +6,19 @@ Alle wichtigen Änderungen an AZD für Nutzer. Das Format folgt [Keep a Changelo
 
 ## [Unveröffentlicht]
 
+## [1.0.0-beta.17] - 2026-12-26
+
+### Neu
+
+- **ZHA (experimentell):** AZD kann jetzt auch ein ZHA-Netz diagnostizieren, mit oder ohne Zigbee2MQTT daneben. Es zeigt Geräte, Verfügbarkeit und Ausfälle, mit der zuschaltbaren erweiterten Diagnose auch Signalwerte, Netzwerkkarte, Parent und Verlauf. AZD liest nur mit: Es ändert nichts an ZHA und sendet nichts ins Netz. Antwortzeiten, Tests und Energy Scan gibt es dort nicht. An einem echten ZHA-Netz noch nicht geprüft; Rückmeldungen sind willkommen. Siehe [AZD mit ZHA](docs/ZHA.de.md).
+- **ZHA-Version:** Die Übersicht sagt, wenn deine ZHA-Version mit AZD noch nicht geprüft ist, und nennt die Teile, die AZD nicht mehr lesen kann.
+- **Export und Mitschnitt** gibt es auch für ZHA-Netze, ohne Replay.
+
+### Geändert
+
+- **Einrichtung:** AZD braucht die MQTT-Integration nicht mehr, wenn du nur ZHA nutzt. Für bestehende Einträge ändert sich nichts.
+- **Performance:** Der Zeitraum bietet wie die anderen Seiten 1 h, 24 h, 7 d und 14 d; 48 h entfällt.
+
 ## [1.0.0-beta.16] - 2026-12-26
 
 ### Geändert

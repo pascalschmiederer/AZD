@@ -56,6 +56,11 @@ const FIXED: Record<string, string> = {
     "no Home Assistant Supervisor": "no_supervisor",
     "Supervisor data not ready yet": "supervisor_not_ready",
     "no Zigbee2MQTT add-on installed": "no_z2m_addon",
+    "ZHA offers no way to observe this": "zha_never",
+    "needs the extended ZHA diagnosis": "zha_extended",
+    "the radio library of this coordinator does not report it": "zha_radio",
+    "ZHA keeps the last frame per device; AZD reads it once a minute": "zha_last_frame",
+    "not readable in this version of ZHA": "zha_unreadable",
 };
 
 const PATTERNS: Array<[RegExp, string, string[]]> = [
@@ -93,6 +98,7 @@ const OTHER_ADAPTER = new Set([
     "ember_no_unpi",
     "no_ezsp",
     "zs_needs_zstack",
+    "zha_radio",
 ]);
 
 /** The capability is missing only because the coordinator uses another adapter. */

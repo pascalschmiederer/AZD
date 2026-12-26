@@ -17,7 +17,9 @@ import type { InstanceStatus, SystemStatus } from "../api/types.ts";
 import { appLink } from "../components/links.ts";
 import { SafeElement } from "../components/safe-element.ts";
 import { type Fact, facts, inputValue } from "../components/ui.ts";
+import { hasFeature, isZha } from "../context.ts";
 import { mdiRefresh } from "../icons.ts";
+import { zhaFact } from "../status-model.ts";
 import { shared } from "../styles.ts";
 import { callErrorText, loadingLine } from "./actions.ts";
 import { codeText, selfDiagnosis } from "./coordinator.ts";
@@ -231,6 +233,7 @@ export class AzdSystemStatus extends SafeElement {
     private connectionFacts(d: InstanceSelfDiagnosis, instance: InstanceStatus): Fact[] {
         const { i18n } = this.ctx;
         const collector = d.interfaces.diagnostics;
+        if (isZha(instance)) return this.zhaFacts(d, instance);
         const broker =
             instance.transport === "replay"
                 ? i18n.t("infra.mqtt.replay")
@@ -287,12 +290,26 @@ export class AzdSystemStatus extends SafeElement {
         ];
     }
 
+    /** ZHA has no broker, no collector and nothing AZD could manage. */
+    private zhaFacts(d: InstanceSelfDiagnosis, instance: InstanceStatus): Fact[] {
+        const { i18n, store } = this.ctx;
+        return [
+            [i18n.t("zha.title"), i18n.t(zhaFact(instance, store.client.link).key), "zha"],
+            [i18n.t("zha.extended"), i18n.t(instance.zha?.extended ? "value.on" : "value.off")],
+            [
+                i18n.t("sys.coordinator"),
+                `${i18n.t(`coord.state.${d.coordinator.state}`)}${d.coordinator.reason && d.coordinator.state !== "ok" ? ` · ${codeText(this.ctx, "coord.reason", d.coordinator.reason)}` : ""}`,
+            ],
+        ];
+    }
+
     /** Telemetry, processing, gaps, capabilities, errors, warnings and versions of one instance. */
     private healthFacts(d: InstanceSelfDiagnosis, instance: InstanceStatus): Fact[] {
         const { i18n } = this.ctx;
         const caps = instance.capabilities ?? [];
         const count = (state: string) => caps.filter((c) => c.state === state).length;
-        return [
+        const collector = hasFeature(instance, "collector");
+        const rows: Fact[] = [
             [i18n.t("sys.last_telemetry"), this.time(d.last_telemetry_at)],
             [
                 i18n.t("sys.processing"),
@@ -344,14 +361,21 @@ export class AzdSystemStatus extends SafeElement {
             ],
             [
                 i18n.t("sys.versions"),
-                i18n.t("sys.versions.value", {
-                    collector: d.versions.collector ?? "–",
-                    z2m: d.versions.z2m ?? "–",
-                    herdsman: d.versions.herdsman ?? "–",
-                    firmware: d.versions.coordinator_firmware ?? "–",
-                }),
+                collector
+                    ? i18n.t("sys.versions.value", {
+                          collector: d.versions.collector ?? "–",
+                          z2m: d.versions.z2m ?? "–",
+                          herdsman: d.versions.herdsman ?? "–",
+                          firmware: d.versions.coordinator_firmware ?? "–",
+                      })
+                    : i18n.t("sys.versions.zha", {
+                          zha: instance.zha?.version ?? "–",
+                          firmware: d.versions.coordinator_firmware ?? "–",
+                      }),
             ],
         ];
+        // The first three are about the stream of the collector.
+        return collector ? rows : rows.slice(3);
     }
 
     /** "1 Stunde", "6 Stunden"; an older stored value in minutes stays readable. */
@@ -368,10 +392,16 @@ export class AzdSystemStatus extends SafeElement {
 
     private renderDiagnosisSettings(status: SystemStatus): TemplateResult {
         const { i18n, platform } = this.ctx;
-        return html`<azd-card .heading=${i18n.t("sys.diag_settings")}>
+        // Background checks, ZeroStack and the check of the backend all send something.
+        const checked = status.instances.filter((i) => hasFeature(i, "active_tests"));
+        return html`${
+            checked.length || status.instances.length === 0
+                ? html`<azd-card .heading=${i18n.t("sys.diag_settings")}>
             ${this.renderBackground(platform.canWrite)}
-            ${status.instances.map((instance) => this.renderInstanceChecks(instance, status.instances.length > 1))}
-        </azd-card>
+            ${checked.map((instance) => this.renderInstanceChecks(instance, status.instances.length > 1))}
+        </azd-card>`
+                : nothing
+        }
         ${this.renderThresholds(platform.canWrite)}`;
     }
 

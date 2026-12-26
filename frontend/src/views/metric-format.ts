@@ -117,6 +117,13 @@ export function showMetric(i18n: Translator, key: string, metric: Metric | undef
     }
     const n = (v: unknown) => i18n.number(v as number);
     switch (key) {
+        case "link_quality":
+        case "signal_strength":
+            return {
+                value: i18n.withUnit(metric.mean as number, key === "link_quality" ? "unit.lqi" : "unit.dbm"),
+                detail: i18n.t("metric.signal.detail", { min: n(metric.min), max: n(metric.max), n: n(metric.n) }),
+                ok: true,
+            };
         case "response_time":
             return {
                 value: ms(i18n, metric.p50),

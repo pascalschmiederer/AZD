@@ -90,7 +90,8 @@ export class AzdInfo extends SafeElement {
         const connection = c.connection ? i18n.t(`info.connection.${c.connection}`) : null;
         return html`<azd-card .heading=${instance.name}>
             ${facts([
-                [i18n.t("info.z2m"), versions?.z2m ?? bridge?.version ?? null, "z2m"],
+                instance.zha ? [i18n.t("zha.title"), instance.zha.version, "zha"] : null,
+                instance.zha ? null : [i18n.t("info.z2m"), versions?.z2m ?? bridge?.version ?? null, "z2m"],
                 [i18n.t("info.herdsman"), versions?.herdsman ?? null],
                 [i18n.t("info.coordinator_type"), c.type ?? bridge?.coordinator?.type ?? null, "coordinator"],
                 [
@@ -114,7 +115,7 @@ export class AzdInfo extends SafeElement {
                     "collector",
                 ],
                 [i18n.t("info.collector_installed"), install?.installed?.version ?? null],
-                [i18n.t("info.collector_bundle"), install?.bundle?.version ?? null],
+                instance.zha ? null : [i18n.t("info.collector_bundle"), install?.bundle?.version ?? null],
             ])}
             ${this.renderCapabilities(instance)}
         </azd-card>`;

@@ -9,6 +9,7 @@ export {
     mdiBatteryAlert,
     mdiCalendarCheckOutline,
     mdiCheckCircle,
+    mdiCheckCircleOutline,
     mdiCheckDecagram,
     mdiCheckNetworkOutline,
     mdiChevronRight,

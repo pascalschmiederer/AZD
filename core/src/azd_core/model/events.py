@@ -53,6 +53,8 @@ class EventType(StrEnum):
     COMMUNICATION_INTERRUPTED = "communication_interrupted"
     #: Zigbee2MQTT came back online after being offline (restart).
     Z2M_RESTARTED = "z2m_restarted"
+    #: ZHA runs again after it was stopped or reloaded.
+    ZHA_RESTARTED = "zha_restarted"
     #: After a disturbance the normal state held long enough.
     STABILIZED = "stabilized"
     #: A check AZD ran on request failed (health_check, coordinator_check).

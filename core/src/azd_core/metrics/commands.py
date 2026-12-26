@@ -41,7 +41,7 @@ def _known_devices(core: Core, instance_id: str) -> set[str]:
     """Devices seen by the collector or listed in the Zigbee2MQTT inventory."""
     return {key.ieee for key in core.identities.devices(instance_id)} | {
         d["ieee"]
-        for d in core.bridge_mirror(instance_id).devices.values()
+        for d in core.inventory(instance_id).devices.values()
         if d.get("type") != "Coordinator"
     }
 

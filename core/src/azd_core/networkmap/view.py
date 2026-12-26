@@ -1,6 +1,6 @@
 """Nodes and connections of the network map.
 
-Built from what AZD already has, without any radio traffic: the Zigbee2MQTT
+Built from what AZD already has, without any radio traffic: the
 inventory, the routing state (route records, last hops, route changes) and the
 newest neighbour/routing table of each router. Connections are of four kinds:
 
@@ -193,6 +193,26 @@ def neighbor_parent_claims(
                 out.setdefault(entry["ieee"], []).append(
                     Claim(Rank.NEIGHBOR_TABLE, parent, table.at, reporter=table.owner)
                 )
+    return out
+
+
+#: ZHA reads the tables about every 4 h. A child entry in a table this much older than
+#: another claim is from a router that no longer answers and does not count.
+CLAIM_AGE_MS = 9 * 3_600_000
+
+
+def sole_parents(tables: Mapping[str, Table], coordinator: str | None) -> dict[str, Claim]:
+    """Parent per child where exactly one current table names it.
+
+    A router keeps the entry of a child that moved on for a while; as long as two
+    routers claim the same child, the tables do not say which one it is.
+    """
+    out: dict[str, Claim] = {}
+    for child, claims in neighbor_parent_claims(tables, coordinator).items():
+        newest = max(c.at for c in claims)
+        current = [c for c in claims if newest - c.at <= CLAIM_AGE_MS]
+        if len(current) == 1:
+            out[child] = current[0]
     return out
 
 
@@ -488,4 +508,6 @@ def _table_info(table: Table | None, now: int) -> dict[str, Any] | None:
         "routes_status": table.routes_status,
         "routes_at": table.routes_at,
         "active_routes": sum(r["status"] == "ACTIVE" for r in table.routes),
+        # "At the latest": ZHA does not say when it read the table.
+        **({} if table.exact else {"exact": False}),
     }

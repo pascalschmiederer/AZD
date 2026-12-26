@@ -22,6 +22,7 @@ from functools import partial
 from typing import TYPE_CHECKING, Any
 
 from ..api import ApiEvent
+from ..backend import Feature
 from ..metrics.commands import _capabilities, _known_devices, without_devices
 from ..metrics.compute import Disturbance, stable_since, summarize
 from ..metrics.histogram import class_range
@@ -89,6 +90,7 @@ MAX_RESTARTS = 100
 #: Restart events that start a settling time, with the cause reported for them.
 RESTART_CAUSES = {
     EventType.Z2M_RESTARTED: "z2m_online",
+    EventType.ZHA_RESTARTED: "zha_online",
     EventType.COORDINATOR_RESET: "coordinator_reset",
 }
 
@@ -108,6 +110,8 @@ class _Pass:
     restart: Mapping[str, Any] | None
     pairing: Mapping[str, list[dict[str, Any]]]
     layers: Mapping[str, Any]
+    #: Whether the backend can measure answers.
+    answers: bool
 
 
 def evidence_from_series(series: Mapping[str, Mapping[str, Any]]) -> int:
@@ -244,7 +248,7 @@ class DiagnosisEngine:
         topic = message.topic
         now = self.core.services.clock.now_ms()
         if topic == f"{base_topic}/bridge/state":
-            state = self.core.bridge_mirror(instance_id).state
+            state = self.core.inventory(instance_id).state
             previous = self._bridge_state.get(instance_id)
             if state is not None:
                 self._bridge_state[instance_id] = state
@@ -255,12 +259,27 @@ class DiagnosisEngine:
         elif topic == f"{base_topic}/bridge/health":
             self.health(instance_id).on_health(message.payload, now)
         elif topic == f"{base_topic}/bridge/event":
-            eng = self.settings
-            finding = self.health(instance_id).on_event(
-                message.payload, now, (eng.pairing_leave_min_s, eng.pairing_leave_max_s)
+            self._found_pairing(
+                instance_id,
+                self.health(instance_id).on_event(message.payload, now, self._leave_window()),
             )
-            if finding is not None:
-                self._spawn(self._store_pairing(instance_id, finding))
+
+    def on_membership(self, instance_id: str, ieee: str, *, joined: bool) -> None:
+        """A device joined or left, from a backend without MQTT."""
+        now = self.core.services.clock.now_ms()
+        kind = "device_joined" if joined else "device_leave"
+        self._found_pairing(
+            instance_id,
+            self.health(instance_id).on_membership(kind, ieee, now, self._leave_window()),
+        )
+
+    def _leave_window(self) -> tuple[int, int]:
+        eng = self.settings
+        return eng.pairing_leave_min_s, eng.pairing_leave_max_s
+
+    def _found_pairing(self, instance_id: str, finding: Mapping[str, Any] | None) -> None:
+        if finding is not None:
+            self._spawn(self._store_pairing(instance_id, finding))
 
     def _spawn(self, coro: Any) -> None:
         task = asyncio.get_running_loop().create_task(coro)
@@ -309,7 +328,7 @@ class DiagnosisEngine:
         page = await self.core.services.storage.list_events(
             EventQuery(
                 instance_id=instance_id,
-                types=(EventType.Z2M_RESTARTED, EventType.COORDINATOR_RESET),
+                types=tuple(RESTART_CAUSES),
                 start=start,
                 end=end + 1,
                 limit=1,
@@ -340,7 +359,7 @@ class DiagnosisEngine:
             return set()  # The usual case, without resolving every device.
         return {
             ieee
-            for ieee in self.core.bridge_mirror(instance_id).devices
+            for ieee in self.core.inventory(instance_id).devices
             if self._profile(instance_id, ieee, layers)[1].get(UNPOWERED_FIELD)
         }
 
@@ -530,7 +549,7 @@ class DiagnosisEngine:
         self, instance_id: str, ieee: str, layers: Mapping[str, Any]
     ) -> tuple[dict[str, Any], dict[str, Any], bool]:
         """``(profile info, flat effective values, custom min_samples)`` of a device."""
-        mirror = self.core.bridge_mirror(instance_id)
+        mirror = self.core.inventory(instance_id)
         record = mirror.devices.get(ieee)
         auto = classify(record, mirror.profile_tokens_of(ieee) if record else ())
         stored = layers["devices"].get(ieee) or {}
@@ -565,7 +584,7 @@ class DiagnosisEngine:
 
     def _last_seen(self, instance_id: str, ieee: str) -> int | None:
         """Last sign of life: collector frame or answer, or Zigbee2MQTT ``last_seen``."""
-        mirror = self.core.bridge_mirror(instance_id)
+        mirror = self.core.inventory(instance_id)
         z2m = mirror.state_of(ieee)["values"].get("last_seen")
         times = [t for t in (self._alive.get((instance_id, ieee)), z2m) if isinstance(t, int)]
         return max(times) if times else None
@@ -618,7 +637,8 @@ class DiagnosisEngine:
             return None
         samples = evidence_from_series(ctx.since.get(dev, {}))
         remaining = max(0, restart["at"] + ctx.eng.settle_min * 60_000 - ctx.end)
-        if remaining <= 0 and samples >= min_samples:
+        # Without measurable answers there may never be enough samples: the time decides.
+        if remaining <= 0 and (samples >= min_samples or not ctx.answers):
             return None
         return {
             "since": restart["at"],
@@ -714,7 +734,7 @@ class DiagnosisEngine:
     async def _rate_device(self, ctx: _Pass, entry: Mapping[str, Any]) -> dict[str, Any]:
         """Rating of one device of an evaluation pass."""
         eng, instance_id, end, period_start = ctx.eng, ctx.instance_id, ctx.end, ctx.start
-        mirror = self.core.bridge_mirror(instance_id)
+        mirror = self.core.inventory(instance_id)
         dev = entry["ieee"]
         dev_series = ctx.series.get(dev, {})
         profile, values, custom = self._profile(instance_id, dev, ctx.layers)
@@ -763,6 +783,7 @@ class DiagnosisEngine:
             custom_min_samples=custom,
             profile=profile,
             availability=mirror.availability(dev),
+            availability_source=mirror.availability_source,
             last_seen=last_seen,
             silent=silent,
             route_searches=searches,
@@ -773,6 +794,7 @@ class DiagnosisEngine:
             debounced=self.core.infrastructure.monitor.debounced(instance_id, dev),
             settling=self._settling(ctx, dev, int(values["min_samples"])),
             live=ctx.live,
+            answers_measurable=ctx.answers,
         )
         assessment = assess(device, eng, start=period_start, end=end, now=ctx.now)
         needs = assessment.needs_persistence()
@@ -861,6 +883,7 @@ class DiagnosisEngine:
             restart=restart,
             pairing=by_device,
             layers=layers,
+            answers=core.has_feature(instance_id, Feature.RESPONSE_TIMES),
         )
         ratings = []
         for number, entry in enumerate(summary["devices"] or ()):
@@ -881,7 +904,9 @@ class DiagnosisEngine:
         )
         rank = {c.value: i for i, c in enumerate(CATEGORY_ORDER)}
         ratings.sort(key=lambda r: (rank[r["category"]], str(r["name"] or ""), r["ieee"]))
-        counts = {c.value: 0 for c in CATEGORY_ORDER}
+        counts = {
+            c.value: 0 for c in CATEGORY_ORDER if c is not Category.LIMITED or not ctx.answers
+        }
         for rating in ratings:
             counts[rating["category"]] += 1
         return {

@@ -95,7 +95,7 @@ def _availability(core: Core, instance_id: str, ieee: str, start: int, end: int)
 
     Its time is when the report arrived; AZD keeps no history of earlier reports.
     """
-    found = core.bridge_mirror(instance_id).availability(ieee)
+    found = core.inventory(instance_id).availability(ieee)
     if found is None or not start <= found[1] < end:
         return []
     return [{"at": found[1], "kind": "availability", "state": found[0]}]
@@ -126,16 +126,25 @@ async def _device_history(core: Core, params: Mapping[str, Any]) -> dict[str, An
     ]
     entries += [{**c, "kind": "route_changed"} for c in routing["routes"]]
     entries += [{**c, "kind": "parent_changed"} for c in routing["parents"]]
+    entries += [{**c, "kind": "tables_changed"} for c in routing["tables"]]
     entries += [{**c, "kind": "joined"} for c in routing["joins"]]
     entries += _tests(core, instance_id, ieee, start, end)
     entries += _availability(core, instance_id, ieee, start, end)
     # Newest first; at the same time in a fixed order of the kinds.
-    order = ["availability", "event", "test", "route_changed", "parent_changed", "joined"]
+    order = [
+        "availability",
+        "event",
+        "test",
+        "route_changed",
+        "parent_changed",
+        "tables_changed",
+        "joined",
+    ]
     entries.sort(key=lambda e: (-int(e["at"]), order.index(e["kind"])))
     return {
         "instance_id": instance_id,
         "ieee": ieee,
-        "name": core.bridge_mirror(instance_id).name_of(ieee),
+        "name": core.inventory(instance_id).name_of(ieee),
         "period": period,
         "start": start,
         "end": end,

@@ -474,7 +474,7 @@ class Normalizer:
             return
         relay = self.identities.resolve(self.instance_id, frame.last_hop, frame.t)
         label = relay.ieee if relay else f"nwk:0x{frame.last_hop:04x}"
-        hops = self._hops(frame.radius)
+        hops = self.hops_of(frame.radius)
         add(
             self._obs(
                 key,
@@ -501,7 +501,7 @@ class Normalizer:
                 )
             )
 
-    def _hops(self, radius: int | None) -> int | None:
+    def hops_of(self, radius: int | None) -> int | None:
         """Hops of a frame that came over a router, estimated from its radius."""
         if radius is None:
             return None
@@ -515,7 +515,7 @@ class Normalizer:
         relay = self.identities.resolve(self.instance_id, last_hop, at)
         if relay == key:
             return "self", 1
-        return relay.ieee if relay else f"nwk:0x{last_hop:04x}", self._hops(radius)
+        return relay.ieee if relay else f"nwk:0x{last_hop:04x}", self.hops_of(radius)
 
     def _remember_frame(self, key: DeviceKey, last_hop: int, radius: int | None, at: int) -> None:
         way: tuple[str, int | None] | None = self._way(key, last_hop, radius, at)

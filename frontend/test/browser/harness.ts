@@ -42,6 +42,7 @@ import { ENERGY_COMMANDS, ENERGY_IMPACTS, FakeEnergy } from "./radio-fake.ts";
 import { FakeRouting, ROUTING_COMMANDS } from "./routing-fake.ts";
 import { FakeTasks, TASK_COMMANDS } from "./tasks-fake.ts";
 import { FakeActiveTests, TEST_COMMANDS, TEST_IMPACTS } from "./tests-fake.ts";
+import { FakeZha } from "./zha-fake.ts";
 
 const query = new URLSearchParams(location.search);
 const mode = query.get("mode") ?? "ha";
@@ -99,6 +100,8 @@ class FakeServer {
     readonly energy = new FakeEnergy(query.get("radio"), HOME, this.tasks, (event) => this.events.emit(event));
     /** Network map; ?map=slow|empty|fastscan|z2m, ?mapnodes=<n>. */
     readonly map = new FakeNetworkMap(query.get("map"), query.get("mapnodes"), (event) => this.events.emit(event));
+    /** ZHA; ?zha=extended|basic (only ZHA) | mixed (second instance), &zhaversion=new, &zhamissing=<parts>. */
+    readonly zha = query.has("zha") ? new FakeZha(query) : null;
     /** Zigbee2MQTT log. */
     readonly log = new FakeLog();
     /** Coordinator firmware; ?firmware=none|event. */
@@ -158,6 +161,8 @@ class FakeServer {
         await new Promise((resolve) => setTimeout(resolve, 20));
         if (!this.online) throw new ApiCallError("disconnected", "");
         if (failing.has(command)) throw new ApiCallError("unavailable", "test failure");
+        const zha = this.zha?.answer(command, params);
+        if (zha !== undefined) return zha;
         switch (command) {
             case "system/info":
                 return {
@@ -197,7 +202,8 @@ class FakeServer {
                 if (query.get("infra") === "copy" && home?.collector_install)
                     home.collector_install.other_copies = ["azd_collector_alt.js"];
                 if (home && this.hideOutside) home.hidden_devices = this.deviceList.length - this.shownDevices().length;
-                return this.infra.decorate(result);
+                const decorated = this.infra.decorate(result);
+                return this.zha ? this.zha.status(decorated) : decorated;
             }
             case "device/list":
                 return params.instance_id === HOME ? this.shownDevices() : [];
@@ -228,7 +234,7 @@ class FakeServer {
                     ? { events: [], next_cursor: null }
                     : this.firmware.events(this.infra.events(events(this.deviceList), params), params);
             case "instance/list":
-                return this.list;
+                return this.zha?.mixed ? [...this.list, this.zha.config()] : this.list;
             case "storage/settings":
                 return this.storage;
             case "storage/settings/update":

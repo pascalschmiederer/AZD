@@ -1,7 +1,8 @@
 """Advanced Zigbee Diagnostics for Home Assistant.
 
-One config entry per Zigbee2MQTT instance; all entries share one core
-(see docs/ARCHITEKTUR.md). MQTT runs through the HA MQTT integration. The core runs
+One config entry per Zigbee2MQTT instance and one for ZHA; all entries share one core
+(see docs/ARCHITEKTUR.md). MQTT runs through the HA MQTT integration, which is needed
+only for Zigbee2MQTT entries (``after_dependencies`` keeps the start order). The core runs
 until Home Assistant stops; entries only attach and detach their instance.
 """
 
@@ -21,6 +22,7 @@ from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.typing import ConfigType
 
 from . import coordinator_entities, panel
+from .azd_core.backend import Backend
 from .azd_core.config import InstanceConfig
 from .azd_core.storage import SqliteStorage
 from .const import (
@@ -32,7 +34,7 @@ from .const import (
 )
 from .data_removal import ISSUE_DATA_LEFT, DataRemovalError, async_inventory, format_size
 from .entity import OwnDevices
-from .hub import HUB_KEY, async_get_hub, instance_name
+from .hub import HUB_KEY, async_get_hub, instance_name, is_zha
 from .instance_removal import async_forget_left, async_remember_removed
 from .instance_removal import async_offer_removed as async_offer_instance_data_removal
 from .instance_removal import async_withdraw as async_withdraw_instance_data_removal
@@ -41,6 +43,7 @@ from .services import async_register_services
 from .supervisor import management_capability
 from .values import AzdValues, entity_devices
 from .websocket_api import async_register
+from .zha import ZhaReader
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -62,20 +65,25 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: AzdConfigEntry) -> bool:
-    """Attach one Zigbee2MQTT instance to the shared core."""
-    if not await mqtt.async_wait_for_mqtt_client(hass):
+    """Attach one Zigbee2MQTT instance or the ZHA network to the shared core."""
+    zha = is_zha(entry)
+    if not zha and not await mqtt.async_wait_for_mqtt_client(hass):
         raise ConfigEntryNotReady("the MQTT integration is not available")
     hub = await async_get_hub(hass)
     instance = InstanceConfig(
-        entry.data[CONF_INSTANCE_ID], instance_name(entry)[:100], entry.data[CONF_BASE_TOPIC]
+        entry.data[CONF_INSTANCE_ID],
+        instance_name(entry)[:100],
+        entry.data[CONF_BASE_TOPIC],
+        Backend.ZHA if zha else Backend.ZIGBEE2MQTT,
     )
     try:
         await hub.core.add_instance(instance, persist=False)
     except Exception as err:
         # The core rolled the instance back; HA retries later.
         raise ConfigEntryNotReady(f"could not attach {instance.base_topic}: {err}") from err
-    state, reason = management_capability(hass)
-    await hub.core.set_capability(instance.id, CAPABILITY_MANAGEMENT, state, reason)
+    if not zha:
+        state, reason = management_capability(hass)
+        await hub.core.set_capability(instance.id, CAPABILITY_MANAGEMENT, state, reason)
     entry.runtime_data = instance.id
     # The data is in use again: no more offer to delete it.
     ir.async_delete_issue(hass, DOMAIN, ISSUE_DATA_LEFT)
@@ -94,6 +102,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: AzdConfigEntry) -> bool:
         # HA calls no unload after a failed setup: detach everything again.
         await _async_detach(hass, entry)
         raise ConfigEntryNotReady(f"could not set up the entities: {err}") from err
+    if zha:
+        reader = hub.zha[entry.entry_id] = ZhaReader(hass, entry, hub.core, instance.id)
+        reader.start()
     entry.async_on_unload(entry.add_update_listener(_async_options_changed))
     return True
 
@@ -115,7 +126,7 @@ def _remove_unchosen_device_entities(
     hass: HomeAssistant, entry: AzdConfigEntry, chosen: set[str]
 ) -> None:
     """Device entities of devices no longer chosen leave the registry, and so
-    do AZD's own devices for them (Zigbee2MQTT devices are not AZD's)."""
+    do AZD's own devices for them (those of Zigbee2MQTT and ZHA are not AZD's)."""
     registry = er.async_get(hass)
     prefix = f"{entry.runtime_data}_0x"
     for item in er.async_entries_for_config_entry(registry, entry.entry_id):
@@ -175,6 +186,8 @@ async def _async_options_changed(hass: HomeAssistant, entry: AzdConfigEntry) -> 
             notifications = hub.notifications.get(entry.entry_id)
             if notifications is not None:
                 notifications.update_options()
+            if (reader := hub.zha.get(entry.entry_id)) is not None:
+                reader.request()  # the extended diagnosis may be on or off now
             await _async_reload_entities(hass, entry)
         return
     await hass.config_entries.async_reload(entry.entry_id)
@@ -211,6 +224,8 @@ async def async_unload_entry(hass: HomeAssistant, entry: AzdConfigEntry) -> bool
 async def _async_detach(hass: HomeAssistant, entry: AzdConfigEntry) -> None:
     """Stop values and notifications and detach the instance from the core."""
     hub = hass.data.get(HUB_KEY)
+    if hub is not None and (reader := hub.zha.pop(entry.entry_id, None)):
+        await reader.async_stop()
     if hub is not None and (values := hub.values.pop(entry.entry_id, None)):
         values.stop()
     if hub is not None and (notifications := hub.notifications.pop(entry.entry_id, None)):

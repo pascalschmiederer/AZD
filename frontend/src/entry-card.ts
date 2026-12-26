@@ -235,7 +235,8 @@ export class AzdNetworkMapCard extends LitElement {
     }
 
     override render() {
-        const i18n = this.i18n;
+        const zha = this.data?.nodes.some((n) => n.table?.source === "zha_topology");
+        const i18n = zha ? this.i18n?.forZha() : this.i18n;
         if (!i18n) return nothing;
         const data = this.data;
         const title = this.config.title ?? i18n.t("map.card.title");

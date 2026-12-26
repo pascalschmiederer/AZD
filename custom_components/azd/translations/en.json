@@ -10,6 +10,25 @@
           "manual": "Manual: enter the base topic"
         }
       },
+      "source": {
+        "title": "Advanced Zigbee Diagnostics",
+        "description": "Which Zigbee network do you want to add?",
+        "menu_options": {
+          "auto": "Zigbee2MQTT, automatic: find instances through the Home Assistant MQTT integration",
+          "manual": "Zigbee2MQTT, manual: enter the base topic",
+          "zha": "ZHA (experimental): the network of the Zigbee Home Automation integration"
+        }
+      },
+      "zha": {
+        "title": "Add ZHA (experimental)",
+        "description": "With ZHA, AZD only reads. It changes nothing there and sends nothing into the Zigbee network.\n\n**Always included:** devices, availability, outages and export.\n\n**Added by the extended diagnosis:** signal values, network map, parent and history. ZHA reads the tables for this itself, about every four hours; until then the map can have gaps.\n\n**Not with ZHA:** response times, retries, active tests, energy scan and the collector.",
+        "data": {
+          "zha_extended": "Extended ZHA diagnosis"
+        },
+        "data_description": {
+          "zha_extended": "Also reads device types, signal values, the network map and routing data. For that AZD uses internal functions of ZHA that can change with any Home Assistant version. If something can no longer be read, AZD tells you on the overview. You can change this later in the options."
+        }
+      },
       "auto": {
         "title": "Zigbee2MQTT instances found",
         "description": "These instances show up on the Home Assistant MQTT broker. No credentials needed; AZD uses the existing MQTT connection.",
@@ -51,13 +70,17 @@
     "error": {
       "invalid_topic": "Enter a topic without + or # and without a slash at the start or end.",
       "nothing_found": "No Zigbee2MQTT instance showed up on its own. Enter the base topic by hand.",
-      "no_answer": "No Zigbee2MQTT instance answered on this base topic. Check it. Submit again to set it up anyway, for example if Zigbee2MQTT isn't running right now."
+      "no_answer": "No Zigbee2MQTT instance answered on this base topic. Check it. Submit again to set it up anyway, for example if Zigbee2MQTT isn't running right now.",
+      "zha_not_running": "ZHA isn't running right now. Add it without the extended diagnosis or try again once it's running.",
+      "zha_unreadable": "AZD can't read this version of ZHA. The extended diagnosis stays off."
     },
     "abort": {
-      "mqtt_missing": "AZD needs the Home Assistant MQTT integration. Set it up first.",
-      "already_configured": "This Zigbee2MQTT instance is already set up.",
+      "mqtt_missing": "AZD needs Zigbee2MQTT with the Home Assistant MQTT integration, or ZHA. Set one of them up first.",
+      "already_configured": "This Zigbee network is already set up.",
       "invalid_discovery_info": "The discovered message does not belong to a Zigbee2MQTT instance.",
-      "reconfigure_successful": "The base topic was changed."
+      "reconfigure_successful": "The base topic was changed.",
+      "zha_missing": "ZHA isn't set up in Home Assistant.",
+      "zha_no_base_topic": "ZHA has no base topic to change. The settings are in the options."
     }
   },
   "options": {
@@ -68,7 +91,8 @@
           "general": "General",
           "entities": "Entities",
           "notifications": "Notifications",
-          "former": "Take over from the former project"
+          "former": "Take over from the former project",
+          "zha": "ZHA diagnosis"
         }
       },
       "general": {
@@ -79,7 +103,7 @@
           "coordinator_device": "Coordinator device (optional)"
         },
         "data_description": {
-          "show_in_sidebar": "There's one panel for all Zigbee2MQTT instances, so this applies to all of them. When hidden, AZD stays reachable at the address /azd of your Home Assistant.",
+          "show_in_sidebar": "There's one panel for all instances, so this applies to all of them. When hidden, AZD stays reachable at the address /azd of your Home Assistant.",
           "coordinator_device": "Only for a network coordinator with its own HA integration, e.g. an SMLIGHT SLZB via the SMLIGHT integration: then pick that device. AZD shows its sensors and updates (e.g. connection, uptime, firmware) as the \"Coordinator board\" card. A USB stick usually has no such device: leave it empty."
         }
       },
@@ -96,7 +120,7 @@
       },
       "entities": {
         "title": "Device entities",
-        "description": "Network-wide entities exist for every instance. Devices only get diagnostic entities (category, response time, unanswered requests, usage for routers) if you pick them here, {max} at most. They're attached to the device Zigbee2MQTT created in Home Assistant.",
+        "description": "Network-wide entities exist for every instance. Devices only get diagnostic entities (category, response time, unanswered requests, usage for routers) if you pick them here, {max} at most. They're attached to the device Zigbee2MQTT or ZHA created in Home Assistant.",
         "data": {
           "entity_devices": "Devices"
         }
@@ -126,12 +150,24 @@
         "data_description": {
           "confirm": "Without this, nothing is changed."
         }
+      },
+      "zha": {
+        "title": "ZHA diagnosis",
+        "description": "The extended diagnosis only reads and causes no extra radio traffic.",
+        "data": {
+          "zha_extended": "Extended ZHA diagnosis"
+        },
+        "data_description": {
+          "zha_extended": "Also reads device types, signal values, the network map and routing data. For that AZD uses internal functions of ZHA that can change with any Home Assistant version. If something can no longer be read, AZD tells you on the overview."
+        }
       }
     },
     "error": {
       "no_entities": "This device has no sensors or update entities to show.",
       "too_many_devices": "At most {max} devices.",
-      "invalid_notifications": "Invalid notification settings."
+      "invalid_notifications": "Invalid notification settings.",
+      "zha_not_running": "ZHA isn't running right now. Try again once it's running.",
+      "zha_unreadable": "AZD can't read this version of ZHA. The extended diagnosis stays off."
     },
     "abort": {
       "not_loaded": "The entry isn't loaded; set it up first.",
@@ -174,6 +210,10 @@
       "title": "Zigbee2MQTT of {name} is offline",
       "description": "Since {since} (UTC) Zigbee2MQTT has been offline. Check that it's running. This notice goes away on its own once it's back online."
     },
+    "incident_zha_offline": {
+      "title": "ZHA isn't running",
+      "description": "Since {since} (UTC) ZHA ({name} in AZD) hasn't been running. Check the Zigbee Home Automation integration in Home Assistant. This notice goes away on its own once it's running again."
+    },
     "data_left": {
       "title": "Advanced Zigbee Diagnostics data left after removal",
       "fix_flow": {
@@ -203,7 +243,7 @@
       }
     },
     "instance_data_left": {
-      "title": "Data of the removed Zigbee2MQTT instance {name} left",
+      "title": "Data of the removed instance {name} left",
       "fix_flow": {
         "step": {
           "init": {
@@ -261,7 +301,8 @@
         "stack_status": "Coordinator stack status",
         "test_failed": "Test failed",
         "transport_failure": "Coordinator link failed",
-        "z2m_restarted": "Zigbee2MQTT restarted"
+        "z2m_restarted": "Zigbee2MQTT restarted",
+        "zha_restarted": "ZHA restarted"
       }
     },
     "min_severity": {
@@ -286,6 +327,7 @@
         "name": "Network state",
         "state": {
           "ok": "OK",
+          "limited": "Nothing conspicuous (without response times)",
           "watch": "Watch",
           "warning": "Warning",
           "critical": "Critical"
@@ -310,6 +352,7 @@
         "name": "AZD category",
         "state": {
           "ok": "OK",
+          "limited": "Nothing conspicuous (without response times)",
           "watch": "Watch",
           "warning": "Warning",
           "critical": "Critical",
@@ -339,11 +382,11 @@
       "fields": {
         "config_entry_id": {
           "name": "Instance",
-          "description": "AZD entry of the Zigbee2MQTT instance."
+          "description": "AZD entry of the instance."
         },
         "device_id": {
           "name": "Device",
-          "description": "Zigbee2MQTT device in Home Assistant."
+          "description": "Zigbee2MQTT or ZHA device in Home Assistant."
         },
         "ieee": {
           "name": "IEEE address",
@@ -365,7 +408,7 @@
       "fields": {
         "config_entry_id": {
           "name": "Instance",
-          "description": "AZD entry of the Zigbee2MQTT instance."
+          "description": "AZD entry of the instance."
         },
         "wait": {
           "name": "Wait for the result",
@@ -383,11 +426,11 @@
       "fields": {
         "config_entry_id": {
           "name": "Instance",
-          "description": "AZD entry of the Zigbee2MQTT instance."
+          "description": "AZD entry of the instance."
         },
         "device_id": {
           "name": "Device",
-          "description": "Zigbee2MQTT device in Home Assistant."
+          "description": "Zigbee2MQTT or ZHA device in Home Assistant."
         },
         "ieee": {
           "name": "IEEE address",
@@ -405,7 +448,7 @@
       "fields": {
         "config_entry_id": {
           "name": "Instance",
-          "description": "AZD entry of the Zigbee2MQTT instance."
+          "description": "AZD entry of the instance."
         },
         "period": {
           "name": "Period",
@@ -422,7 +465,7 @@
       "message": "The AZD entry {entry} is not loaded."
     },
     "not_a_zigbee_device": {
-      "message": "The device {device} is no Zigbee2MQTT device."
+      "message": "The device {device} is no Zigbee2MQTT or ZHA device."
     },
     "device_missing": {
       "message": "Choose a device or enter its IEEE address."

@@ -20,6 +20,7 @@ import { SafeElement } from "../components/safe-element.ts";
 import type { Source, SourceState } from "../data/source.ts";
 import type { Translator } from "../i18n.ts";
 import {
+    mdiAccessPoint,
     mdiCalendarCheckOutline,
     mdiCheckNetworkOutline,
     mdiMessageAlertOutline,
@@ -64,14 +65,13 @@ export const METRICS_REFRESH_MS: Record<MetricPeriod, number> = {
  * The one period control of a page (segmented buttons, the same everywhere): it sets the
  * period for the whole page and every view.
  */
-export function periodPicker<P extends string = MetricPeriod>(
+export function periodPicker(
     i18n: Translator,
-    current: P,
-    choose: (period: P) => void,
-    periods: readonly P[] = METRIC_PERIODS as readonly string[] as readonly P[],
+    current: MetricPeriod,
+    choose: (period: MetricPeriod) => void,
 ): TemplateResult {
     return html`<div class="periods" role="group" aria-label=${i18n.t("metrics.period")}>
-        ${periods.map(
+        ${METRIC_PERIODS.map(
             (p) => html`<button
                 type="button"
                 data-period=${p}
@@ -86,18 +86,17 @@ export function periodPicker<P extends string = MetricPeriod>(
 }
 
 /** The same choice as one compact native select, for the header on phones. */
-export function periodSelect<P extends string = MetricPeriod>(
+export function periodSelect(
     i18n: Translator,
-    current: P,
-    choose: (period: P) => void,
-    periods: readonly P[] = METRIC_PERIODS as readonly string[] as readonly P[],
+    current: MetricPeriod,
+    choose: (period: MetricPeriod) => void,
 ): TemplateResult {
     return html`<select
         class="plain period-select"
         aria-label=${i18n.t("metrics.period")}
-        @change=${(e: Event) => choose((e.target as HTMLSelectElement).value as P)}
+        @change=${(e: Event) => choose((e.target as HTMLSelectElement).value as MetricPeriod)}
     >
-        ${periods.map(
+        ${METRIC_PERIODS.map(
             (p) => html`<option value=${p} ?selected=${p === current}>${i18n.t(`metrics.period.button.${p}`)}</option>`,
         )}
     </select>`;
@@ -119,6 +118,8 @@ const CARD_ICONS: Record<string, string> = {
     retries: mdiSync,
     availability: mdiCheckNetworkOutline,
     stable_since: mdiCalendarCheckOutline,
+    link_quality: mdiAccessPoint,
+    signal_strength: mdiAccessPoint,
 };
 
 const metricStyles = css`
@@ -454,9 +455,16 @@ export class AzdMetricOverview extends MetricsBase {
 
 /** Device page: metrics of one device and its response time chart. */
 export class AzdMetricDevice extends MetricsBase {
-    static override properties = { ...MetricsBase.properties, instanceId: { type: String }, ieee: { type: String } };
+    static override properties = {
+        ...MetricsBase.properties,
+        instanceId: { type: String },
+        ieee: { type: String },
+        signals: { type: Boolean },
+    };
     instanceId = "";
     ieee = "";
+    /** Signal values instead of answers, for a source that measures none (ZHA). */
+    signals = false;
     static override styles = [shared, metricStyles];
 
     private summary(): Source<SummaryResult> {
@@ -476,12 +484,15 @@ export class AzdMetricDevice extends MetricsBase {
     }
 
     protected sources(): Array<Source<unknown>> {
-        return this.ieee ? [this.summary() as Source<unknown>, this.series() as Source<unknown>] : [];
+        if (!this.ieee) return [];
+        const summary = this.summary() as Source<unknown>;
+        return this.signals ? [summary] : [summary, this.series() as Source<unknown>];
     }
 
     protected renderSafe(): TemplateResult {
         const { i18n } = this.ctx;
         const summary = this.watch(this.summary());
+        if (this.signals) return this.renderSignals(summary);
         const series = this.watch(this.series());
         const m = summary.data?.devices?.[0]?.metrics;
         const waiting = this.stateOf(summary);
@@ -502,6 +513,26 @@ export class AzdMetricDevice extends MetricsBase {
             }
             <h3>${i18n.t("chart.title")}</h3>
             ${this.renderChart(series, chartLabel, this.firmwareMarkers(this.instanceId))}
+        </azd-card>`;
+    }
+
+    private renderSignals(summary: SourceState<SummaryResult>): TemplateResult {
+        const { i18n } = this.ctx;
+        const m = summary.data?.devices?.[0]?.metrics;
+        return html`<azd-card .heading=${i18n.t("metrics.device_title")}>
+            <div class="head">${this.asOfText(summary.data?.requested_end)}</div>
+            ${
+                this.stateOf(summary) ??
+                html`<div class="device-tiles ${summary.loading || summary.stale ? "busy" : ""}" aria-busy=${summary.loading ? "true" : "false"}>
+                    ${this.tile("availability", i18n.t("metric.availability"), m?.availability)}
+                    ${this.tile("link_quality", i18n.t("metric.link_quality"), m?.link_quality)}
+                    ${
+                        m?.signal_strength && m.signal_strength.state !== "not_supported"
+                            ? this.tile("signal_strength", i18n.t("metric.signal_strength"), m.signal_strength)
+                            : nothing
+                    }
+                </div>`
+            }
         </azd-card>`;
     }
 }

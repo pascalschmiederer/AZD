@@ -105,7 +105,8 @@ def suppress(rating: dict[str, Any], override: Mapping[str, Any], codes: Sequenc
     else:
         evidence = rating.get("evidence") or {}
         enough = int(evidence.get("n") or 0) >= int(evidence.get("min_samples") or 0)
-        category = Category.OK if enough else Category.INSUFFICIENT
+        fine = Category.OK if rating.get("answers_measurable", True) else Category.LIMITED
+        category = fine if enough else Category.INSUFFICIENT
     rating["category"] = category.value
     rating["level"] = level_of(category).value
     rating.setdefault("infrastructure", {"kind": override["kind"], "since": override.get("since")})

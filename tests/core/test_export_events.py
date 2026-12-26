@@ -108,6 +108,7 @@ EVENTS: dict[EventType, dict[str, Any]] = {
         "cause": "bridge_state_offline",
     },
     EventType.Z2M_RESTARTED: {"cause": "bridge_state_online"},
+    EventType.ZHA_RESTARTED: {"cause": "zha_running"},
     EventType.STABILIZED: {
         "disturbed_from": 11,
         "last_disturbance_at": 12,

@@ -98,18 +98,20 @@ jobs:
             if [ "${{ matrix.channel }}" = "beta" ]; then pre="--pre"; fi
             # Newest (pre-)release of Home Assistant's test harness (it pins Home Assistant).
             tmp/venv/bin/python -m pip install --quiet $pre --upgrade "pytest-homeassistant[bluetooth]" pytest-timeout
-            # The panel is registered through Home Assistant's frontend component; install the
-            # frontend library that this Home Assistant release names.
-            tmp/venv/bin/python - > tmp/frontend-requirements.txt <<'EOF'
+            # The panel is registered through Home Assistant's frontend component, and the ZHA
+            # tests run the real ZHA: install what this Home Assistant release names for them.
+            tmp/venv/bin/python - > tmp/ha-requirements.txt <<'EOF'
           import json
           import pathlib
 
           import homeassistant
 
-          manifest = pathlib.Path(homeassistant.__file__).parent / "components" / "frontend" / "manifest.json"
-          print(*json.loads(manifest.read_text())["requirements"], sep="\n")
+          components = pathlib.Path(homeassistant.__file__).parent / "components"
+          for name in ("frontend", "homeassistant_hardware", "usb", "zha"):
+              manifest = json.loads((components / name / "manifest.json").read_text())
+              print(*manifest["requirements"], sep="\n")
           EOF
-            tmp/venv/bin/python -m pip install --quiet $pre -r tmp/frontend-requirements.txt
+            tmp/venv/bin/python -m pip install --quiet $pre -r tmp/ha-requirements.txt
           fi
           tmp/venv/bin/python -c "import homeassistant.const as c; print('Home Assistant', c.__version__)"
       # Lint and types against the pinned minimum only: newer releases may change type hints,

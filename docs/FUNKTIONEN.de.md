@@ -13,6 +13,7 @@
 - **Senden nur auf Klick:** Im Normalbetrieb sendet AZD nichts an Zigbee2MQTT oder die Geräte. Was Funk belegt oder Zigbee2MQTT unterbricht, startet nur ein Administrator; folgenreiche Aktionen fragen vorher in einem eigenen Dialog nach. Angezeigt wird erst, was Zigbee2MQTT bestätigt hat.
 - **Was Zigbee2MQTT schon kann, bleibt dort:** Umbenennen, Entfernen, Neu konfigurieren, Neu interviewen, Bindings, Reporting und Gruppen ändern, Geräte anlernen, Steuerung, Messwerte, Geräteeinstellungen und Firmware-Updates erledigt man in der Oberfläche von Zigbee2MQTT. AZD zeigt Bindings, Reporting und Gruppen nur an.
 - **Rechte:** Alle angemeldeten Benutzer von Home Assistant sehen die Oberfläche. Ändern, Tests, Abfragen von Geräten, Export und das Zigbee2MQTT-Log gibt es nur für Administratoren; der Server lehnt solche Befehle für andere ab.
+- **ZHA-Netze (experimentell):** Dort liest AZD nur mit. Was auf dieser Seite Antwortzeiten misst, etwas sendet oder zu Zigbee2MQTT gehört, gibt es dafür nicht und ist ausgeblendet: [ZHA.de.md](ZHA.de.md).
 
 ## Aufbau der Oberfläche
 
@@ -82,7 +83,7 @@ Ein leeres Feld zeigt, welchen Wert es von wo erbt (Standard → global → Inst
 
 ### Performance
 
-Die Seite **„Performance“** zeigt, wie schnell Antworten über welchen Weg ankommen. Sie wertet nur vorhandene Daten aus und sendet nichts. Zeitraum: 1 h, 24 h, 48 h, 7 d oder 14 d; er gilt nur für diese Seite. Über 48 Stunden hinaus stammen die Werte aus Stundenwerten (höchstens 5 % daneben), und Vergleiche nach einem Routenwechsel gibt es nur für die letzten 48 Stunden. Die Stundenwerte bleiben so lange wie die 5-Minuten-Werte (Standard 14 Tage) und beginnen mit dem Update auf 1.0.0-beta.15.
+Die Seite **„Performance“** zeigt, wie schnell Antworten über welchen Weg ankommen. Sie wertet nur vorhandene Daten aus und sendet nichts. Zeitraum: 1 h, 24 h, 7 d oder 14 d; er gilt nur für diese Seite. Über 48 Stunden hinaus stammen die Werte aus Stundenwerten (höchstens 5 % daneben), und Vergleiche nach einem Routenwechsel gibt es nur für die letzten 48 Stunden. Die Stundenwerte bleiben so lange wie die 5-Minuten-Werte (Standard 14 Tage) und beginnen mit dem Update auf 1.0.0-beta.15.
 
 - **Geräte mit mehreren Rückwegen:** Anteil, Antworten, Median und p95 je Rückweg und ob ein anderer Weg schneller war als der meistgenutzte. Der Rückweg ist der Last Hop der Antwort, also beobachtet; der Hinweg ist nicht bekannt. Unter 10 Antworten je Rückweg steht „zu wenig Daten“.
 - **Nach Hops** und **nach Last Hop** über alle Geräte. Die zweite Tabelle vergleicht nicht die Router selbst, weil an jedem andere Geräte hängen.

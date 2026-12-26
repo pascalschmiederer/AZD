@@ -5,6 +5,10 @@ from __future__ import annotations
 DOMAIN = "azd"
 CONF_BASE_TOPIC = "base_topic"
 CONF_INSTANCE_ID = "instance_id"
+#: Where the data of an entry comes from; entries without it are Zigbee2MQTT.
+CONF_BACKEND = "backend"
+#: Entry option: read ZHA's internal objects (``zha.py``); off unless chosen.
+CONF_ZHA_EXTENDED = "zha_extended"
 #: Integration option: show the AZD panel in the HA sidebar (applies to all entries).
 CONF_SHOW_IN_SIDEBAR = "show_in_sidebar"
 #: Entry options: HA device of the coordinator board and role -> entity id.

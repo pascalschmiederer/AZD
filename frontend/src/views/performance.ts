@@ -4,20 +4,14 @@
 // compared within one device only: other devices use other routers.
 
 import { css, html, nothing, type TemplateResult } from "lit";
-import type {
-    PerformanceDevice,
-    PerformancePeriod,
-    PerformanceResult,
-    RouteNode,
-    Timing,
-    WayTiming,
-} from "../api/routing-types.ts";
+import type { MetricPeriod } from "../api/metrics-types.ts";
+import type { PerformanceDevice, PerformanceResult, RouteNode, Timing, WayTiming } from "../api/routing-types.ts";
 import type { InstanceStatus } from "../api/types.ts";
 import { cssProps } from "../components/css-props.ts";
 import { deviceLink } from "../components/links.ts";
 import { SafeElement } from "../components/safe-element.ts";
 import { banner, type Column, dataTable } from "../components/ui.ts";
-import { chosenInstances } from "../context.ts";
+import { chosenInstances, hasFeature } from "../context.ts";
 import type { Translator } from "../i18n.ts";
 import { mdiChevronRight, mdiInformationOutline } from "../icons.ts";
 import { shared } from "../styles.ts";
@@ -46,7 +40,7 @@ export function knownShare(answers: PerformanceResult["answers"]): number | null
 
 export class AzdPerformance extends SafeElement {
     static override properties = { ...SafeElement.properties, period: { type: String } };
-    period: PerformancePeriod = "24h";
+    period: MetricPeriod = "24h";
 
     static override styles = [
         shared,
@@ -265,7 +259,7 @@ export class AzdPerformance extends SafeElement {
 
     protected renderSafe(): TemplateResult {
         const { i18n } = this.ctx;
-        const instances = chosenInstances(this.ctx);
+        const instances = chosenInstances(this.ctx).filter((i) => hasFeature(i, "response_times"));
         if (instances.length === 0)
             return html`<azd-card><p class="muted">${i18n.t("devices.no_instances")}</p></azd-card>`;
         return html`${instances.map((instance) => {

@@ -15,6 +15,7 @@ import {
 import type { DeviceEntry, InstanceConfig } from "../api/types.ts";
 import { SafeElement } from "../components/safe-element.ts";
 import { banner, type Fact, facts, inputChecked, inputValue, options } from "../components/ui.ts";
+import { isZha } from "../context.ts";
 import type { Source } from "../data/source.ts";
 import { mdiDownload, mdiEyeOutline, mdiRecordRec, mdiShieldAlertOutline, mdiStop } from "../icons.ts";
 import { shared } from "../styles.ts";
@@ -690,7 +691,7 @@ export class AzdExport extends SafeElement {
                     <fieldset class="full">
                         <legend>${i18n.t("export.data")}</legend>
                         <div class="kinds">
-                            ${EXPORT_DATA_KINDS.map(
+                            ${this.kindsOf(form.instanceId).map(
                                 (kind) => html`<label class="check"
                                     ><input
                                         type="checkbox"
@@ -746,6 +747,16 @@ export class AzdExport extends SafeElement {
         </azd-card>`;
     }
 
+    /** Sections the network of the instance has; ZHA has no groups and no messages to replay. */
+    private kindsOf(instanceId: string): ExportDataKind[] {
+        const instance = this.ctx.store.status.state.data?.instances.find((i) => i.id === instanceId);
+        return EXPORT_DATA_KINDS.filter((k) => !(isZha(instance) && (k === "groups" || k === "messages")));
+    }
+
+    private chosenKinds(form: ExportForm): ExportDataKind[] {
+        return this.kindsOf(form.instanceId).filter((k) => form.data.has(k));
+    }
+
     /** Choice of the instance, only with more than one. */
     private renderInstanceField(instances: InstanceConfig[], form: ExportForm): TemplateResult | typeof nothing {
         if (instances.length <= 1) return nothing;
@@ -790,12 +801,12 @@ export class AzdExport extends SafeElement {
             <button
                 class="btn"
                 type="submit"
-                ?disabled=${!!this.busy || form.data.size === 0 || missingSelection || !form.instanceId}
+                ?disabled=${!!this.busy || this.chosenKinds(form).length === 0 || missingSelection || !form.instanceId}
                 aria-busy=${this.busy === "preview" ? "true" : "false"}
             >
                 <azd-icon .path=${mdiEyeOutline}></azd-icon>${i18n.t("export.preview")}
             </button>
-            ${form.data.size === 0 ? html`<span class="muted small">${i18n.t("export.data_none")}</span>` : nothing}
+            ${this.chosenKinds(form).length === 0 ? html`<span class="muted small">${i18n.t("export.data_none")}</span>` : nothing}
             ${missingSelection ? html`<span class="muted small">${i18n.t("export.devices_none")}</span>` : nothing}
         </div>`;
     }
@@ -807,7 +818,7 @@ export class AzdExport extends SafeElement {
     private params(form: ExportForm, fromRecording: boolean): Record<string, unknown> {
         const params: Record<string, unknown> = {
             instance_id: form.instanceId,
-            data: EXPORT_DATA_KINDS.filter((k) => form.data.has(k)),
+            data: this.chosenKinds(form),
             include_presence: form.presence,
             include_switching: form.switching,
             time: form.time,

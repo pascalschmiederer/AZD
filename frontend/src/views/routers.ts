@@ -257,14 +257,19 @@ export class AzdRouters extends SafeElement {
         const { i18n } = this.ctx;
         const share = usageShare(r, router.observed);
         const routerName = deviceName(i18n, router.name, router.ieee);
+        const children = router.children;
         const usage =
-            router.observed === null
-                ? html`<span class="muted">${i18n.t(`routers.state.${r.state}`)}</span>`
-                : html`${i18n.t("routers.usage", {
-                      observed: i18n.number(router.observed),
-                      devices: i18n.number(r.devices_with_path_data),
-                      uses: i18n.number(router.uses ?? 0),
-                  })}
+            router.observed === null && children
+                ? i18n.t(children.length === 1 ? "routers.children.one" : "routers.children.count", {
+                      count: i18n.number(children.length),
+                  })
+                : router.observed === null
+                  ? html`<span class="muted">${i18n.t(`routers.state.${r.state}`)}</span>`
+                  : html`${i18n.t("routers.usage", {
+                        observed: i18n.number(router.observed),
+                        devices: i18n.number(r.devices_with_path_data),
+                        uses: i18n.number(router.uses ?? 0),
+                    })}
                       <div class="bar ${router.bottleneck ? "bottleneck" : ""}" aria-hidden="true">
                           <span style=${cssProps({ width: `${Math.round((share ?? 0) * 100)}%` })}></span>
                       </div>`;
@@ -283,9 +288,37 @@ export class AzdRouters extends SafeElement {
             <div class="devices">
                 <p class="small">${deviceLink(this.ctx, instance.id, router.ieee, i18n.t("routers.open_router", { name: routerName }))}</p>
                 ${zerostackDevice(this.ctx, instance.id, router.ieee, "router", this.deviceNames(instance.id))}
-                ${router.devices === null ? html`<p class="muted">${i18n.t(`routers.state.${r.state}`)}</p>` : this.renderDevices(instance, r, router.devices)}
+                ${children?.length ? this.renderChildren(instance, r, children) : nothing}
+                ${
+                    router.devices !== null
+                        ? this.renderDevices(instance, r, router.devices)
+                        : children
+                          ? children.length === 0
+                              ? html`<p class="muted">${i18n.t("routers.children.none")}</p>`
+                              : nothing
+                          : html`<p class="muted">${i18n.t(`routers.state.${r.state}`)}</p>`
+                }
             </div>
         </details>`;
+    }
+
+    /** End Devices on this router by the tables ZHA read: no traffic, a known place. */
+    private renderChildren(
+        instance: InstanceStatus,
+        r: RoutersResult,
+        children: NonNullable<RouterUsage["children"]>,
+    ): TemplateResult {
+        const { i18n } = this.ctx;
+        return html`<h3>${i18n.t("routers.children.title")}</h3>
+            <ul class="plain" data-children>
+                ${children.map(
+                    (c) => html`<li>
+                        ${deviceLink(this.ctx, instance.id, c.ieee, deviceName(i18n, c.name, c.ieee))}
+                        <span class="muted small"> · ${i18n.t("routers.children.read", { ago: i18n.ago(c.at, r.generated_at) })}</span>
+                    </li>`,
+                )}
+            </ul>
+            <p class="muted small">${i18n.t("routers.children.note")}</p>`;
     }
 
     private renderDevices(instance: InstanceStatus, r: RoutersResult, devices: RouterDevice[]): TemplateResult {

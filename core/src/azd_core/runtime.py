@@ -28,7 +28,8 @@ from .api import (
     ApiUnavailableError,
     command,
 )
-from .bridge import BridgeChange, BridgeMirror, DeviceExtras
+from .backend import FEATURES, Backend, Feature
+from .bridge import BridgeMirror
 from .collector_install import register_collector_commands
 from .config import (
     CONFIG_SCHEMA_VERSION,
@@ -50,6 +51,7 @@ from .infrastructure.monitor import monotonic_ms
 from .ingest.contract import BATCH_VERSION, EVENTS_TOPIC
 from .ingest.normalizer import Normalizer
 from .instance_data import InstanceData
+from .inventory import BridgeChange, DeviceExtras, NetworkInventory
 from .management import register_management_commands
 from .metrics.commands import register_metrics_commands
 from .model import (
@@ -100,6 +102,7 @@ from .routing.service import register_routing_commands
 from .storage import StorageError, StorageTooNewError
 from .z2m_log import register_log_commands
 from .zerostack.service import register_zerostack_commands
+from .zha import ZhaInventory, ZhaService
 
 
 class RuntimeMode(StrEnum):
@@ -147,8 +150,16 @@ _COLLECTOR_KINDS = (
 MAX_COLLECTOR_DEVICES = 20_000
 
 
+def _new_inventory(instance: InstanceConfig) -> NetworkInventory:
+    match instance.backend:
+        case Backend.ZIGBEE2MQTT:
+            return BridgeMirror(instance.id, instance.base_topic)
+        case Backend.ZHA:
+            return ZhaInventory(instance.id)
+
+
 class Core:
-    """One core serving any number of Zigbee2MQTT instances."""
+    """One core serving any number of Zigbee networks."""
 
     def __init__(self, mode: RuntimeMode, config: CoreConfig, services: CoreServices) -> None:
         self.mode = mode
@@ -160,8 +171,8 @@ class Core:
         self._normalizers: dict[str, Normalizer] = {}
         self._capabilities: dict[str, CapabilitySet] = {}
         self._capability_checks = 0
-        #: Read-only Zigbee2MQTT mirror per instance.
-        self._bridges: dict[str, BridgeMirror] = {}
+        #: Read-only inventory per instance (Zigbee2MQTT: the bridge mirror).
+        self._inventories: dict[str, NetworkInventory] = {}
         self._update_handlers: list[UpdateHandler] = []
         self._area_resolver: AreaResolver | None = None
         #: Last collector observation and latest collector values per device.
@@ -216,6 +227,8 @@ class Core:
         self.zerostack = register_zerostack_commands(self)
         #: Coordinator firmware changes and the before/after comparison.
         self.firmware = register_firmware_commands(self)
+        #: Intake of the ZHA data the host reads.
+        self.zha = ZhaService(self)
 
     @property
     def config(self) -> CoreConfig:
@@ -225,7 +238,7 @@ class Core:
     def _add_normalizer(self, instance_id: str) -> None:
         instance = self._config.instance(instance_id)
         if instance is not None:
-            self._bridges[instance_id] = BridgeMirror(instance_id, instance.base_topic)
+            self._inventories[instance_id] = _new_inventory(instance)
         caps = self._capabilities.setdefault(instance_id, CapabilitySet())
         self._normalizers[instance_id] = Normalizer(
             instance_id, self.identities, caps, self.services.clock, self._config.normalizer
@@ -396,6 +409,8 @@ class Core:
             await self.infrastructure.monitor.attach(instance.id)
         except Exception:
             _LOGGER.exception("restoring the infrastructure state of %s failed", instance.id)
+        if instance.backend is not Backend.ZIGBEE2MQTT:
+            return  # No MQTT: the host reads the data (azd_core.zha).
         connector = self.services.connector
         if instance.id not in self._transports and connector is not None:
             self.attach_transport(instance.id, await connector.open(instance))
@@ -406,9 +421,9 @@ class Core:
             await transport.subscribe(topic, self._handler_for(instance.id))
             # Zigbee2MQTT inventory, availability and device states: read only.
             # A changed base topic starts an empty mirror.
-            mirror = self._bridges.get(instance.id)
-            if mirror is None or mirror.base_topic != instance.base_topic:
-                self._bridges[instance.id] = BridgeMirror(instance.id, instance.base_topic)
+            mirror = self._inventories.get(instance.id)
+            if not isinstance(mirror, BridgeMirror) or mirror.base_topic != instance.base_topic:
+                self._inventories[instance.id] = _new_inventory(instance)
             await transport.subscribe(f"{instance.base_topic}/#", self._bridge_handler(instance.id))
 
     async def _disconnect(self, instance_id: str) -> None:
@@ -418,6 +433,7 @@ class Core:
         self.z2m_log.forget(instance_id)
         self.collector_install.forget(instance_id)
         self.zerostack.forget(instance_id)
+        self.zha.forget(instance_id)
         self._transports.pop(instance_id, None)
         if instance_id in self._opened and self.services.connector is not None:
             await self.services.connector.close(instance_id)
@@ -443,8 +459,8 @@ class Core:
 
     def ingest_bridge(self, instance_id: str, message: InboundMessage) -> None:
         """Feed one Zigbee2MQTT message to the mirror and push what changed."""
-        mirror = self._bridges.get(instance_id)
-        if mirror is None:
+        mirror = self._inventories.get(instance_id)
+        if not isinstance(mirror, BridgeMirror):
             return
         # bridge/info, bridge/state and markers of other AZD installations.
         self.energy_scan.on_message(instance_id, mirror.base_topic, message)
@@ -518,6 +534,30 @@ class Core:
             except Exception:
                 _LOGGER.exception("update subscriber failed")
 
+    def _backend_status(self, instance: InstanceConfig) -> dict[str, Any]:
+        """Further status of a backend other than Zigbee2MQTT, under its own name."""
+        status = self.zha.status(instance.id)
+        return {} if status is None else {"zha": status}
+
+    @property
+    def storage_ready_event(self) -> asyncio.Event | None:
+        """Set once stored identities are restored; ``None`` before the start."""
+        return self._storage_ready
+
+    def declare_capability(self, instance_id: str, capability: Capability) -> None:
+        """What a backend can deliver at all: shown, but no event (nothing changed)."""
+        caps = self._capabilities.get(instance_id)
+        if caps is None:
+            return
+        found = next((c for c in caps.all() if c.name == capability.name), None)
+        if found is None or (found.state, found.reason) != (capability.state, capability.reason):
+            caps.update(capability)
+
+    def estimated_hops(self, instance_id: str, radius: int | None) -> int | None:
+        """Hops of a relayed frame from its remaining radius (assumed initial radius)."""
+        normalizer = self._normalizers.get(instance_id)
+        return None if normalizer is None else normalizer.hops_of(radius)
+
     def normalizer(self, instance_id: str) -> Normalizer | None:
         """Collector stream state of an instance (``None`` for an unknown instance)."""
         return self._normalizers.get(instance_id)
@@ -584,7 +624,7 @@ class Core:
         )
 
     def _device_entry(self, instance_id: str, ieee: str) -> dict[str, Any]:
-        return self._bridges[instance_id].list_entry(ieee, self._extras(instance_id, ieee))
+        return self._inventories[instance_id].list_entry(ieee, self._extras(instance_id, ieee))
 
     async def ingest(self, instance_id: str, message: InboundMessage) -> None:
         """Normalize one collector message and store and publish its results."""
@@ -670,6 +710,9 @@ class Core:
                     "id": instance.id,
                     "name": instance.name,
                     "base_topic": instance.base_topic,
+                    "backend": instance.backend.value,
+                    "features": sorted(FEATURES[instance.backend]),
+                    **self._backend_status(instance),
                     "transport": transport.kind.value if transport else None,
                     "connection": transport.state().to_dict() if transport else None,
                     "devices": len(self.identities.devices(instance.id)) - hidden,
@@ -775,7 +818,7 @@ class Core:
 
     async def _cmd_devices(self, params: Mapping[str, Any]) -> list[dict[str, Any]]:
         instance_id = text_param(params, "instance_id")
-        mirror = self._mirror(instance_id)
+        mirror = self.inventory(instance_id)
         # Union of the Zigbee2MQTT inventory and the devices the collector has seen.
         ieees = dict.fromkeys(mirror.devices)
         ieees.update(dict.fromkeys(key.ieee for key in self.identities.devices(instance_id)))
@@ -790,7 +833,7 @@ class Core:
         """Devices left out of lists and counts: Zigbee2MQTT does not list them and the
         setting ``outside_devices`` hides them. Empty until the inventory has arrived:
         before that every device would look like an unknown one."""
-        mirror = self._bridges.get(instance_id)
+        mirror = self._inventories.get(instance_id)
         if (
             self.diagnosis.settings.outside_devices != "hide"
             or mirror is None
@@ -799,24 +842,32 @@ class Core:
             return set()
         return {key.ieee for key in self.identities.devices(instance_id)} - set(mirror.devices)
 
-    def _mirror(self, instance_id: str) -> BridgeMirror:
+    def inventory(self, instance_id: str) -> NetworkInventory:
+        """Inventory of an instance, whatever its backend is."""
         instance = self._instance_or_404(instance_id)
-        mirror = self._bridges.get(instance_id)
-        if mirror is None:
-            mirror = self._bridges[instance_id] = BridgeMirror(instance_id, instance.base_topic)
-        return mirror
+        inventory = self._inventories.get(instance_id)
+        if inventory is None:
+            inventory = self._inventories[instance_id] = _new_inventory(instance)
+        return inventory
+
+    def has_feature(self, instance_id: str, feature: Feature) -> bool:
+        """Whether the backend of an instance offers ``feature`` at all."""
+        return feature in FEATURES[self._instance_or_404(instance_id).backend]
 
     def bridge_mirror(self, instance_id: str) -> BridgeMirror:
-        """Read-only Zigbee2MQTT mirror of an instance (for the export)."""
-        return self._mirror(instance_id)
+        """The inventory with its Zigbee2MQTT side (topics, names, readable properties)."""
+        mirror = self.inventory(instance_id)
+        if not isinstance(mirror, BridgeMirror):
+            raise ApiUnavailableError("only available with Zigbee2MQTT")
+        return mirror
 
     def _bridge_summary(self, instance_id: str) -> dict[str, Any] | None:
-        mirror = self._bridges.get(instance_id)
+        mirror = self._inventories.get(instance_id)
         return mirror.summary() if mirror is not None else None
 
-    def _device_params(self, params: Mapping[str, Any]) -> tuple[str, str, BridgeMirror]:
+    def _device_params(self, params: Mapping[str, Any]) -> tuple[str, str, NetworkInventory]:
         instance_id = text_param(params, "instance_id")
-        mirror = self._mirror(instance_id)
+        mirror = self.inventory(instance_id)
         ieee = optional_ieee(params)
         if ieee is None:
             raise ApiInputError("ieee is required")
@@ -830,7 +881,7 @@ class Core:
     async def _cmd_bridge_summary(self, params: Mapping[str, Any]) -> list[dict[str, Any]]:
         instance_id = optional_instance(self._config, params)
         ids = [instance_id] if instance_id else [i.id for i in self._config.instances]
-        return [{"instance_id": i, **self._mirror(i).summary()} for i in ids]
+        return [{"instance_id": i, **self.inventory(i).summary()} for i in ids]
 
     async def _cmd_device_get(self, params: Mapping[str, Any]) -> dict[str, Any]:
         instance_id, ieee, mirror = self._device_params(params)
@@ -845,13 +896,13 @@ class Core:
         return mirror.bindings(ieee)
 
     async def _cmd_binding_list(self, params: Mapping[str, Any]) -> list[dict[str, Any]]:
-        return self._mirror(text_param(params, "instance_id")).binding_list()
+        return self.inventory(text_param(params, "instance_id")).binding_list()
 
     async def _cmd_group_list(self, params: Mapping[str, Any]) -> list[dict[str, Any]]:
-        return self._mirror(text_param(params, "instance_id")).group_list()
+        return self.inventory(text_param(params, "instance_id")).group_list()
 
     async def _cmd_scene_list(self, params: Mapping[str, Any]) -> dict[str, Any]:
-        mirror = self._mirror(text_param(params, "instance_id"))
+        mirror = self.inventory(text_param(params, "instance_id"))
         return mirror.scene_list(optional_ieee(params))
 
     async def _cmd_events(self, params: Mapping[str, Any]) -> list[dict[str, Any]]:
@@ -1012,7 +1063,7 @@ class Core:
                     await self._disconnect(instance.id)
                     self._normalizers.pop(instance.id, None)
                     self._capabilities.pop(instance.id, None)
-                    self._bridges.pop(instance.id, None)
+                    self._inventories.pop(instance.id, None)
                     await self._apply_config(previous, persist=persist)
                     raise
 
@@ -1059,7 +1110,7 @@ class Core:
             self.infrastructure.monitor.forget(instance_id)
             self._normalizers.pop(instance_id, None)
             self._capabilities.pop(instance_id, None)
-            self._bridges.pop(instance_id, None)
+            self._inventories.pop(instance_id, None)
 
     async def instance_data(self, instance_id: str) -> InstanceData:
         """Rows and state file entries a removed instance left (see :mod:`.instance_data`)."""

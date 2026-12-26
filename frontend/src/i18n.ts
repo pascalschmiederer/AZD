@@ -33,19 +33,34 @@ export class Translator {
 
     readonly language: string;
     private readonly messages: Messages;
+    private readonly zhaTexts: boolean;
+    private zhaVariant: Translator | null = null;
 
-    constructor(language: string, messages: Messages) {
+    constructor(language: string, messages: Messages, zhaTexts = false) {
         this.language = language;
         this.messages = messages;
+        this.zhaTexts = zhaTexts;
         this.numbers = new Intl.NumberFormat(language, { maximumFractionDigits: 1 });
         this.dates = new Intl.DateTimeFormat(language, { dateStyle: "short", timeStyle: "medium" });
         this.relative = new Intl.RelativeTimeFormat(language, { numeric: "auto" });
     }
 
+    /**
+     * The same texts for an instance that reads ZHA: ``<key>@zha`` where the sentence
+     * differs, otherwise the text with the product name exchanged. Only the template is
+     * changed, never a value put into it (a device may be called "Zigbee2MQTT").
+     */
+    forZha(): Translator {
+        if (this.zhaTexts) return this;
+        this.zhaVariant ??= new Translator(this.language, this.messages, true);
+        return this.zhaVariant;
+    }
+
     /** Text of ``key`` with ``{name}`` placeholders filled in. */
     t(key: string, params: Record<string, string | number> = {}): string {
-        const template = this.messages[key];
+        let template = this.messages[key];
         if (template === undefined) return key;
+        if (this.zhaTexts) template = this.messages[`${key}@zha`] ?? template.replaceAll("Zigbee2MQTT", "ZHA");
         return template.replace(/\{(\w+)\}/g, (match, name: string) => (name in params ? String(params[name]) : match));
     }
 

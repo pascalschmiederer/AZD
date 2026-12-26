@@ -12,6 +12,7 @@ import type { LogLine, LogPage } from "../api/log-types.ts";
 import type { InstanceStatus } from "../api/types.ts";
 import { LOG_BOX_CSS, LogBox, logLineElement } from "../components/log-box.ts";
 import { SafeElement } from "../components/safe-element.ts";
+import { instancesWith } from "../context.ts";
 import { mdiArrowDown } from "../icons.ts";
 import { shared } from "../styles.ts";
 import { callErrorText } from "./actions.ts";
@@ -118,7 +119,7 @@ export class AzdLogView extends SafeElement {
     }
 
     private instances(): InstanceStatus[] {
-        return this.ctx.store.status.state.data?.instances ?? [];
+        return instancesWith(this.ctx, "backend_log");
     }
 
     private instanceId(): string {

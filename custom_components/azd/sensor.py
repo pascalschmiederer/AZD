@@ -10,7 +10,8 @@ fill the registry (Z. 387).
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from collections.abc import Iterable
+from dataclasses import dataclass, replace
 from typing import Any
 
 from homeassistant.components.sensor import (
@@ -26,7 +27,13 @@ from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from . import AzdConfigEntry
-from .azd_core.automation.values import CATEGORIES, NETWORK_STATES
+from .azd_core.automation.values import (
+    CATEGORIES,
+    CATEGORIES_WITHOUT_ANSWERS,
+    NETWORK_STATES,
+    NETWORK_STATES_WITHOUT_ANSWERS,
+)
+from .azd_core.backend import Feature
 from .entity import AzdEntity, network_device, zigbee_device
 from .hub import HUB_KEY
 from .values import AzdValues, entity_devices
@@ -99,21 +106,43 @@ ROUTER_SENSOR = AzdSensorDescription(
 )
 
 
+#: States of the enum sensors where the backend cannot measure answers.
+_WITHOUT_ANSWERS = {
+    "network_state": NETWORK_STATES_WITHOUT_ANSWERS,
+    "category": CATEGORIES_WITHOUT_ANSWERS,
+}
+
+
+def _offered(
+    descriptions: Iterable[AzdSensorDescription], answers: bool
+) -> list[AzdSensorDescription]:
+    """The descriptions with the states this backend can reach."""
+    if answers:
+        return list(descriptions)
+    return [
+        replace(d, options=list(_WITHOUT_ANSWERS[d.key])) if d.key in _WITHOUT_ANSWERS else d
+        for d in descriptions
+    ]
+
+
 async def async_setup_entry(
     hass: HomeAssistant, entry: AzdConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback
 ) -> None:
     """Network sensors and the sensors of the chosen devices."""
     values = hass.data[HUB_KEY].values[entry.entry_id]
     instance = entry.runtime_data
+    core = hass.data[HUB_KEY].core
+    answers = core.has_feature(instance, Feature.RESPONSE_TIMES)
     entities: list[AzdSensor] = [
         AzdSensor(values, d, "network", f"{instance}_{d.key}", network_device(entry))
-        for d in NETWORK_SENSORS
+        for d in _offered(NETWORK_SENSORS, answers)
     ]
     registry = dr.async_get(hass)
-    mirror = hass.data[HUB_KEY].core.bridge_mirror(instance)
+    mirror = core.inventory(instance)
+    device_sensors = _offered(DEVICE_SENSORS, answers)
     for ieee, info in entity_devices(entry).items():
         device = zigbee_device(registry, entry, ieee, mirror.name_of(ieee), info["name"])
-        descriptions = (*DEVICE_SENSORS, ROUTER_SENSOR) if info["router"] else DEVICE_SENSORS
+        descriptions = [*device_sensors, ROUTER_SENSOR] if info["router"] else device_sensors
         entities.extend(
             AzdSensor(values, d, ieee, f"{instance}_{ieee}_{d.key}", device) for d in descriptions
         )

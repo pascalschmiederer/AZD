@@ -33,6 +33,8 @@ class Category(StrEnum):
     WARNING = "warning"
     CRITICAL = "critical"
     INSUFFICIENT = "insufficient"
+    #: Nothing conspicuous, but the backend cannot measure answers at all.
+    LIMITED = "limited"
 
 
 class Level(StrEnum):
@@ -49,6 +51,7 @@ CATEGORY_ORDER = (
     Category.WARNING,
     Category.WATCH,
     Category.INSUFFICIENT,
+    Category.LIMITED,
     Category.OK,
 )
 
@@ -177,6 +180,8 @@ class DeviceInput:
     availability: tuple[str, int | None] | None = None
     #: Last sign of life (collector or Zigbee2MQTT ``last_seen``) or ``None``.
     last_seen: int | None = None
+    #: Who says so (``reference`` of the reason ``offline``).
+    availability_source: str = "z2m_availability"
     #: Time without a sign of life of a device with ``regularly_unpowered`` (its failures
     #: are already gone from ``metrics``): ``failed`` requests per outcome, ``open`` when
     #: they reach the end of the period, ``since`` the earliest known silence.
@@ -200,6 +205,9 @@ class DeviceInput:
     settling: Mapping[str, Any] | None = None
     #: Whether the period ends now (availability and missing reports need that).
     live: bool = True
+    #: Whether the backend can measure answers (``Feature.RESPONSE_TIMES``). Without
+    #: them a device is never ``ok``, at best ``limited``.
+    answers_measurable: bool = True
 
 
 @dataclass(slots=True)
@@ -826,7 +834,7 @@ def _availability(a: Assessment, eng: EngineSettings, now: int) -> None:
                 certainty="observed",
                 cause="availability",
                 values={"state": "offline", "since": at, "last_seen": last},
-                reference={"source": "z2m_availability"},
+                reference={"source": d.availability_source},
                 start=a.start,
                 end=a.end,
             )
@@ -1027,9 +1035,14 @@ def _category(a: Assessment) -> Category:
     for severity, category in _CATEGORY_BY_SEVERITY:
         if severity in severities:
             return category
-    if a.device.settling is not None or a.evidence < a.min_samples:
+    d = a.device
+    if d.settling is not None:
         return Category.INSUFFICIENT
-    return Category.OK
+    enough = a.evidence >= a.min_samples
+    if not d.answers_measurable:
+        known = enough or (d.availability is not None and d.availability[0] == "online")
+        return Category.LIMITED if known else Category.INSUFFICIENT
+    return Category.OK if enough else Category.INSUFFICIENT
 
 
 def _insufficient_reason(a: Assessment) -> dict[str, Any]:
@@ -1096,7 +1109,7 @@ def rate(a: Assessment, eng: EngineSettings, spans: Mapping[str, int | None]) ->
         reasons.insert(first, _insufficient_reason(a))
     shown = _shown_codes(reasons)
     d = a.device
-    return {
+    rating = {
         "ieee": d.ieee,
         "name": d.name,
         "role": d.role,
@@ -1118,6 +1131,9 @@ def rate(a: Assessment, eng: EngineSettings, spans: Mapping[str, int | None]) ->
         "start": a.start,
         "end": a.end,
     }
+    if not d.answers_measurable:
+        rating["answers_measurable"] = False
+    return rating
 
 
 def unpowered_router_reason(devices: int, start: int, end: int) -> dict[str, Any]:

@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import type { DeviceRating, Reason } from "../../src/api/diagnosis-types.ts";
+import { categoryChoices, type DeviceRating, type Reason } from "../../src/api/diagnosis-types.ts";
 import { Translator } from "../../src/i18n.ts";
 import { parentRoute, parsePath, routePath } from "../../src/router.ts";
 import {
@@ -48,6 +48,16 @@ test("without any rated device the verdict is 'noch keine Werte', never 'in Ordn
     assert.equal(verdict({ critical: 0, warning: 0, watch: 0, ok: 9, insufficient: 2 }), "ok");
     // One instance still loading: no sum, no number.
     assert.equal(addCounts([{ critical: 1, warning: 0, watch: 0, ok: 0, insufficient: 0 }, undefined]), null);
+    // A backend without measurable answers: never "Alles in Ordnung", also beside a full one.
+    const full = { critical: 0, warning: 0, watch: 0, ok: 9, insufficient: 2 };
+    const limited = { critical: 0, warning: 0, watch: 0, ok: 0, insufficient: 1, limited: 4 };
+    assert.equal(verdict(limited), "limited");
+    assert.deepEqual(addCounts([full, limited]), { ...full, insufficient: 3, limited: 4 });
+    assert.equal(verdict(addCounts([full, limited])), "limited");
+    assert.equal("limited" in (addCounts([full]) ?? {}), false);
+    const all = ["critical", "warning", "watch", "insufficient", "ok"];
+    assert.deepEqual(categoryChoices([{}, { features: ["response_times"] }]), all);
+    assert.ok(categoryChoices([{ features: ["response_times"] }, { features: [] }]).includes("limited"));
 });
 
 test("the cause sentence names values, duration and period; the detail panel adds the limit (A7.20, T-046)", () => {

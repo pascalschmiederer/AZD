@@ -147,6 +147,8 @@ CHECKS: dict[str, Callable[[], None]] = {
     ),
     # Checked in test_coordinator_board_instruction (needs Home Assistant).
     "coord.host.not_configured": lambda: None,
+    # Checked in test_zha_option_instruction.
+    "zha.basic_hint": lambda: None,
 }
 #: The system view must carry what the texts above promise there.
 SYSTEM_PROMISES = _system_has("renderBackground", "zerostack/check")
@@ -175,6 +177,19 @@ def test_every_instruction_leads_somewhere() -> None:
         except AssertionError as err:
             raise AssertionError(f"{key}: {err}") from err
     SYSTEM_PROMISES()
+
+
+def test_zha_option_instruction() -> None:
+    """Gear of the entry → "ZHA diagnosis": the options menu and its field say the same.
+    ``test_zha.py`` opens that step."""
+    texts, ha = _panel_texts(), _ha_texts()
+    for lang, gear in (("de", "Zahnrad (Konfigurieren)"), ("en", "gear (Configure)")):
+        hint = texts[lang]["zha.basic_hint"]
+        assert f"{gear} → {ha[lang]['options.step.init.menu_options.zha']}." in hint
+        assert (
+            ha[lang]["options.step.zha.data.zha_extended"].casefold()
+            == texts[lang]["zha.extended"].casefold()
+        )
 
 
 async def test_coordinator_board_instruction(hass: HomeAssistant, mqtt: Any) -> None:

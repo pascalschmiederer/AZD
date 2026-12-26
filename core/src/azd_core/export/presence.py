@@ -11,7 +11,7 @@ clusters of the inventory; it errs on the side of removing (docs/EXPORTFORMAT.md
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from typing import Any
 
 #: Words in the model description of Zigbee2MQTT that mark such a device.
@@ -53,6 +53,64 @@ def is_switching(device: Mapping[str, Any] | None) -> bool:
         _SWITCHING_CLUSTERS.intersection(endpoint.get("input") or [])
         for endpoint in device.get("endpoints") or []
     )
+
+
+#: Clusters of an end device whose reports follow a measured value or the device itself,
+#: not a person.
+_HARMLESS_CLUSTERS = frozenset(
+    {
+        "genBasic",
+        "genPowerCfg",
+        "genDeviceTempCfg",
+        "genIdentify",
+        "genGroups",
+        "genTime",
+        "genOta",
+        "genPollCtrl",
+        "hvacThermostat",
+        "hvacFanCtrl",
+        "hvacUserInterfaceCfg",
+        "msIlluminanceMeasurement",
+        "msTemperatureMeasurement",
+        "msPressureMeasurement",
+        "msRelativeHumidity",
+        "msSoilMoisture",
+        "msCO2",
+        "pm25Measurement",
+        "seMetering",
+        "haElectricalMeasurement",
+        "haDiagnostic",
+        "touchlink",
+    }
+)
+#: Profile tokens of motion sensors and contacts (from the entities of the host).
+_PRESENCE_TOKENS = frozenset({"motion", "open_close"})
+#: Tuya's own cluster carries anything, also presence radars.
+_TUYA = "0xef00"
+
+
+def is_presence_sensitive_by_clusters(
+    device: Mapping[str, Any] | None, tokens: Collection[str]
+) -> bool:
+    """Like :func:`is_presence_sensitive` for a backend without model descriptions (ZHA).
+
+    There a contact may look like a switch or use a cluster of its maker only. So an end
+    device keeps its timing only if every cluster is known to be harmless, and a device
+    without clusters (basic level) never does.
+    """
+    if device is None or is_presence_sensitive({**device, "description": device.get("model")}):
+        return True
+    if _PRESENCE_TOKENS.intersection(tokens):
+        return True
+    inputs = {c for e in device.get("endpoints") or () for c in e.get("input") or ()}
+    if not inputs or _TUYA in inputs:
+        return True
+    if device.get("type") == "Router":
+        # A lamp may add clusters of its maker; without a switching cluster nobody knows
+        # what such a cluster reports.
+        unknown = any(c.startswith("0x") for c in inputs)
+        return unknown and not _SWITCHING_CLUSTERS & inputs
+    return not inputs <= _HARMLESS_CLUSTERS
 
 
 def is_presence_sensitive(device: Mapping[str, Any] | None) -> bool:

@@ -5,15 +5,18 @@
 import type { Category, Counts, DeviceRating, ProfileInfo, Reason } from "../api/diagnosis-types.ts";
 import type { Translator } from "../i18n.ts";
 
-export type Verdict = "none" | "attention" | "watch" | "ok";
+export type Verdict = "none" | "attention" | "watch" | "limited" | "ok";
 
 /** Head of the diagnosis: without any rated device there are "noch keine Werte". */
 export function verdict(counts: Counts | null | undefined): Verdict {
     if (!counts) return "none";
-    const rated = counts.critical + counts.warning + counts.watch + counts.ok;
+    const limited = counts.limited ?? 0;
+    const rated = counts.critical + counts.warning + counts.watch + limited + counts.ok;
     if (rated === 0) return "none";
     if (counts.critical + counts.warning > 0) return "attention";
     if (counts.watch > 0) return "watch";
+    // "Everything fine" would claim answers nobody has measured.
+    if (limited > 0) return "limited";
     return "ok";
 }
 
@@ -21,18 +24,22 @@ export function verdict(counts: Counts | null | undefined): Verdict {
 export function addCounts(list: Array<Counts | null | undefined>): Counts | null {
     if (list.length === 0 || list.some((c) => !c)) return null;
     const total: Counts = { critical: 0, warning: 0, watch: 0, insufficient: 0, ok: 0 };
-    for (const counts of list as Counts[])
-        for (const key of Object.keys(total) as Category[]) total[key] += counts[key];
+    for (const counts of list as Counts[]) {
+        for (const key of ["critical", "warning", "watch", "insufficient", "ok"] as const) total[key] += counts[key];
+        if (counts.limited !== undefined) total.limited = (total.limited ?? 0) + counts.limited;
+    }
     return total;
 }
 
 /** Tone of the category chip; the text always names the category as well (not colour only). */
 export function categoryTone(category: Category): string {
-    return { critical: "bad", warning: "warn", watch: "watch", insufficient: "unknown", ok: "ok" }[category];
+    return { critical: "bad", warning: "warn", watch: "watch", insufficient: "unknown", limited: "unknown", ok: "ok" }[
+        category
+    ];
 }
 
 /** Groups of the list, most urgent first. */
-export type Group = "attention" | "watch" | "insufficient" | "ok";
+export type Group = "attention" | "watch" | "insufficient" | "limited" | "ok";
 export function groupOf(category: Category): Group {
     if (category === "critical" || category === "warning") return "attention";
     return category;

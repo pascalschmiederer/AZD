@@ -20,7 +20,7 @@ import type { InstanceStatus, TaskInfo, TaskList } from "../api/types.ts";
 import { followLink } from "../components/links.ts";
 import { SafeElement } from "../components/safe-element.ts";
 import { facts } from "../components/ui.ts";
-import { type AppContext, chosenInstances } from "../context.ts";
+import { type AppContext, chosenInstances, contextFor, isZha } from "../context.ts";
 import { mdiAlertCircle, mdiCheckCircle, mdiChip, mdiHelpCircleOutline, mdiRefresh } from "../icons.ts";
 import { type Route, routePath } from "../router.ts";
 import { shared } from "../styles.ts";
@@ -145,6 +145,16 @@ export class AzdCoordinator extends SafeElement {
         const instances = chosenInstances(this.ctx);
         if (instances.length === 0) return html`<p class="muted empty">${i18n.t("devices.no_instances")}</p>`;
         const many = instances.length > 1;
+        if (many && instances.some(isZha)) {
+            // Each network with the words of its own source.
+            return html`${instances.map(
+                (i) => html`<h2>${i.name}</h2>
+                    <azd-coordinator
+                        .ctx=${Object.create(contextFor(this.ctx, i), { instanceId: { value: i.id } }) as AppContext}
+                        .rev=${this.rev}
+                    ></azd-coordinator>`,
+            )}`;
+        }
         return html`${instances.map((instance) => this.renderInstance(instance, many))}
             ${this.problem ? html`<p class="error-box" role="alert">${this.problem}</p>` : nothing}`;
     }
@@ -159,18 +169,32 @@ export class AzdCoordinator extends SafeElement {
             ${path.data?.incidents.length ? this.renderIncidents(path.data.incidents, instance) : nothing}
             <div class="grid">
                 <azd-card .heading=${i18n.t("coord.path.title")} class=${path.stale ? "stale" : ""}>
-                    ${path.data ? this.renderPath(path.data) : this.waiting(path.error?.code)}
+                    ${
+                        isZha(instance)
+                            ? html`<p class="muted" data-no-path>${i18n.t("coord.path.zha")}</p>`
+                            : path.data
+                              ? this.renderPath(path.data)
+                              : this.waiting(path.error?.code)
+                    }
                 </azd-card>
                 <azd-card .heading=${i18n.t("coord.title")} class=${info.stale ? "stale" : ""}>
                     ${info.data ? this.renderInfo(info.data, instance) : this.waiting(info.error?.code)}
                 </azd-card>
                 ${info.data?.host_card ? this.renderHostCard(info.data.host_card) : nothing}
-                ${this.ctx.platform.canWrite ? this.renderHealth(instance) : nothing}
-                <azd-card .heading=${i18n.t("coord.check.title")}>
-                    ${this.renderCheck(instance, info.data?.coordinator_check ?? null)}
-                </azd-card>
+                ${this.ctx.platform.canWrite && !isZha(instance) ? this.renderHealth(instance) : nothing}
+                ${
+                    isZha(instance)
+                        ? nothing
+                        : html`<azd-card .heading=${i18n.t("coord.check.title")}>
+                              ${this.renderCheck(instance, info.data?.coordinator_check ?? null)}
+                          </azd-card>`
+                }
             </div>
-            <azd-firmware-compare .ctx=${this.ctx} .rev=${this.rev} .instance=${instance}></azd-firmware-compare>
+            ${
+                isZha(instance)
+                    ? nothing
+                    : html`<azd-firmware-compare .ctx=${this.ctx} .rev=${this.rev} .instance=${instance}></azd-firmware-compare>`
+            }
         `;
     }
 
@@ -268,9 +292,11 @@ export class AzdCoordinator extends SafeElement {
         const n = info.network;
         const hex = (v: number | null) => (v === null ? null : `0x${v.toString(16).padStart(4, "0").toUpperCase()}`);
         const firmware = [c.firmware_release, c.firmware_revision].filter(Boolean).join(" · ");
-        const mode = info.mode.connection
-            ? `${info.mode.adapter ?? i18n.t("coord.unknown")} · ${i18n.t(`coord.connection.${info.mode.connection}`)}`
-            : null;
+        const mode = isZha(instance)
+            ? info.mode.adapter
+            : info.mode.connection
+              ? `${info.mode.adapter ?? i18n.t("coord.unknown")} · ${i18n.t(`coord.connection.${info.mode.connection}`)}`
+              : null;
         const state = info.state.state;
         const tone = state === "ok" ? "ok" : state === "unresponsive" ? "bad" : "unknown";
         return html`
@@ -292,20 +318,24 @@ export class AzdCoordinator extends SafeElement {
                 ).map(([key, value]) => [i18n.t(`coord.${key}`), this.unknown(value)] as const),
                 [
                     i18n.t("coord.versions"),
-                    i18n.t("coord.versions.value", {
-                        z2m: this.unknown(info.z2m_version),
-                        herdsman: this.unknown(info.herdsman_version),
-                    }),
+                    isZha(instance)
+                        ? `ZHA ${this.unknown(instance.zha?.version)}`
+                        : i18n.t("coord.versions.value", {
+                              z2m: this.unknown(info.z2m_version),
+                              herdsman: this.unknown(info.herdsman_version),
+                          }),
                 ],
-                [
-                    i18n.t("coord.zerostack"),
-                    info.zerostack ? i18n.t(`coord.zerostack.${info.zerostack}`) : i18n.t("coord.zerostack.none"),
-                ],
+                isZha(instance)
+                    ? null
+                    : [
+                          i18n.t("coord.zerostack"),
+                          info.zerostack ? i18n.t(`coord.zerostack.${info.zerostack}`) : i18n.t("coord.zerostack.none"),
+                      ],
             ])}
             <p class="muted small">
                 ${info.received_at ? i18n.t("coord.received", { time: i18n.dateTime(info.received_at) }) : i18n.t("coord.no_info")}
             </p>
-            ${this.ctx.platform.canWrite ? this.renderHealthCheck(instance, info.health_check) : nothing}
+            ${this.ctx.platform.canWrite && !isZha(instance) ? this.renderHealthCheck(instance, info.health_check) : nothing}
         `;
     }
 

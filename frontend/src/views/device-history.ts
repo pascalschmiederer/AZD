@@ -4,8 +4,9 @@
 // them. Nothing is sent.
 
 import { css, html, nothing, type TemplateResult } from "lit";
-import type { DeviceHistory, HistoryEntry, TestEntry } from "../api/device-history-types.ts";
+import type { DeviceHistory, HistoryEntry, TablesChangedEntry, TestEntry } from "../api/device-history-types.ts";
 import type { MetricPeriod } from "../api/metrics-types.ts";
+import type { RouteNode } from "../api/routing-types.ts";
 import { appLink } from "../components/links.ts";
 import { SafeElement } from "../components/safe-element.ts";
 import { shared } from "../styles.ts";
@@ -23,6 +24,8 @@ interface Line {
     text: string;
     tone: Tone;
     link?: TemplateResult;
+    /** Small print below the text, such as where the entry comes from. */
+    note?: string;
     suspected?: boolean;
 }
 
@@ -141,6 +144,7 @@ export class AzdDeviceHistory extends SafeElement {
                     <div class=${line.suspected ? "suspected" : ""}>
                         ${line.text}${line.suspected ? ` ${i18n.t("diag.suspected")}` : ""}
                     </div>
+                    ${line.note ? html`<div class="muted small">${line.note}</div>` : nothing}
                     ${line.link ? html`<div class="small">${line.link}</div>` : nothing}
                 </div>
             </div>
@@ -199,7 +203,10 @@ export class AzdDeviceHistory extends SafeElement {
                           })
                         : i18n.t("history.parent.first_text", { to: nodeName(i18n, e.parent) }),
                     tone: "unknown",
+                    note: e.sources.every((s) => s === "neighbor_table") ? i18n.t("history.tables.time") : undefined,
                 };
+            case "tables_changed":
+                return this.tablesLine(e);
             case "joined":
                 return {
                     title: i18n.t("history.joined.title"),
@@ -209,6 +216,29 @@ export class AzdDeviceHistory extends SafeElement {
             case "test":
                 return this.testLine(e);
         }
+    }
+
+    private tablesLine(e: TablesChangedEntry): Line {
+        const { i18n } = this.ctx;
+        const names = (nodes: RouteNode[]) => nodes.map((n) => nodeName(i18n, n)).join(", ");
+        const parts = [
+            e.added.length ? i18n.t("history.tables.added", { names: names(e.added) }) : "",
+            e.removed.length ? i18n.t("history.tables.removed", { names: names(e.removed) }) : "",
+            ...e.routes.map((r) =>
+                i18n.t("history.tables.route", {
+                    to: nodeName(i18n, r.destination),
+                    before: nodeName(i18n, r.from),
+                    now: nodeName(i18n, r.to),
+                }),
+            ),
+        ].filter(Boolean);
+        const text = parts.join(" · ");
+        return {
+            title: i18n.t(e.added.length || e.removed.length ? "history.tables.neighbors" : "history.tables.routing"),
+            text: text.charAt(0).toLocaleUpperCase() + text.slice(1),
+            tone: "unknown",
+            note: i18n.t("history.tables.time"),
+        };
     }
 
     private testLine(e: TestEntry): Line {

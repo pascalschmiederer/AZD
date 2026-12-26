@@ -447,7 +447,7 @@ class FirmwareService:
         return changes, None
 
     def _coordinator(self, instance_id: str) -> str | None:
-        info = self.core.bridge_mirror(instance_id).info or {}
+        info = self.core.inventory(instance_id).info or {}
         coordinator = info.get("coordinator") or {}
         ieee = coordinator.get("ieee") if isinstance(coordinator, Mapping) else None
         return ieee if isinstance(ieee, str) else None

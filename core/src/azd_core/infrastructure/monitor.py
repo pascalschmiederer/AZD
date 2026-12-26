@@ -15,6 +15,7 @@ kind                       event type                     condition
                                                           collector batch while Z2M online
 ``z2m_offline``            ``communication_interrupted``  ``bridge/state`` offline (not
                                                           planned by an energy scan)
+``zha_offline``            ``communication_interrupted``  ZHA is not running
 ``coordinator_unresponsive`` ``infrastructure_problem``   :func:`.rules.coordinator_hang`
 ``mass_outage``            ``mass_outage``                :func:`.rules.mass_outage`
 ``host_transport``         ``infrastructure_problem``     :func:`.rules.host_transport`
@@ -56,7 +57,7 @@ from .samples import SampleWindow
 from .settings import SAMPLE_MAX_AGE_MIN, InfraSettings, effective
 
 if TYPE_CHECKING:
-    from ..bridge import BridgeMirror
+    from ..inventory import NetworkInventory
     from ..runtime import Core
 
 _LOGGER = logging.getLogger(__name__)
@@ -99,7 +100,7 @@ OPENING_EVENTS = frozenset(
     }
 )
 #: Kinds that make every device of the instance unrateable while open.
-FULL_KINDS = ("capture_disturbed", "z2m_offline", "coordinator_unresponsive")
+FULL_KINDS = ("capture_disturbed", "z2m_offline", "zha_offline", "coordinator_unresponsive")
 #: Reasons a host/transport problem and a busy Zigbee2MQTT take away.
 HOST_SUPPRESS = ("failing", "unreliable")
 BUSY_SUPPRESS = ("held_back",)
@@ -120,6 +121,7 @@ _FRAME_KINDS = frozenset(
 _KIND_TYPE = {
     "capture_disturbed": EventType.CAPTURE_DISTURBED,
     "z2m_offline": EventType.COMMUNICATION_INTERRUPTED,
+    "zha_offline": EventType.COMMUNICATION_INTERRUPTED,
     "coordinator_unresponsive": EventType.INFRASTRUCTURE_PROBLEM,
     "mass_outage": EventType.MASS_OUTAGE,
     "host_transport": EventType.INFRASTRUCTURE_PROBLEM,
@@ -128,6 +130,7 @@ _KIND_TYPE = {
 _KIND_CERTAINTY = {
     "capture_disturbed": Certainty.OBSERVED,
     "z2m_offline": Certainty.OBSERVED,
+    "zha_offline": Certainty.OBSERVED,
     "coordinator_unresponsive": Certainty.SUSPECTED,
     "mass_outage": Certainty.OBSERVED,
     "host_transport": Certainty.SUSPECTED,
@@ -135,6 +138,7 @@ _KIND_CERTAINTY = {
 _SUMMARY = {
     "capture_disturbed": "AZD's capture is disturbed ({cause}); this is no device outage.",
     "z2m_offline": "Zigbee2MQTT is not reachable (bridge/state offline).",
+    "zha_offline": "ZHA is not running.",
     "coordinator_unresponsive": (
         "The coordinator seems to hang although it is reachable: sends fail and hardly "
         "any frames arrive."
@@ -145,6 +149,9 @@ _SUMMARY = {
         "integration, not to devices."
     ),
 }
+
+
+_OFFLINE_CAUSE = {"z2m_offline": "bridge_state_offline", "zha_offline": "zha_not_running"}
 
 
 @dataclass(slots=True)
@@ -408,21 +415,24 @@ class InfrastructureMonitor:
                 # Z2M sends it every few minutes: the views show it fresh.
                 self.core.push_update_infra(instance_id)
         elif topic == f"{base_topic}/bridge/state":
-            if not message.retained and self.core.bridge_mirror(instance_id).state == "online":
+            if not message.retained and self.core.inventory(instance_id).state == "online":
                 st.bridge_online_at = received
         elif topic.endswith("/availability") and topic.startswith(base_topic + "/"):
             name = topic[len(base_topic) + 1 : -len("/availability")]
             mirror = self.core.bridge_mirror(instance_id)
             ieee = mirror.ieee_for_name(name)
             if ieee is not None:
-                self._on_availability(st, ieee, mirror.availability(ieee), message, received)
+                found = mirror.availability(ieee)
+                self._on_availability(
+                    st, ieee, found[0] if found else None, message.retained, received
+                )
 
     def _on_availability(
         self,
         st: InstanceState,
         ieee: str,
-        found: tuple[str, int] | None,
-        message: InboundMessage,
+        state: str | None,
+        retained: bool,
         received: int,
     ) -> None:
         """Track availability; only a live change online -> offline counts.
@@ -432,7 +442,6 @@ class InfrastructureMonitor:
         came online are no new outage either (measurement 1).
         """
         before = st.availability.get(ieee)
-        state = found[0] if found is not None else None
         if state is None:
             st.availability.pop(ieee, None)
         elif ieee in st.availability or len(st.availability) < MAX_OFFLINE:
@@ -444,7 +453,7 @@ class InfrastructureMonitor:
             st.bridge_online_at is not None and received - st.bridge_online_at < RESTART_GRACE_MS
         )
         if (
-            message.retained
+            retained
             or before != "online"
             or restarted
             or ieee in st.offline_since
@@ -452,6 +461,58 @@ class InfrastructureMonitor:
         ):
             return
         st.offline_since[ieee] = received
+
+    # -- input of a backend without MQTT ------------------------------------------------
+
+    def on_backend_info(
+        self, instance_id: str, info: Mapping[str, Any], adapter: str | None, now: int
+    ) -> None:
+        """Network and coordinator facts, in the form of :func:`.coordinator.parse_info`."""
+        st = self.state(instance_id)
+        coordinator, network = info["coordinator"], info["network"]
+        st.info, st.info_at = (
+            {
+                "z2m_version": None,
+                "herdsman_version": None,
+                "coordinator": {
+                    "type": coordinator["type"],
+                    "ieee": coordinator["ieee"],
+                    "firmware_revision": coordinator["revision"],
+                    "firmware_release": None,
+                    "product": None,
+                    "transport_rev": None,
+                    "ezsp_version": None,
+                },
+                "network": dict(network),
+                "mode": {"adapter": adapter, "connection": None},
+                "zerostack": None,
+                "active_timeout_s": None,
+                "debounce": {"all": False, "devices": [], "except": []},
+            },
+            now,
+        )
+
+    def on_backend_state(self, instance_id: str, before: str | None, state: str, now: int) -> None:
+        """The backend went online or offline."""
+        st = self.state(instance_id)
+        if state == "offline":
+            # A reload takes seconds, less than one evaluation: remember it for the event.
+            st.bridge_state = state
+        elif before is not None and before != state:
+            st.bridge_online_at = now
+
+    def on_backend_availability(
+        self, instance_id: str, ieee: str, state: str | None, now: int, *, first: bool
+    ) -> None:
+        """Availability of a device; the first one after a start is no change."""
+        self._on_availability(self.state(instance_id), ieee, state, first, now)
+
+    def on_backend_frames(self, instance_id: str, observations: Sequence[Observation]) -> None:
+        """Received frames, for the state of the coordinator."""
+        st = self.state(instance_id)
+        for _ieee, at in {(o.device.ieee, o.at) for o in observations if o.kind in _FRAME_KINDS}:
+            st.buckets.setdefault(minute_of(at), MinuteBucket()).frames += 1
+            st.last_frame_at = max(at, st.last_frame_at or at)
 
     def on_events(self, instance_id: str, events: list[DiagnosticEvent]) -> list[DiagnosticEvent]:
         """Give collector events the correlation id of their disturbance group."""
@@ -526,7 +587,7 @@ class InfrastructureMonitor:
         now = self._now() if now is None else now
         s = self.settings
         st = self.state(instance_id)
-        mirror = self.core.bridge_mirror(instance_id)
+        mirror = self.core.inventory(instance_id)
         planned = self._planned(instance_id)
         events: list[DiagnosticEvent] = []
         connected = self._check_transport(instance_id, st, now, events)
@@ -584,7 +645,7 @@ class InfrastructureMonitor:
         self,
         instance_id: str,
         st: InstanceState,
-        mirror: BridgeMirror,
+        mirror: NetworkInventory,
         planned: bool,
         now: int,
         events: list[DiagnosticEvent],
@@ -599,7 +660,9 @@ class InfrastructureMonitor:
             # After a restart the collector needs time for its first batch.
             st.quiet_reference = mirror.state_at or now
             if not planned:
-                events.append(self._restarted(instance_id, mirror.state_at or now))
+                events.append(
+                    self._restarted(instance_id, mirror.state_at or now, mirror.offline_kind)
+                )
         st.bridge_state = mirror.state
 
     def _capture_cause(
@@ -607,7 +670,7 @@ class InfrastructureMonitor:
         instance_id: str,
         s: InfraSettings,
         st: InstanceState,
-        mirror: BridgeMirror,
+        mirror: NetworkInventory,
         planned: bool,
         connected: bool | None,
         now: int,
@@ -632,7 +695,7 @@ class InfrastructureMonitor:
         instance_id: str,
         s: InfraSettings,
         st: InstanceState,
-        mirror: BridgeMirror,
+        mirror: NetworkInventory,
         planned: bool,
         connected: bool | None,
         now: int,
@@ -655,12 +718,12 @@ class InfrastructureMonitor:
         z2m_down = mirror.state == "offline" and not planned and connected is not False
         changed |= self._set(
             instance_id,
-            "z2m_offline",
+            mirror.offline_kind,
             z2m_down,
             now,
             events,
             start=mirror.state_at,
-            details={"cause": "bridge_state_offline"},
+            details={"cause": _OFFLINE_CAUSE[mirror.offline_kind]},
             immediate=True,
         )
         # Coordinator hangs although reachable.
@@ -683,7 +746,7 @@ class InfrastructureMonitor:
         instance_id: str,
         s: InfraSettings,
         st: InstanceState,
-        mirror: BridgeMirror,
+        mirror: NetworkInventory,
         now: int,
         events: list[DiagnosticEvent],
     ) -> bool:
@@ -863,8 +926,18 @@ class InfrastructureMonitor:
             correlation_id=corr,
         )
 
-    def _restarted(self, instance_id: str, at: int) -> DiagnosticEvent:
+    def _restarted(self, instance_id: str, at: int, offline_kind: str) -> DiagnosticEvent:
         corr = self._signal(instance_id, at, opening=True)
+        if offline_kind == "zha_offline":
+            return DiagnosticEvent(
+                instance_id=instance_id,
+                type=EventType.ZHA_RESTARTED,
+                at=at,
+                certainty=Certainty.OBSERVED,
+                summary="ZHA is running again.",
+                details={"cause": "zha_running"},
+                correlation_id=corr,
+            )
         return DiagnosticEvent(
             instance_id=instance_id,
             type=EventType.Z2M_RESTARTED,
@@ -995,8 +1068,8 @@ class InfrastructureMonitor:
             disturbed = None
             if name == "mqtt" and mqtt_down:
                 disturbed = "mqtt_disconnected"
-            elif name == "z2m" and self.core.bridge_mirror(instance_id).state == "offline":
-                disturbed = "z2m_offline"
+            elif name == "z2m" and self.core.inventory(instance_id).state == "offline":
+                disturbed = self.core.inventory(instance_id).offline_kind
             segments.append(
                 rules.segment(
                     name,
@@ -1029,12 +1102,12 @@ class InfrastructureMonitor:
         last = normalizer.stats.last_batch_at if normalizer is not None else None
         installed_at = st.collector_installed_at
         transport = self.core.transport_for(instance_id)
-        mirror = self.core.bridge_mirror(instance_id)
+        mirror = self.core.inventory(instance_id)
         cause = None
         if transport is not None and not transport.state().connected:
             cause = "broker_disconnected"
         elif mirror.state == "offline":
-            cause = "z2m_offline"
+            cause = mirror.offline_kind
         if last is not None and now - last < s.capture_silence_s * 1000:
             state = "receiving"
         elif last is not None:
@@ -1056,12 +1129,12 @@ class InfrastructureMonitor:
     def coordinator_state(self, instance_id: str) -> dict[str, Any]:
         """Availability of the coordinator as far as known."""
         st = self.state(instance_id)
-        mirror = self.core.bridge_mirror(instance_id)
+        mirror = self.core.inventory(instance_id)
         if "coordinator_unresponsive" in st.incidents:
             state = "unresponsive"
         elif mirror.state == "offline":
             state = "unknown"
-            reason: str | None = "z2m_offline"
+            reason: str | None = mirror.offline_kind
         elif "capture_disturbed" in st.incidents:
             state, reason = "unknown", "capture_disturbed"
         else:
@@ -1093,7 +1166,7 @@ class InfrastructureMonitor:
         stats = normalizer.stats if normalizer is not None else None
         transport = core.transport_for(instance_id)
         tstate = transport.state() if transport is not None else None
-        mirror = core.bridge_mirror(instance_id)
+        mirror = core.inventory(instance_id)
         info = st.info or {}
         minute = minute_of(now)
         recent = [st.messages.get(m, 0) for m in range(minute - 5, minute)]

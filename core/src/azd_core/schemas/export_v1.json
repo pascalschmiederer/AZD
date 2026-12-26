@@ -47,6 +47,8 @@
       "properties": {
         "id": {"const": "N-001"},
         "zigbee2mqtt_version": {"$ref": "#/$defs/optToken"},
+        "backend": {"const": "zha"},
+        "backend_version": {"$ref": "#/$defs/optToken"},
         "coordinator": {
           "type": "object",
           "additionalProperties": false,
@@ -217,7 +219,7 @@
         "required": ["id", "type", "at", "certainty", "summary", "devices", "details", "correlation_id"],
         "properties": {
           "id": {"$ref": "#/$defs/eventId"},
-          "type": {"enum": ["data_gap", "collector_restarted", "address_changed", "capability_changed", "recording_stopped", "coordinator_reset", "transport_failure", "stack_status", "rating_changed", "pairing_failed", "planned_interruption", "recovery_action", "infrastructure_problem", "mass_outage", "capture_disturbed", "communication_interrupted", "z2m_restarted", "stabilized", "test_failed", "firmware_changed"]},
+          "type": {"enum": ["data_gap", "collector_restarted", "address_changed", "capability_changed", "recording_stopped", "coordinator_reset", "transport_failure", "stack_status", "rating_changed", "pairing_failed", "planned_interruption", "recovery_action", "infrastructure_problem", "mass_outage", "capture_disturbed", "communication_interrupted", "z2m_restarted", "zha_restarted", "stabilized", "test_failed", "firmware_changed"]},
           "at": {"type": "integer"},
           "certainty": {"enum": ["observed", "suspected"]},
           "summary": {"type": "string"},
@@ -276,9 +278,9 @@
               "restored": {"type": "boolean"},
               "recovered": {"type": "boolean"},
               "duration_ms": {"type": ["integer", "null"], "minimum": 0},
-              "kind": {"enum": ["capture_disturbed", "z2m_offline", "coordinator_unresponsive", "mass_outage", "host_transport", null]},
+              "kind": {"enum": ["capture_disturbed", "z2m_offline", "zha_offline", "coordinator_unresponsive", "mass_outage", "host_transport", null]},
               "phase": {"enum": ["start", "end", null]},
-              "cause": {"enum": ["broker_disconnected", "no_collector_batch", "bridge_state_offline", "bridge_state_online", null]},
+              "cause": {"enum": ["broker_disconnected", "no_collector_batch", "bridge_state_offline", "bridge_state_online", "zha_not_running", "zha_running", null]},
               "last_batch_at": {"type": "integer"},
               "first_offline": {"type": "integer"},
               "sends": {"type": "integer"},

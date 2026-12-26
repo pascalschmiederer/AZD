@@ -25,6 +25,7 @@ import {
     mdiAlert,
     mdiAlertCircle,
     mdiCheckCircle,
+    mdiCheckCircleOutline,
     mdiClose,
     mdiDevices,
     mdiEyeOutline,
@@ -64,13 +65,14 @@ const OPEN_LEVELS: Partial<Record<string, "warning" | "critical">> = {
     "open-warning": "warning",
     "open-critical": "critical",
 };
-const GROUPS: Group[] = ["attention", "watch", "insufficient", "ok"];
+const GROUPS: Group[] = ["attention", "watch", "insufficient", "limited", "ok"];
 
 const CATEGORY_ICONS: Record<Category, string> = {
     critical: mdiAlertCircle,
     warning: mdiAlert,
     watch: mdiEyeOutline,
     insufficient: mdiHelpCircleOutline,
+    limited: mdiCheckCircleOutline,
     ok: mdiCheckCircle,
 };
 
@@ -430,6 +432,7 @@ export class AzdDiagnosis extends SafeElement {
         const icon = {
             attention: mdiAlertCircle,
             watch: mdiEyeOutline,
+            limited: mdiCheckCircleOutline,
             ok: mdiCheckCircle,
             none: mdiHelpCircleOutline,
         }[v];
@@ -448,7 +451,10 @@ export class AzdDiagnosis extends SafeElement {
                     watch: i18n.number(counts?.watch ?? 0),
                     ok: i18n.number(counts?.ok ?? 0),
                     insufficient: i18n.number(counts?.insufficient ?? 0),
-                });
+                }) +
+                (counts?.limited
+                    ? ` · ${i18n.t("diag.verdict.line_limited", { limited: i18n.number(counts.limited) })}`
+                    : "");
         return html`<div class="head">
             <div class="verdict" aria-busy=${loading ? "true" : "false"}>
                 <azd-icon class=${ready ? v : "none"} .path=${icon}></azd-icon>

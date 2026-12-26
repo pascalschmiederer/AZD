@@ -12,6 +12,7 @@ from homeassistant.const import EVENT_HOMEASSISTANT_STOP
 from homeassistant.core import CoreState, HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import issue_registry as ir
+from homeassistant.setup import async_setup_component
 from pytest_homeassistant.common import async_fire_mqtt_message
 
 from custom_components.azd.azd_core.model import CapabilityState
@@ -61,6 +62,23 @@ async def _until(hass: HomeAssistant, check: Callable[[], bool], timeout_s: floa
     while not check() and asyncio.get_running_loop().time() < deadline:
         await asyncio.sleep(0.01)
         await hass.async_block_till_done()
+
+
+async def test_azd_loads_without_the_mqtt_integration(hass: HomeAssistant) -> None:
+    """MQTT is optional: AZD starts without it and does not pull it in."""
+    assert await async_setup_component(hass, DOMAIN, {})
+    await hass.async_block_till_done()
+    assert DOMAIN in hass.config.components
+    assert "mqtt" not in hass.config.components
+
+
+async def test_zigbee2mqtt_entry_waits_for_mqtt(hass: HomeAssistant) -> None:
+    """An existing entry is retried until MQTT is there, not given up."""
+    entry = make_entry()
+    entry.add_to_hass(hass)
+    await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert entry.state is ConfigEntryState.SETUP_RETRY
 
 
 async def test_setup_ingests_collector_batches(hass: HomeAssistant, mqtt: Any) -> None:

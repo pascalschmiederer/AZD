@@ -33,6 +33,14 @@ export interface ParentChangedEntry extends Entry {
     sources: string[];
 }
 
+/** Newer tables of a router ZHA read by itself (only with ZHA). */
+export interface TablesChangedEntry extends Entry {
+    kind: "tables_changed";
+    added: RouteNode[];
+    removed: RouteNode[];
+    routes: { destination: RouteNode; from: RouteNode; to: RouteNode }[];
+}
+
 export interface JoinedEntry extends Entry {
     kind: "joined";
     parent: RouteNode;
@@ -53,7 +61,13 @@ export interface TestEntry extends Entry {
 }
 
 export type HistoryEntry =
-    EventEntry | AvailabilityEntry | RouteChangedEntry | ParentChangedEntry | JoinedEntry | TestEntry;
+    | EventEntry
+    | AvailabilityEntry
+    | RouteChangedEntry
+    | ParentChangedEntry
+    | TablesChangedEntry
+    | JoinedEntry
+    | TestEntry;
 
 export interface DeviceHistory {
     instance_id: string;

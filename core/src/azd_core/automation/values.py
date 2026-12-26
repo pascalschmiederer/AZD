@@ -37,8 +37,12 @@ NETWORK_KEYS = (
 DEVICE_KEYS = ("category", "response_time", "unanswered_requests", "router_uses")
 #: Network state from the worst device category or an open infrastructure problem.
 NETWORK_STATES = ("ok", "watch", "warning", "critical")
+#: The same for a backend that cannot measure answers: ``limited``, never ``ok``.
+NETWORK_STATES_WITHOUT_ANSWERS = ("limited", "watch", "warning", "critical")
 #: Device categories of the diagnosis engine.
 CATEGORIES = ("ok", "watch", "warning", "critical", "insufficient")
+#: Categories of an instance whose backend cannot measure answers: ``limited``, never ``ok``.
+CATEGORIES_WITHOUT_ANSWERS = ("limited", "watch", "warning", "critical", "insufficient")
 
 #: Internal caller: read permission only, the values never change anything.
 _READER = Principal("azd:values", "AZD values", frozenset({Permission.READ}))
@@ -151,12 +155,20 @@ def network_state_of(counts: Mapping[str, int] | None, incidents: Iterable[str])
     for state in ("critical", "warning", "watch"):
         if counts.get(state, 0) > 0:
             return state
+    if counts.get("limited", 0) > 0:
+        return "limited"
     return "ok" if counts.get("ok", 0) > 0 else None
 
 
 #: Infrastructure problems that count for the network state (AZD's own capture
 #: problems do not: they are no problem of the Zigbee network).
-_NETWORK_INCIDENTS = ("coordinator_unresponsive", "mass_outage", "host_transport", "z2m_offline")
+_NETWORK_INCIDENTS = (
+    "coordinator_unresponsive",
+    "mass_outage",
+    "host_transport",
+    "z2m_offline",
+    "zha_offline",
+)
 
 
 def _network_state(
@@ -180,7 +192,7 @@ def _network_state(
         out["network_state"] = _value(state, **common)
     if counts is None:
         out["conspicuous_devices"] = _missing("unavailable", "no evaluation yet", **common)
-    elif not any(counts.get(k, 0) for k in ("critical", "warning", "watch", "ok")):
+    elif not any(counts.get(k, 0) for k in ("critical", "warning", "watch", "ok", "limited")):
         # Nothing rated yet: "0 conspicuous" would claim a healthy network.
         out["conspicuous_devices"] = _missing("insufficient_data", "no device rated yet", **common)
     else:

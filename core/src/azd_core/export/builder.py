@@ -17,13 +17,14 @@ import math
 import re
 from collections import Counter
 from collections.abc import Callable, Container, Iterable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 from .._version import __version__
 from ..bridge import BridgeMirror, battery_low
 from ..ingest.contract import ConfirmFailure, RequestOutcome
 from ..ingest.normalizer import COORDINATOR_TIMEOUT
+from ..inventory import NetworkInventory
 from ..model import (
     SCHEMA_VERSION,
     DeviceKey,
@@ -39,7 +40,11 @@ from ..model import (
 )
 from ..ports import InboundMessage, Storage
 from . import messages as msg
-from .presence import is_presence_sensitive, is_switching
+from .presence import (
+    is_presence_sensitive,
+    is_presence_sensitive_by_clusters,
+    is_switching,
+)
 from .pseudonym import Pseudonymizer, TimeMap, UnmappedError
 
 EXPORT_FORMAT = "azd.export"
@@ -56,6 +61,8 @@ DATA_KINDS = (
     "events",
     "messages",
 )
+#: Sections only Zigbee2MQTT has: ZHA names no groups to AZD and sends no messages.
+_BRIDGE_KINDS = frozenset({"groups", "messages"})
 #: Longest exported time range (the 5-minute statistics reach 35 days).
 MAX_RANGE_MS = 35 * 86_400_000
 #: Raw observations are read per device in windows of at most this length.
@@ -135,6 +142,7 @@ EXPORTED_EVENT_TYPES = frozenset(
         EventType.CAPTURE_DISTURBED,
         EventType.COMMUNICATION_INTERRUPTED,
         EventType.Z2M_RESTARTED,
+        EventType.ZHA_RESTARTED,
         EventType.STABILIZED,
         EventType.TEST_FAILED,
         EventType.FIRMWARE_CHANGED,
@@ -171,13 +179,21 @@ _INCIDENT_KINDS = frozenset(
     {
         "capture_disturbed",
         "z2m_offline",
+        "zha_offline",
         "coordinator_unresponsive",
         "mass_outage",
         "host_transport",
     }
 )
 _INCIDENT_CAUSES = frozenset(
-    {"broker_disconnected", "no_collector_batch", "bridge_state_offline", "bridge_state_online"}
+    {
+        "broker_disconnected",
+        "no_collector_batch",
+        "bridge_state_offline",
+        "bridge_state_online",
+        "zha_not_running",
+        "zha_running",
+    }
 )
 #: Whole-number and decimal values of infrastructure incidents (``rules.py``).
 _INCIDENT_COUNTS = (
@@ -253,7 +269,7 @@ class ExportSource:
     """Where the data comes from."""
 
     instance_id: str
-    mirror: BridgeMirror
+    mirror: NetworkInventory
     identities: IdentityRegistry
     storage: Storage
     #: ``live``, ``recording`` or ``database``; written to the export.
@@ -273,6 +289,12 @@ class _Gathered:
     items: list[msg.Item] = field(default_factory=list)
     omitted: Counter[str] = field(default_factory=Counter)
     truncated: list[str] = field(default_factory=list)
+
+
+def offered_kinds(mirror: NetworkInventory) -> frozenset[str]:
+    """Sections an export of this network can have."""
+    kinds = frozenset(DATA_KINDS)
+    return kinds if isinstance(mirror, BridgeMirror) else kinds - _BRIDGE_KINDS
 
 
 async def build_export(source: ExportSource, options: ExportOptions) -> dict[str, Any]:
@@ -297,8 +319,11 @@ def encode_gzip(document: Mapping[str, Any]) -> bytes:
 
 class _Builder:
     def __init__(self, source: ExportSource, options: ExportOptions) -> None:
+        kinds = options.data & offered_kinds(source.mirror)
+        if not kinds:
+            raise ExportError("this network offers none of the chosen data kinds")
         self.source = source
-        self.options = options
+        self.options = options = replace(options, data=kinds)
         self.inventory = {ieee: dict(d) for ieee, d in source.mirror.devices.items()}
         self.known = set(self.inventory)
         self.known.update(k.ieee for k in source.identities.devices(source.instance_id))
@@ -325,7 +350,13 @@ class _Builder:
     def hidden(self, ieee: str) -> bool:
         if self.options.include_presence or ieee in self.coordinators:
             return False
-        return is_presence_sensitive(self.inventory.get(ieee))
+        return self._sensitive(ieee)
+
+    def _sensitive(self, ieee: str) -> bool:
+        device, mirror = self.inventory.get(ieee), self.source.mirror
+        if isinstance(mirror, BridgeMirror):
+            return is_presence_sensitive(device)
+        return is_presence_sensitive_by_clusters(device, mirror.profile_tokens_of(ieee))
 
     def switching(self, ieee: str) -> bool:
         """Switched device whose timing is reduced to timeless summaries."""
@@ -373,7 +404,7 @@ class _Builder:
                 )
                 out.items = result.items
                 out.omitted.update({f"messages.{k}": v for k, v in result.omitted.items()})
-            else:
+            elif isinstance(self.source.mirror, BridgeMirror):
                 out.items = msg.snapshot_items(self.source.mirror)
             if len(out.items) > MAX_MESSAGES:
                 raise ExportError("too many messages; choose a shorter range")
@@ -675,9 +706,15 @@ class _Builder:
         ieee = coordinator.get("ieee")
         network = info.get("network") or {}
         channel = network.get("channel")
+        version = msg.safe_token(info.get("version"))
+        backend: dict[str, Any] = (
+            {"zigbee2mqtt_version": version}
+            if isinstance(mirror, BridgeMirror)
+            else {"backend": mirror.source, "backend_version": version}
+        )
         return {
             "id": "N-001",
-            "zigbee2mqtt_version": msg.safe_token(info.get("version")),
+            **backend,
             "coordinator": {
                 "device": self.pseudo.device_id(ieee) if ieee else None,
                 "type": msg.safe_token(coordinator.get("type")),
@@ -713,7 +750,7 @@ class _Builder:
             or (
                 self.options.include_presence
                 and ieee not in self.coordinators
-                and is_presence_sensitive(inventory)
+                and self._sensitive(ieee)
             ),
             "switching": self.switching(ieee)
             or (
@@ -1206,6 +1243,7 @@ _DETAIL_RULES: Mapping[EventType, Callable[[_Details, EventType], None]] = {
     EventType.CAPTURE_DISTURBED: _incident_details,
     EventType.COMMUNICATION_INTERRUPTED: _incident_details,
     EventType.Z2M_RESTARTED: _restart_details,
+    EventType.ZHA_RESTARTED: _restart_details,
     EventType.STABILIZED: _stabilized_details,
     EventType.TEST_FAILED: _test_details,
     EventType.FIRMWARE_CHANGED: _firmware_details,
@@ -1224,6 +1262,7 @@ _SUMMARIES: Mapping[EventType, str] = {
     EventType.CAPTURE_DISTURBED: "AZD's capture was disturbed; this is no device outage.",
     EventType.COMMUNICATION_INTERRUPTED: "Zigbee2MQTT was not reachable.",
     EventType.Z2M_RESTARTED: "Zigbee2MQTT is online again after being offline.",
+    EventType.ZHA_RESTARTED: "ZHA is running again after being offline.",
     EventType.STABILIZED: "The network is stable again.",
     EventType.TEST_FAILED: "A check requested in AZD failed.",
     EventType.FIRMWARE_CHANGED: "The coordinator firmware changed.",
@@ -1242,6 +1281,8 @@ def _summary(event_type: EventType, details: Mapping[str, Any]) -> str:
         return "The full recording stopped at its limit."
     if event_type is EventType.COORDINATOR_RESET:
         return f"The coordinator restarted (reason: {details.get('reason_name') or 'unknown'})."
+    if event_type is EventType.COMMUNICATION_INTERRUPTED and details.get("kind") == "zha_offline":
+        return "ZHA was not running."
     if event_type in _SUMMARIES:
         return _SUMMARIES[event_type]
     capability = details.get("capability") or "unknown"

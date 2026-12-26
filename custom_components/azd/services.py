@@ -43,6 +43,7 @@ from .azd_core.ports import Permission, Principal
 from .const import DOMAIN, EXPORT_FOLDER
 from .hub import HUB_KEY, AzdHub
 from .websocket_api import user_principal
+from .zha import ZHA, zigbee_address
 
 SERVICE_TEST_DEVICE = "test_device"
 SERVICE_TEST_NETWORK = "test_network"
@@ -116,7 +117,7 @@ def _instance(hass: HomeAssistant, hub: AzdHub, entry_id: str) -> str:
 
 
 def _ieee(hass: HomeAssistant, data: Mapping[str, Any]) -> str | None:
-    """IEEE from ``ieee`` or from the Zigbee2MQTT device of ``device_id``."""
+    """IEEE from ``ieee`` or from the Zigbee2MQTT or ZHA device of ``device_id``."""
     if data.get(ATTR_IEEE):
         return str(data[ATTR_IEEE]).strip().lower()
     device_id = data.get(ATTR_DEVICE)
@@ -126,6 +127,8 @@ def _ieee(hass: HomeAssistant, data: Mapping[str, Any]) -> str | None:
     for domain, identifier in device.identifiers if device else ():
         if domain == "mqtt" and identifier.startswith("zigbee2mqtt_0x"):
             return identifier.removeprefix("zigbee2mqtt_").lower()
+        if domain == ZHA and (address := zigbee_address({(domain, identifier)})) is not None:
+            return "0x" + address.replace(":", "")
     raise ServiceValidationError(
         translation_domain=DOMAIN,
         translation_key="not_a_zigbee_device",
@@ -142,7 +145,7 @@ def _instance_for_device(
     found = []
     for entry_id in hub.entries:
         entry = hass.config_entries.async_get_entry(entry_id)
-        if entry is not None and ieee in hub.core.bridge_mirror(entry.runtime_data).devices:
+        if entry is not None and ieee in hub.core.inventory(entry.runtime_data).devices:
             found.append(entry.runtime_data)
     if len(found) != 1:
         raise ServiceValidationError(

@@ -1,4 +1,4 @@
-"""One shared core for all config entries (one entry per Zigbee2MQTT instance).
+"""One shared core for all config entries (one per Zigbee2MQTT instance, one for ZHA).
 
 The hub lives as long as Home Assistant runs: reloading or removing an entry only
 detaches its instance (and writes the storage buffer). Thus event subscriptions of
@@ -40,6 +40,7 @@ from .azd_core.adapters.local import (
     PermissionAuthorizer,
     SystemClock,
 )
+from .azd_core.backend import Backend
 from .azd_core.config import (
     CONFIG_SCHEMA_VERSION,
     ConfigError,
@@ -55,6 +56,7 @@ from .const import (
     CAPABILITY_MANAGEMENT,
     COLLECTOR_CHECK_INTERVAL_S,
     COLLECTOR_GRACE_S,
+    CONF_BACKEND,
     CONF_BASE_TOPIC,
     CONF_INSTANCE_ID,
     DATABASE_PATH,
@@ -68,6 +70,7 @@ from .instance_removal import async_offer_left
 from .notification_store import NotificationCooldowns
 from .supervisor import disk_life_provider, management_capability, supervisor_backend
 from .transport import HaMqttConnector
+from .zha import ZhaReader, registry_identifier
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -141,6 +144,8 @@ class AzdHub:
     notifications: dict[str, Any] = field(default_factory=dict)
     #: Config entry id -> own devices kept current (``entity.OwnDevices``).
     own_devices: dict[str, Any] = field(default_factory=dict)
+    #: Config entry id -> reader of ZHA (``zha.ZhaReader``); none for Zigbee2MQTT.
+    zha: dict[str, ZhaReader] = field(default_factory=dict)
     #: Cool-downs of the notifications of all entries, kept across restarts.
     cooldowns: NotificationCooldowns | None = None
     #: Offer of the data of instances removed before the start (``instance_removal``).
@@ -286,7 +291,7 @@ class AzdHub:
         state, reason = management_capability(self.hass)
         for entry_id in list(self.entries):
             entry = self.hass.config_entries.async_get_entry(entry_id)
-            if entry is not None:
+            if entry is not None and not is_zha(entry):
                 self.check_collector(entry)
                 # Supervisor data may arrive after setup; set_capability ignores no-ops.
                 await self.core.set_capability(
@@ -300,8 +305,8 @@ class AzdHub:
         as well as when a running collector falls silent, and clears with new data.
         """
         watch = self.entries.get(entry.entry_id)
-        if watch is None:
-            return
+        if watch is None or is_zha(entry):
+            return  # ZHA has no collector
         stats = next(
             (i["ingest"] for i in self.core.status()["instances"] if i["id"] == entry.runtime_data),
             None,
@@ -372,7 +377,7 @@ async def async_get_hub(hass: HomeAssistant) -> AzdHub:
             connector=connector,
         )
         core = Core(RuntimeMode.PRODUCTION, config, services)
-        core.set_area_resolver(area_resolver(hass))
+        core.set_area_resolver(area_resolver(hass, core))
         # Energy scan: the Supervisor way before the start, so that a scan
         # interrupted by a restart finds it; windows of the day in HA's time zone.
         backend = supervisor_backend(hass)
@@ -414,18 +419,31 @@ async def async_get_hub(hass: HomeAssistant) -> AzdHub:
         return hub
 
 
-def area_resolver(hass: HomeAssistant) -> Callable[[str, str], str | None]:
-    """Area of a Zigbee2MQTT device from the HA registry.
+def is_zha(entry: ConfigEntry[Any]) -> bool:
+    """Whether the data of an entry comes from ZHA (else Zigbee2MQTT)."""
+    return entry.data.get(CONF_BACKEND) == Backend.ZHA.value
+
+
+def device_identifier(ieee: str, zha: bool) -> tuple[str, str]:
+    """Identifier under which Zigbee2MQTT or ZHA registered a device in HA."""
+    return registry_identifier(ieee) if zha else ("mqtt", f"zigbee2mqtt_{ieee}")
+
+
+def area_resolver(hass: HomeAssistant, core: Core) -> Callable[[str, str], str | None]:
+    """Area of a Zigbee device from the HA registry.
 
     Zigbee2MQTT registers its devices with the identifier ``zigbee2mqtt_<ieee>`` of the
-    MQTT integration. A child device without an own area takes its parent's.
+    MQTT integration. A child device without an own area takes its parent's. ZHA puts
+    every device below the coordinator, whose area says nothing about them.
     """
 
     def resolve(instance_id: str, ieee: str) -> str | None:
         devices = dr.async_get(hass)
-        found = devices.async_get_devices(identifiers={("mqtt", f"zigbee2mqtt_{ieee}")})
+        instance = core.config.instance(instance_id)
+        zha = instance is not None and instance.backend is Backend.ZHA
+        found = devices.async_get_devices(identifiers={device_identifier(ieee, zha)})
         area_id = next((d.area_id for d in found if d.area_id is not None), None)
-        if area_id is None:
+        if area_id is None and not zha:
             for device in found:
                 parent = devices.async_get(device.via_device_id) if device.via_device_id else None
                 if parent is not None and parent.area_id is not None:

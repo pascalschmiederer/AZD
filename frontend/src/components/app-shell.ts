@@ -4,9 +4,8 @@
 import { css, html, LitElement, nothing, type PropertyValues, type TemplateResult } from "lit";
 import type { LinkState } from "../api/client.ts";
 import type { MetricPeriod } from "../api/metrics-types.ts";
-import { PERFORMANCE_PERIODS, type PerformancePeriod } from "../api/routing-types.ts";
 import type { TaskList } from "../api/types.ts";
-import type { AppContext } from "../context.ts";
+import { type AppContext, chosenInstances, type Feature, hasFeature, isZha } from "../context.ts";
 import { Store } from "../data/store.ts";
 import { loadMessages, Translator } from "../i18n.ts";
 import {
@@ -30,7 +29,7 @@ import {
     mdiViewDashboardOutline,
 } from "../icons.ts";
 import { CACHE_PREFIX, type Platform } from "../platform/platform.ts";
-import { Navigator, parentRoute, parsePath, type Route, routePath } from "../router.ts";
+import { Navigator, parentRoute, parsePath, type Route, routePath, type ViewId } from "../router.ts";
 import { shared } from "../styles.ts";
 import { choosePeriod, PERIOD_EVENT, periodPicker, periodSelect, storedPeriod } from "../views/metric-cards.ts";
 import { taskProgress, taskTypeLabel } from "../views/tasks.ts";
@@ -44,6 +43,15 @@ const BAR_KEYS: readonly string[] = ["nav.overview", "nav.devices", "nav.routers
 
 /** Views whose content follows the period; the header shows the period control there. */
 const PERIOD_VIEWS: ReadonlyArray<Route["view"]> = ["overview", "diagnosis", "device"];
+
+/** Views that need one of these features; without it they leave the navigation (ZHA). */
+const VIEW_FEATURES: Partial<Record<ViewId, readonly Feature[]>> = {
+    performance: ["response_times"],
+    radio: ["energy_scan"],
+    tests: ["active_tests"],
+    tasks: ["active_tests", "device_read", "energy_scan", "map_scan"],
+    log: ["backend_log"],
+};
 
 export class AzdApp extends LitElement {
     static override properties = {
@@ -69,7 +77,7 @@ export class AzdApp extends LitElement {
     /** Period of the page, shown in the header next to "Aktualisieren" (one control). */
     period: MetricPeriod = "24h";
     /** Period of the page "Performance", which only reaches as far back as raw values. */
-    performancePeriod: PerformancePeriod = "24h";
+    performancePeriod: MetricPeriod = "24h";
 
     private store: Store | null = null;
     private attachedTo: Platform | null = null;
@@ -601,7 +609,7 @@ export class AzdApp extends LitElement {
         return {
             platform: this.platform,
             store,
-            i18n,
+            i18n: this.textsOf(i18n),
             get dialog() {
                 return root.querySelector("azd-confirm-dialog") as AzdConfirmDialog;
             },
@@ -609,6 +617,21 @@ export class AzdApp extends LitElement {
             navigate: (route) => this.navigate(route),
             leave: (route) => this.leave(route),
         };
+    }
+
+    /** Texts of the shown page: the ones for ZHA when it shows nothing but ZHA. */
+    private textsOf(i18n: Translator): Translator {
+        const all = this.store?.status.state.data?.instances ?? [];
+        const id = this.route.instanceId ?? this.instanceId;
+        const shown = id ? all.filter((i) => i.id === id) : all;
+        return shown.length && shown.every(isZha) ? i18n.forZha() : i18n;
+    }
+
+    /** Whether any instance offers what the page needs; ``true`` until the status is known. */
+    private offered(view: ViewId): boolean {
+        const needed = VIEW_FEATURES[view];
+        const all = this.store?.status.state.data?.instances ?? [];
+        return !needed || all.length === 0 || all.some((i) => needed.some((f) => hasFeature(i, f)));
     }
 
     private choosePeriod_(period: MetricPeriod): void {
@@ -621,14 +644,14 @@ export class AzdApp extends LitElement {
     }
 
     override render(): TemplateResult {
-        const i18n = this.i18n;
+        const i18n = this.i18n && this.textsOf(this.i18n);
         if (!i18n || !this.store) {
             return html`<div class="loading" aria-busy="true"><azd-icon class="spin" .path=${mdiRefresh}></azd-icon></div>
                 <azd-confirm-dialog></azd-confirm-dialog>`;
         }
         const ctx = this.context();
         const base = this.platform.basePath;
-        const items: Array<{ route: Route; key: string; icon: string }> = [
+        const all: Array<{ route: Route; key: string; icon: string }> = [
             { route: { view: "overview" }, key: "nav.overview", icon: mdiViewDashboardOutline },
             { route: { view: "devices", tab: "list" }, key: "nav.devices", icon: mdiDevices },
             // Router page = stop "Router" of the diagnosis with an own entry.
@@ -643,7 +666,8 @@ export class AzdApp extends LitElement {
             { route: { view: "events" }, key: "nav.events", icon: mdiTimelineTextOutline },
         ];
         // Zigbee2MQTT log only with the write permission (MQTT payloads).
-        if (this.platform.canWrite) items.push({ route: { view: "log" }, key: "nav.log", icon: mdiTextBoxOutline });
+        if (this.platform.canWrite) all.push({ route: { view: "log" }, key: "nav.log", icon: mdiTextBoxOutline });
+        const items = all.filter((item) => this.offered(item.route.view));
         const settings = { route: { view: "settings" } as Route, key: "nav.settings", icon: mdiCogOutline };
         const section = (r: Route) =>
             r.view === "device"
@@ -674,7 +698,10 @@ export class AzdApp extends LitElement {
                 ? "title.routers"
                 : `title.${this.route.view}`,
         );
-        const instances = this.store.status.state.data?.instances ?? [];
+        const needed = VIEW_FEATURES[this.route.view];
+        const instances = (this.store.status.state.data?.instances ?? []).filter(
+            (i) => !needed || needed.some((f) => hasFeature(i, f)),
+        );
         return html`<div class="shell">
             <aside aria-label=${i18n.t("nav.label")}>
                 <div class="brand"><azd-icon .path=${mdiGraphOutline}></azd-icon>AZD</div>
@@ -824,12 +851,12 @@ export class AzdApp extends LitElement {
     /** Period control of the page: buttons, or one compact select for phones. */
     private renderPeriod(i18n: Translator, compact: boolean): TemplateResult | typeof nothing {
         if (this.route.view === "performance") {
-            const choose = (p: PerformancePeriod) => {
+            const choose = (p: MetricPeriod) => {
                 this.performancePeriod = p;
             };
             return compact
-                ? periodSelect(i18n, this.performancePeriod, choose, PERFORMANCE_PERIODS)
-                : periodPicker(i18n, this.performancePeriod, choose, PERFORMANCE_PERIODS);
+                ? periodSelect(i18n, this.performancePeriod, choose)
+                : periodPicker(i18n, this.performancePeriod, choose);
         }
         if (!PERIOD_VIEWS.includes(this.route.view)) return nothing;
         const choose = (p: MetricPeriod) => this.choosePeriod_(p);
@@ -889,6 +916,12 @@ export class AzdApp extends LitElement {
 
     private renderView(ctx: AppContext): TemplateResult {
         const route = this.route;
+        const needed = VIEW_FEATURES[route.view];
+        const shown = chosenInstances(ctx);
+        if (needed && shown.length && !shown.some((i) => needed.some((f) => hasFeature(i, f)))) {
+            // An old link, or the instance chosen in the header reads ZHA.
+            return html`<azd-card data-view data-not-offered><p class="muted">${ctx.i18n.t("feature.not_offered")}</p></azd-card>`;
+        }
         if (route.view === "settings") {
             return html`<azd-settings data-view .ctx=${ctx} .rev=${this.rev} .section=${route.section}></azd-settings>`;
         }

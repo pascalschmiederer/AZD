@@ -3,7 +3,8 @@
 Written to ``azd-networkmap.json`` next to the database (like ``azd-routing.json``),
 so the map, its layout and the routers that do not answer ``Mgmt_Rtg``
 survive a restart. Without a database path the state lives in memory.
-Historic neighbour tables are not kept: each router has its newest table.
+Historic neighbour tables are not kept: each router has its newest table. For tables
+ZHA reads by itself, what changed from one to the next is kept (bounded).
 """
 
 from __future__ import annotations
@@ -18,7 +19,7 @@ from typing import Any
 
 from ..routing.state import MAX_STATE_BYTES
 from ..statefile import load_json, write_atomic
-from .tables import MAX_TABLES, STATUS_OK, Table, empty_audit
+from .tables import MAX_TABLES, STATUS_OK, Table, empty_audit, stored_change
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -29,6 +30,8 @@ STATE_VERSION = 1
 ARRANGEMENT = 2
 #: Most kept positions per instance.
 MAX_POSITIONS = 20_000
+#: Most kept changes per router table.
+MAX_TABLE_CHANGES = 50
 #: Largest coordinate accepted for a position (map units).
 MAX_COORD = 100_000.0
 
@@ -54,6 +57,13 @@ class InstanceMap:
     #: ``layout_version`` of the last arrangement from scratch ("Neu anordnen", first
     #: answered table); older rest states of the browser are dropped (not kept on disk).
     reset_version: int = 0
+    #: What newer tables of a router changed, oldest first (``tables.table_change``).
+    changes: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
+
+    def add_change(self, owner: str, change: dict[str, Any]) -> None:
+        kept = self.changes.setdefault(owner, [])
+        kept.append(change)
+        del kept[:-MAX_TABLE_CHANGES]
 
     def keep_positions(self, keep: Callable[[list[Any]], bool]) -> None:
         """Keep only the positions for which ``keep(value)`` holds (and their rest flag)."""
@@ -73,7 +83,7 @@ class InstanceMap:
         positions = {
             k: list(v) for k, v in sorted(self.positions.items()) if answered or bool(v[2])
         }
-        return {
+        data = {
             "tables": {k: t.to_dict() for k, t in sorted(self.tables.items())},
             "positions": positions,
             "settled": sorted(k for k in self.settled if k in positions),
@@ -83,6 +93,10 @@ class InstanceMap:
             "layout_version": self.layout_version,
             "arrangement": ARRANGEMENT,
         }
+        # Only where there are any, so that the file of a Zigbee2MQTT network stays as is.
+        if self.changes:
+            data["changes"] = {k: list(v) for k, v in sorted(self.changes.items())}
+        return data
 
     @classmethod
     def from_dict(cls, data: Any) -> InstanceMap:
@@ -103,6 +117,12 @@ class InstanceMap:
                 break
             if valid_position(pos):
                 out.positions[str(ieee)] = [float(pos[0]), float(pos[1]), bool(pos[2])]
+        changes = data.get("changes")
+        for owner, entries in changes.items() if isinstance(changes, dict) else ():
+            if owner in out.tables and isinstance(entries, list):
+                kept = [c for e in entries[-MAX_TABLE_CHANGES:] if (c := stored_change(e))]
+                if kept:
+                    out.changes[owner] = kept
         settled = data.get("settled")
         if isinstance(settled, list):
             current = data.get("arrangement") == ARRANGEMENT

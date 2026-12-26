@@ -27,8 +27,10 @@ TEXTS: dict[str, dict[str, str]] = {
         "kind.mass_outage": "{count} devices offline together",
         "kind.host_transport": "host or integration problem",
         "kind.z2m_offline": "Zigbee2MQTT not reachable",
+        "kind.zha_offline": "ZHA not running",
         "kind.capture_disturbed": "no data reaching AZD",
         "z2m_restarted": "Zigbee2MQTT is online again after an interruption.",
+        "zha_restarted": "ZHA is running again after an interruption.",
         "stabilized": "The network is stable again: {minutes} min without a new disturbance.",
         "stabilized_unknown": "The network is stable again.",
         "coordinator_reset": "The coordinator restarted (reason: {reason}).",
@@ -43,6 +45,7 @@ TEXTS: dict[str, dict[str, str]] = {
         "level.watch": "worth a look",
         "level.normal": "unremarkable",
         "level.insufficient": "too little data",
+        "level.limited": "nothing conspicuous (without response times)",
         "test_failed": "{test} failed ({reason}).",
         "test.coordinator_check": "Check for missing routers",
         "test.health_check": "Reachability check",
@@ -67,8 +70,10 @@ TEXTS: dict[str, dict[str, str]] = {
         "kind.mass_outage": "{count} Geräte gleichzeitig offline",
         "kind.host_transport": "Problem bei Host oder Integration",
         "kind.z2m_offline": "Zigbee2MQTT nicht erreichbar",
+        "kind.zha_offline": "ZHA läuft nicht",
         "kind.capture_disturbed": "keine Daten bei AZD",
         "z2m_restarted": "Zigbee2MQTT ist nach einer Unterbrechung wieder online.",
+        "zha_restarted": "ZHA läuft nach einer Unterbrechung wieder.",
         "stabilized": "Das Netz ist wieder stabil: {minutes} min ohne neue Störung.",
         "stabilized_unknown": "Das Netz ist wieder stabil.",
         "coordinator_reset": "Der Coordinator ist neu gestartet (Grund: {reason}).",
@@ -83,6 +88,7 @@ TEXTS: dict[str, dict[str, str]] = {
         "level.watch": "beobachten",
         "level.normal": "unauffällig",
         "level.insufficient": "zu wenig Daten",
+        "level.limited": "keine Auffälligkeiten (ohne Antwortzeiten)",
         "test_failed": "{test} ist fehlgeschlagen ({reason}).",
         "test.coordinator_check": "Prüfung auf fehlende Router",
         "test.health_check": "Erreichbarkeitsprüfung",
@@ -170,8 +176,8 @@ def event_summary(event: DiagnosticEvent, lang: str) -> str:
     result: str | None = None
     if kind in _INCIDENT_TYPES:
         result = _incident(event, lang, d)
-    elif kind == "z2m_restarted":
-        result = text(lang, "z2m_restarted")
+    elif kind in ("z2m_restarted", "zha_restarted"):
+        result = text(lang, kind)
     elif kind == "stabilized":
         minutes = _num(d.get("stabilization_min"))
         result = (

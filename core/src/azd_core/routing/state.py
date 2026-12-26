@@ -254,6 +254,16 @@ class RoutingState:
                     if end_device and int(obs.value) == 2 and not last["estimated"]:
                         self._parent(device, last["value"], "last_hop", obs.at)
 
+    def table_parents(self, instance_id: str, parents: Iterable[tuple[str, Claim]]) -> None:
+        """Parents of end devices from tables the backend read by itself (ZHA)."""
+        for ieee, claim in parents:
+            device = self._device(instance_id, ieee)
+            if device is None:
+                continue
+            known = device.parents[-1] if device.parents else None
+            if known is None or known["parent"] != claim.value or known["last"] < claim.at:
+                self._parent(device, claim.value, "neighbor_table", claim.at)
+
     def _route(
         self,
         device: DeviceRouting,

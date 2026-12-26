@@ -4,12 +4,12 @@
 // Everything comes from the bridge mirror of the core; nothing is sent to Zigbee2MQTT.
 
 import { css, html, nothing, type PropertyValues, type TemplateResult } from "lit";
-import { CATEGORIES, type Category } from "../api/diagnosis-types.ts";
+import { CATEGORIES, type Category, categoryChoices } from "../api/diagnosis-types.ts";
 import type { BindingEntry, BindingTarget, DeviceEntry, GroupEntry, InstanceStatus } from "../api/types.ts";
 import { appLink, deviceLink, subtabs } from "../components/links.ts";
 import { SafeElement } from "../components/safe-element.ts";
 import { type Column, dataTable, inputChecked, inputValue, options } from "../components/ui.ts";
-import { chosenInstances } from "../context.ts";
+import { chosenInstances, isZha } from "../context.ts";
 import { mdiClose, mdiDevices, mdiGroup, mdiLinkVariant, mdiMagnify } from "../icons.ts";
 import type { DevicesTab, Route } from "../router.ts";
 import { shared } from "../styles.ts";
@@ -254,12 +254,23 @@ export class AzdDevices extends SafeElement {
             icon,
             current: id === this.tab,
         });
-        return html`${subtabs(this.ctx, i18n.t("devices.tabs"), [
-            tab("list", "devices.tab.list", mdiDevices),
-            tab("groups", "devices.tab.groups", mdiGroup),
-            tab("bindings", "devices.tab.bindings", mdiLinkVariant),
-        ])}
+        // AZD reads neither groups nor bindings from ZHA.
+        const zhaOnly = this.zhaOnly();
+        return html`${
+            zhaOnly
+                ? nothing
+                : subtabs(this.ctx, i18n.t("devices.tabs"), [
+                      tab("list", "devices.tab.list", mdiDevices),
+                      tab("groups", "devices.tab.groups", mdiGroup),
+                      tab("bindings", "devices.tab.bindings", mdiLinkVariant),
+                  ])
+        }
             ${this.renderTab()}`;
+    }
+
+    private zhaOnly(): boolean {
+        const instances = chosenInstances(this.ctx);
+        return instances.length > 0 && instances.every(isZha);
     }
 
     private renderTab(): TemplateResult {
@@ -267,8 +278,11 @@ export class AzdDevices extends SafeElement {
         const status = this.ctx.store.status.state;
         if (!status.data) return loadingLine(this.ctx, status.error);
         if (instances.length === 0) return html`<p class="muted empty">${this.ctx.i18n.t("devices.no_instances")}</p>`;
-        if (this.tab === "groups") return this.renderGroups(instances);
-        if (this.tab === "bindings") return this.renderBindings(instances);
+        if (this.tab !== "list") {
+            if (this.zhaOnly()) return html`<p class="muted empty">${this.ctx.i18n.t("feature.not_offered")}</p>`;
+            const readable = instances.filter((i) => !isZha(i));
+            return this.tab === "groups" ? this.renderGroups(readable) : this.renderBindings(readable);
+        }
         return this.renderList(instances);
     }
 
@@ -350,7 +364,7 @@ export class AzdDevices extends SafeElement {
                 ])}
                 ${this.select("diagnosis", s.diagnosis, [
                     ["", i18n.t("devices.filter.diagnosis_all")],
-                    ...CATEGORIES.map((c) => [c, i18n.t(`diag.category.${c}`)] as [string, string]),
+                    ...categoryChoices(instances).map((c) => [c, i18n.t(`diag.category.${c}`)] as [string, string]),
                 ])}
                 ${
                     hasArea

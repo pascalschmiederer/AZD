@@ -18,7 +18,7 @@ import type { EnergySeries } from "../components/energy-chart.ts";
 import { appLink } from "../components/links.ts";
 import { SafeElement } from "../components/safe-element.ts";
 import { banner, facts, inputValue, options } from "../components/ui.ts";
-import type { AppContext } from "../context.ts";
+import { type AppContext, instancesWith } from "../context.ts";
 import { mdiAlert, mdiCogOutline, mdiDelete, mdiInformationOutline, mdiPencil } from "../icons.ts";
 import { shared } from "../styles.ts";
 import { ask, askForm, callErrorText, loadingLine, writeState } from "./actions.ts";
@@ -222,7 +222,7 @@ export class AzdRadio extends SafeElement {
     private lastInstance = "";
 
     private instances(): InstanceStatus[] {
-        return this.ctx.store.status.state.data?.instances ?? [];
+        return instancesWith(this.ctx, "energy_scan");
     }
 
     private instanceId(): string {

@@ -4,7 +4,7 @@
 
 **English** | [Deutsch](README.de.md)
 
-**Know what is going on in your Zigbee network.** AZD is an integration for Home Assistant and Zigbee2MQTT. It shows which devices really have problems, why, and whether the cause lies with the device, a router or the coordinator. Instead of a flood of warnings you get a clear rating with the reason in one sentence.
+**Know what is going on in your Zigbee network.** AZD is an integration for Home Assistant that works with Zigbee2MQTT and, experimentally, with ZHA. It shows which devices really have problems, why, and whether the cause lies with the device, a router or the coordinator. Instead of a flood of warnings you get a clear rating with the reason in one sentence.
 
 Why AZD exists: [the idea behind it](docs/WARUM_AZD.md).
 
@@ -21,6 +21,7 @@ Why AZD exists: [the idea behind it](docs/WARUM_AZD.md).
 - **Radio analysis:** Energy scan of all 16 Zigbee channels with Wi-Fi overlap and stored measurements to compare.
 - **Tests at the push of a button:** Query one device, all routers, or a battery device when it wakes up, with response time and error code.
 - **Home Assistant:** Diagnostic entities, actions for automations, events, logbook entries and summarised notifications with quiet times.
+- **With ZHA (experimental):** Devices, outages, signal values, network map and history of a ZHA network, read only. [What works and what doesn't](docs/ZHA.md).
 - **Export and capture:** A pseudonymized export of the diagnostic data for a bug report or as a test dataset, with a preview before the download. A capture records everything that happens during a period, so a fault can be replayed later exactly as it happened.
 - **On phones:** A layout of its own with a bar at the bottom; all other pages sit behind "More".
 
@@ -85,9 +86,11 @@ Targeted queries with the result per device or router.
 ### Before you start
 
 - Home Assistant 2026.11 or newer (tested with 2026.11 and 2026.12); the Marketplace is built in
-- Zigbee2MQTT 2.x (ZHA is currently not supported), connected to the same MQTT broker as the MQTT integration in Home Assistant
+- One of the two:
+  - **Zigbee2MQTT** 2.x, connected to the same MQTT broker as the MQTT integration in Home Assistant
+  - **ZHA** (experimental, reduced features, no MQTT needed); see [With ZHA](#with-zha)
 - Only for the collector: external extensions allowed in Zigbee2MQTT (`advanced.enable_external_js: true`). New installations of Zigbee2MQTT 2.11.0 or later have this off by default. The basic diagnosis (response times, LQI, availability) works without it.
-- A fresh backup of Home Assistant and Zigbee2MQTT. Installing the collector changes a running Zigbee2MQTT.
+- A fresh backup of Home Assistant and, if you use it, Zigbee2MQTT. Installing the collector changes a running Zigbee2MQTT.
 
 ### 1. Install
 
@@ -107,9 +110,9 @@ Without the Marketplace: unpack `azd.zip` from the [releases](https://github.com
 
 ### 2. Set up
 
-**Settings → Devices & services → Add integration → Advanced Zigbee Diagnostics.** AZD finds your Zigbee2MQTT instances by itself and uses the MQTT connection of Home Assistant, no extra login. If Home Assistant runs from an SD card or USB stick, AZD asks how long to keep raw data; 24 hours is a good choice there.
+**Settings → Devices & services → Add integration → Advanced Zigbee Diagnostics.** If you use ZHA, choose the network: Zigbee2MQTT or **ZHA (experimental)**. AZD finds your Zigbee2MQTT instances by itself and uses the MQTT connection of Home Assistant, no extra login. If Home Assistant runs from an SD card or USB stick, AZD asks how long to keep raw data; 24 hours is a good choice there.
 
-### 3. Install the collector
+### 3. Install the collector (Zigbee2MQTT only)
 
 Open **Zigbee Diagnostics** in the sidebar. The overview shows "Collector not installed"; click **Install collector** and confirm. It is done when the card says **Confirmed**. Without the collector you only get response times and LQI, no routes and no last router. If it fails, AZD names the reason; see [docs/SAMMLER_INSTALLATION.md](docs/SAMMLER_INSTALLATION.md).
 
@@ -124,9 +127,28 @@ Right after the start many devices show **Too little data**. A rating needs at l
 - **Diagnosis:** the devices that need attention, each with a reason.
 - **A device → Path to the coordinator:** how it reaches the coordinator and where the signal is weak.
 
+### With ZHA
+
+ZHA offers less diagnostic data than Zigbee2MQTT, and support is new. AZD only reads: it changes nothing in ZHA and sends nothing into the network.
+
+1. While adding the integration choose **ZHA (experimental)**.
+2. Turn on the **extended ZHA diagnosis** if you want more than devices and availability. It adds signal values, network map, parent and history, but uses internal functions of ZHA that can change with any Home Assistant version. It is off until you decide.
+3. Skip the collector; ZHA has none. Give the network map a few hours: ZHA reads the tables itself, about every four hours.
+
+| | Zigbee2MQTT | ZHA |
+| --- | --- | --- |
+| Rating, outages, events, entities, notifications | yes | yes, without response times |
+| Signal values, network map, parent, history | yes | with the extended diagnosis |
+| Routes and routers in use | depends on the coordinator | depends on the coordinator, with the extended diagnosis |
+| Response times, retries, Performance page | yes | no |
+| Tests, map scan, energy scan | yes | no |
+| Export and capture | yes | yes, without replay |
+
+If your ZHA version has not been checked with AZD, or AZD can no longer read a part of it, the overview says so. All details: [AZD with ZHA](docs/ZHA.md).
+
 ### Optional: set up the energy scan
 
-The energy scan measures how busy the 16 Zigbee channels are, for example from Wi-Fi. To do that AZD has to stop Zigbee2MQTT for about 30 seconds and start it again. Without the setup the scan is simply off, everything else keeps working. Only works with a Z-Stack coordinator.
+The energy scan measures how busy the 16 Zigbee channels are, for example from Wi-Fi. To do that AZD has to stop Zigbee2MQTT for about 30 seconds and start it again. Without the setup the scan is simply off, everything else keeps working. Only works with Zigbee2MQTT and a Z-Stack coordinator.
 
 **Radio analysis → Set up** (admins only):
 
@@ -148,7 +170,7 @@ AZD never changes the channel; it only shows the measurements and, once there ar
 
 ## Privacy
 
-Everything runs locally in your Home Assistant. AZD has no telemetry, no cloud service and no account, and it does not contact any server on the internet: no usage statistics, no update check, no web fonts or scripts loaded from elsewhere. It only talks to your own MQTT broker and Zigbee2MQTT and, for the optional energy scan, to the Home Assistant Supervisor or your coordinator in your own network. All data stays in `/config/azd/` and in Home Assistant's own storage. An export is only created when you ask for one, and you decide whether to share it. When you remove the last AZD entry, the data stays; a hint under **Settings → Repairs** offers to delete it, showing size and content first (keeping is the default). Removing one of several entries works the same way for the data of that instance only. Installing and updating through the Marketplace downloads AZD from GitHub; that is the Marketplace, not AZD.
+Everything runs locally in your Home Assistant. AZD has no telemetry, no cloud service and no account, and it does not contact any server on the internet: no usage statistics, no update check, no web fonts or scripts loaded from elsewhere. It only talks to your own MQTT broker and Zigbee2MQTT, reads ZHA inside Home Assistant if you add it, and, for the optional energy scan, to the Home Assistant Supervisor or your coordinator in your own network. All data stays in `/config/azd/` and in Home Assistant's own storage. An export is only created when you ask for one, and you decide whether to share it. When you remove the last AZD entry, the data stays; a hint under **Settings → Repairs** offers to delete it, showing size and content first (keeping is the default). Removing one of several entries works the same way for the data of that instance only. Installing and updating through the Marketplace downloads AZD from GitHub; that is the Marketplace, not AZD.
 
 ## Reporting a problem
 
@@ -163,7 +185,7 @@ If AZD rates something wrong or shows a fault, a pseudonymized export helps most
 
 AZD is a beta. Some things appear in the interface but depend on the coordinator or could not yet be checked on real hardware. Which values your setup delivers is listed under **Settings → About** as capabilities per instance.
 
-- **Zigbee2MQTT only, not ZHA:** AZD currently works only with Zigbee2MQTT. Networks that Home Assistant runs through ZHA are not supported.
+- **ZHA is experimental:** Tested with the real ZHA code on a simulated coordinator, not yet on a real ZHA network. There are no response times, retries, tests or energy scans. The extended diagnosis relies on internal functions of ZHA that can change with any Home Assistant version. See [AZD with ZHA](docs/ZHA.md).
 - **Tested hardware:** So far AZD has only run on real hardware with a Z-Stack coordinator with ZeroStack firmware (Home Assistant 2026.12, Zigbee2MQTT 2.14). Everything else is covered by automated tests only. With Z-Stack, the last router and hop count only appear if the firmware sends them.
 - **EmberZNet (e.g. Sonoff ZBDongle-E, SkyConnect):** Supported by the collector (RSSI per message, send status, errors of the serial link), but only tested against the Ember code of Zigbee2MQTT (zigbee-herdsman), not with a real Ember coordinator. EmberZNet reports no last hop and no hop count, so "Path to the coordinator" and "Routers" show these parts as "not supported", and the "Performance" page has no comparison by way back. The order of the relays in routes reported by an Ember coordinator is assumed from the Zigbee specification and not confirmed. The diagnostic export does not yet contain the Ember-specific events.
 - **Other adapters (deCONZ, ZiGate, ZBOSS, …):** Only response times and LQI. Route, router usage, send status and RSSI are shown as "not supported". Not tested on hardware.
@@ -178,6 +200,7 @@ What is tested on hardware, only checked against the source code or not supporte
 - [Why I built AZD](docs/WARUM_AZD.md)
 - [All features in detail](docs/FUNKTIONEN.md)
 - [Installation and setup](docs/INSTALLATION_HA.md)
+- [AZD with ZHA](docs/ZHA.md)
 - [Installing the collector by hand](docs/SAMMLER_INSTALLATION.md)
 - [Moving from `z2m_ha`](docs/MIGRATION_ALTPROJEKT.md)
 

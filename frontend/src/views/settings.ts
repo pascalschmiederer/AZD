@@ -2,10 +2,11 @@
 // page), storage retention and size, export and system state.
 
 import { css, html, nothing, type TemplateResult } from "lit";
-import type { StorageSettingsResult } from "../api/types.ts";
+import type { InstanceStatus, StorageSettingsResult } from "../api/types.ts";
 import { followLink } from "../components/links.ts";
 import { SafeElement } from "../components/safe-element.ts";
 import { options } from "../components/ui.ts";
+import { type Feature, hasFeature, instancesWith, isZha } from "../context.ts";
 import {
     mdiCogOutline,
     mdiDatabaseExportOutline,
@@ -17,6 +18,7 @@ import {
     mdiZigbee,
 } from "../icons.ts";
 import type { SettingsSection } from "../router.ts";
+import { zhaFact } from "../status-model.ts";
 import { shared } from "../styles.ts";
 import { ask, describeError, loadingLine, writeState } from "./actions.ts";
 
@@ -153,6 +155,8 @@ export class AzdSettings extends SafeElement {
     protected renderSafe(): TemplateResult {
         const { i18n, platform } = this.ctx;
         const section = this.section ?? "instances";
+        const all = this.ctx.store.status.state.data?.instances ?? [];
+        const offered = (feature: Feature) => all.length === 0 || all.some((i) => hasFeature(i, feature));
         const sections: Array<{ id: SettingsSection; label: string; icon: string }> = [
             { id: "instances", label: i18n.t("settings.instances"), icon: mdiServerNetwork },
             { id: "storage", label: i18n.t("settings.storage"), icon: mdiDatabaseOutline },
@@ -163,18 +167,30 @@ export class AzdSettings extends SafeElement {
             { id: "collector", label: i18n.t("settings.collector"), icon: mdiPuzzleOutline },
             { id: "info", label: i18n.t("settings.info"), icon: mdiInformationOutline },
         ];
+        const needed: Partial<Record<SettingsSection, Feature>> = {
+            export: "export",
+            z2m: "backend_management",
+            collector: "collector",
+        };
+        const missing = needed[section];
         return html`<div class="layout">
             <nav class="sections" aria-label=${i18n.t("nav.settings")}>
-                ${sections.map(
-                    (s) => html`<a
+                ${sections
+                    .filter((s) => !needed[s.id] || offered(needed[s.id] as Feature))
+                    .map(
+                        (s) => html`<a
                         href=${`${platform.basePath}/settings/${s.id}`}
                         aria-current=${section === s.id ? "page" : "false"}
                         @click=${(e: MouseEvent) => followLink(this.ctx, e, { view: "settings", section: s.id })}
                         ><azd-icon .path=${s.icon}></azd-icon>${s.label}</a
                     >`,
-                )}
+                    )}
             </nav>
-            <div class="stack">${this.renderSection(section)}</div>
+            <div class="stack">${
+                missing && !offered(missing)
+                    ? html`<azd-card data-not-offered><p class="muted">${i18n.t("feature.not_offered")}</p></azd-card>`
+                    : this.renderSection(section)
+            }</div>
         </div>`;
     }
 
@@ -197,7 +213,7 @@ export class AzdSettings extends SafeElement {
         const { i18n, store } = this.ctx;
         const status = store.status.state;
         if (!status.data) return loadingLine(this.ctx, status.error);
-        return html`${status.data.instances.map(
+        return html`${instancesWith(this.ctx, "backend_management").map(
             (instance) => html`<azd-card .heading=${instance.name}>
                 <p class="muted small">${i18n.t("settings.z2m.help")}</p>
                 ${
@@ -215,7 +231,7 @@ export class AzdSettings extends SafeElement {
         const status = store.status.state;
         if (!status.data) return loadingLine(this.ctx, status.error);
         return html`${this.renderCollectorAuto()}
-        ${status.data.instances.map(
+        ${instancesWith(this.ctx, "collector").map(
             (instance) => html`<azd-card .heading=${instance.name}>
                 <p class="muted small">${i18n.t("settings.collector.help")}</p>
                 <azd-collector-install .ctx=${this.ctx} .rev=${this.rev} .instance=${instance}></azd-collector-install>
@@ -278,6 +294,7 @@ export class AzdSettings extends SafeElement {
                 ${source.data?.length === 0 ? html`<p class="muted">${i18n.t("instances.empty")}</p>` : nothing}
                 ${(source.data ?? []).map((instance) => {
                     const live = status?.instances.find((i) => i.id === instance.id);
+                    if (isZha(live)) return this.renderZhaInstance(live as InstanceStatus);
                     const connected = live?.connection?.connected;
                     return html`<div class="inst">
                         <div class="meta">
@@ -291,8 +308,23 @@ export class AzdSettings extends SafeElement {
                     </div>`;
                 })}
             </azd-card>
-            ${this.renderOutside()}
+            ${!status || instancesWith(this.ctx, "collector").length ? this.renderOutside() : nothing}
         `;
+    }
+
+    /** ZHA has no broker and no base topic; the option of AZD decides what is read. */
+    private renderZhaInstance(instance: InstanceStatus): TemplateResult {
+        const { i18n, store } = this.ctx;
+        const fact = zhaFact(instance, store.client.link);
+        return html`<div class="inst" data-zha>
+            <div class="meta">
+                <strong>${instance.name}</strong>
+                <span class="muted small"
+                    >${i18n.t("instances.zha")} · ${i18n.t("zha.extended")}: ${i18n.t(instance.zha?.extended ? "value.on" : "value.off")}</span
+                >
+                <span class="badge"><span class="dot ${fact.tone}"></span>${i18n.t(fact.key)}</span>
+            </div>
+        </div>`;
     }
 
     /** Leave devices Zigbee2MQTT does not list out of every list and count. */

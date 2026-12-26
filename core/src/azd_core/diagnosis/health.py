@@ -169,6 +169,12 @@ class NetworkHealth:
             ieee = normalize_ieee(str(data["data"].get("ieee_address")))
         except ModelError:
             return None
+        return self.on_membership(kind, ieee, now, window_s)
+
+    def on_membership(
+        self, kind: object, ieee: str, now: int, window_s: tuple[int, int]
+    ) -> dict[str, Any] | None:
+        """``device_joined`` or ``device_leave`` of a device; other kinds say nothing."""
         low, high = window_s
         # Forget joins that can no longer end in a finding.
         for key in [k for k, at in self.joins.items() if now - at > high * 1000]:

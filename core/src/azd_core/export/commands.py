@@ -35,6 +35,7 @@ from .builder import (
     build_export,
     encode_gzip,
     encode_json,
+    offered_kinds,
 )
 from .recording import FullRecording
 
@@ -61,7 +62,7 @@ def register_export_commands(core: Core) -> FullRecording:
         async with lock:
             source = ExportSource(
                 instance_id=options.instance_id,
-                mirror=core.bridge_mirror(options.instance_id),
+                mirror=core.inventory(options.instance_id),
                 identities=core.identities,
                 storage=core.services.storage,
                 origin=origin,
@@ -92,7 +93,7 @@ def register_export_commands(core: Core) -> FullRecording:
 
     async def export_recording(params: Mapping[str, Any]) -> dict[str, Any]:
         options, encoding, complete = _recording_options(
-            recording, params, core.services.clock.now_ms()
+            recording, params, core.services.clock.now_ms(), core
         )
         token = recording.state.started_at
         # The data come from the protected recording, not from the live mirror alone.
@@ -136,7 +137,7 @@ def register_export_commands(core: Core) -> FullRecording:
 
 
 def _recording_options(
-    recording: FullRecording, params: Mapping[str, Any], now: int
+    recording: FullRecording, params: Mapping[str, Any], now: int, core: Core
 ) -> tuple[ExportOptions, str, bool]:
     """Options of ``recording/export`` and whether the export covers the whole recording.
 
@@ -164,8 +165,9 @@ def _recording_options(
             options = replace(options, devices=recorded)
         elif not options.devices <= recorded:
             raise ApiInputError("devices must be part of the recording")
-    complete = not {"from", "to", "devices"} & params.keys() and options.data == frozenset(
-        DATA_KINDS
+    # What the network does not offer cannot be missing.
+    complete = not {"from", "to", "devices"} & params.keys() and options.data >= offered_kinds(
+        core.inventory(instance_id)
     )
     return options, encoding, complete
 

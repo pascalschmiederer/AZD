@@ -77,7 +77,7 @@ class ProfileService:
         ``mode`` is ``auto``, ``manual`` or ``none``. The automatic assignment is always
         given, so the user sees what "auto" would choose.
         """
-        mirror = self.core.bridge_mirror(instance_id)
+        mirror = self.core.inventory(instance_id)
         record = mirror.devices.get(ieee)
         auto = classify(record, mirror.profile_tokens_of(ieee) if record else ())
         stored = instance_layers(self.diag, instance_id)["devices"].get(ieee)
@@ -90,7 +90,7 @@ class ProfileService:
 
     def device_ids(self, instance_id: str) -> list[str]:
         """Inventory devices (without the coordinator), collector devices and stored ones."""
-        mirror = self.core.bridge_mirror(instance_id)
+        mirror = self.core.inventory(instance_id)
         found = {ieee for ieee, d in mirror.devices.items() if d.get("type") != "Coordinator"}
         found.update(key.ieee for key in self.core.identities.devices(instance_id))
         found -= self.core.hidden_devices(instance_id)
@@ -104,7 +104,7 @@ class ProfileService:
         own = stored.get("settings") or {}
         return {
             "ieee": ieee,
-            "name": self.core.bridge_mirror(instance_id).name_of(ieee),
+            "name": self.core.inventory(instance_id).name_of(ieee),
             "profile": {
                 "id": profile,
                 "mode": mode,

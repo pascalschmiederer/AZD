@@ -2,11 +2,12 @@
 
 A table is a snapshot of one router (or the coordinator) at the time it was read:
 the neighbour table (``Mgmt_Lqi``) with LQI, relationship and depth per neighbour and,
-when asked, the routing table (``Mgmt_Rtg``). Tables come from three ways:
+when asked, the routing table (``Mgmt_Rtg``). Tables come from four ways:
 
 * ``azd_scan``: a scan of AZD, router by router (streamed; needs a query channel),
 * ``z2m_request``: AZD asked Zigbee2MQTT for its network map (fallback, not streamed),
-* ``z2m_observed``: someone else asked Zigbee2MQTT (its frontend) and AZD read along.
+* ``z2m_observed``: someone else asked Zigbee2MQTT (its frontend) and AZD read along,
+* ``zha_topology``: ZHA scanned by itself (every few hours) and AZD read the result.
 
 :func:`parse_z2m_map` turns a ``bridge/response/networkmap`` answer (type ``raw``) into
 tables and counts every row it drops. Only addresses, LQI, relationship, depth
@@ -27,7 +28,8 @@ from ..routing.precedence import NEIGHBOR_TYPES, RELATIONSHIPS, ROLES
 SOURCE_SCAN = "azd_scan"
 SOURCE_Z2M_REQUEST = "z2m_request"
 SOURCE_Z2M_OBSERVED = "z2m_observed"
-SOURCES = (SOURCE_SCAN, SOURCE_Z2M_REQUEST, SOURCE_Z2M_OBSERVED)
+SOURCE_ZHA = "zha_topology"
+SOURCES = (SOURCE_SCAN, SOURCE_Z2M_REQUEST, SOURCE_Z2M_OBSERVED, SOURCE_ZHA)
 
 #: State of one table query (neighbour or routing table of one router).
 STATUS_OK = "ok"
@@ -54,6 +56,8 @@ ROUTE_STATES = {
 MAX_ENTRIES = 512
 #: Most tables kept per instance (one per router).
 MAX_TABLES = 2000
+#: Most neighbours / routes named in one change of a table.
+MAX_CHANGED = 64
 #: Audit counters of :func:`parse_z2m_map`.
 AUDIT_KEYS = (
     "links",
@@ -90,9 +94,12 @@ class Table:
     routes: list[dict[str, Any]] = field(default_factory=list)
     #: Short reason of a failure (``timeout``, ``not_supported``, ``end_device`` ...).
     reason: str | None = None
+    #: ``False``: read at ``at`` at the latest, the real time is not known (ZHA).
+    exact: bool = True
+    routes_exact: bool = True
 
     def to_dict(self) -> dict[str, Any]:
-        return {
+        data: dict[str, Any] = {
             "owner": self.owner,
             "at": self.at,
             "source": self.source,
@@ -103,6 +110,12 @@ class Table:
             "routes_at": self.routes_at,
             "routes": [dict(r) for r in self.routes],
         }
+        # Only where it applies, so that tables of Zigbee2MQTT are written as before.
+        if not self.exact:
+            data["exact"] = False
+        if not self.routes_exact:
+            data["routes_exact"] = False
+        return data
 
     @classmethod
     def from_dict(cls, data: Any) -> Table:
@@ -133,10 +146,70 @@ class Table:
             routes_at=_int_or_none(routes_at),
             routes=routes,
             reason=reason[:200] if isinstance(reason, str) else None,
+            exact=data.get("exact") is not False,
+            routes_exact=data.get("routes_exact") is not False,
         )
 
     def neighbor(self, ieee: str) -> dict[str, Any] | None:
         return next((n for n in self.neighbors if n["ieee"] == ieee), None)
+
+
+def table_change(before: Table, after: Table) -> dict[str, Any] | None:
+    """What a newer table of the same router changed, or ``None``.
+
+    ``{"at", "added", "removed", "routes"}``: neighbours that appeared or are gone and
+    active routes to a known device whose next hop is another one. Routes that only
+    appear or end are normal and left out; an empty side (never read, not supported)
+    says nothing about a change.
+    """
+    added: list[str] = []
+    removed: list[str] = []
+    if before.neighbors and after.neighbors and before.status == after.status == STATUS_OK:
+        old, new = ({n["ieee"] for n in t.neighbors} for t in (before, after))
+        added, removed = sorted(new - old), sorted(old - new)
+    routes = []
+    if before.routes_status == after.routes_status == STATUS_OK:
+        hops, now = (_next_hops(t) for t in (before, after))
+        routes = [
+            {"destination": d, "from": hops[d], "to": hop}
+            for d, hop in sorted(now.items())
+            if d in hops and hops[d] != hop
+        ]
+    if not added and not removed and not routes:
+        return None
+    # The later of the two times: before it the new state was not known.
+    at = after.at if added or removed else after.routes_at or after.at
+    return {
+        "at": at,
+        "added": added[:MAX_CHANGED],
+        "removed": removed[:MAX_CHANGED],
+        "routes": routes[:MAX_CHANGED],
+    }
+
+
+def _next_hops(table: Table) -> dict[str, str]:
+    return {
+        r["destination_ieee"]: r["next_hop_ieee"]
+        for r in table.routes
+        if r["status"] == "ACTIVE" and r["destination_ieee"] and r["next_hop_ieee"]
+    }
+
+
+def stored_change(value: Any) -> dict[str, Any] | None:
+    """A kept change as :func:`table_change` writes it, or ``None`` when damaged."""
+    if not isinstance(value, Mapping) or _int_or_none(value.get("at")) is None:
+        return None
+    lists = [_list(value.get(k))[:MAX_CHANGED] for k in ("added", "removed", "routes")]
+    added, removed = ([i for v in values if (i := _ieee(v))] for values in lists[:2])
+    routes = []
+    for route in lists[2]:
+        if isinstance(route, Mapping):
+            found = {k: _ieee(route.get(k)) for k in ("destination", "from", "to")}
+            if all(found.values()):
+                routes.append(found)
+    if not added and not removed and not routes:
+        return None
+    return {"at": value["at"], "added": added, "removed": removed, "routes": routes}
 
 
 def _list(value: Any) -> list[Any]:

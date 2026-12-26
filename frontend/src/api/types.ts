@@ -74,10 +74,29 @@ export interface IngestStats {
     last_rejection: string | null;
 }
 
+/** State of the ZHA access; ``null`` with Zigbee2MQTT (docs/API.md). */
+export interface ZhaStatus {
+    /** ``null``: unknown, e.g. while Home Assistant starts. */
+    online: boolean | null;
+    /** The option "extended ZHA diagnosis" is on. */
+    extended: boolean;
+    version: string | null;
+    /** Whether this version was checked with AZD; ``null`` when the version is unknown. */
+    version_tested: boolean | null;
+    radio: string | null;
+    /** Parts AZD could not read with this version of ZHA. */
+    missing: string[];
+    snapshot_at: number | null;
+}
+
 export interface InstanceStatus {
     id: string;
     name: string;
     base_topic: string;
+    /** Where the data comes from and what AZD offers with it (absent on older cores). */
+    backend?: string;
+    features?: string[];
+    zha?: ZhaStatus | null;
     transport: string | null;
     connection: TransportStateInfo | null;
     devices: number;

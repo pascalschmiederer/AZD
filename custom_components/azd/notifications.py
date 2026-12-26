@@ -42,13 +42,20 @@ _LOGGER = logging.getLogger(__name__)
 CONF_PERSISTENT = "persistent"
 #: Open incidents that are a Repairs issue (AZD's own capture problems are not: they
 #: have the collector hint and are no fault of the Zigbee network).
-REPAIR_KINDS = ("coordinator_unresponsive", "mass_outage", "host_transport", "z2m_offline")
+REPAIR_KINDS = (
+    "coordinator_unresponsive",
+    "mass_outage",
+    "host_transport",
+    "z2m_offline",
+    "zha_offline",
+)
 _INCIDENT_TYPES = frozenset(
     {
         EventType.INFRASTRUCTURE_PROBLEM,
         EventType.MASS_OUTAGE,
         EventType.COMMUNICATION_INTERRUPTED,
         EventType.Z2M_RESTARTED,
+        EventType.ZHA_RESTARTED,
         EventType.STABILIZED,
     }
 )
@@ -61,6 +68,7 @@ LOGBOOK_TYPES = frozenset(
         EventType.MASS_OUTAGE,
         EventType.COMMUNICATION_INTERRUPTED,
         EventType.Z2M_RESTARTED,
+        EventType.ZHA_RESTARTED,
         EventType.STABILIZED,
         EventType.DATA_GAP,
         EventType.COLLECTOR_RESTARTED,
@@ -210,7 +218,7 @@ class EntryNotifications:
 
     async def _deliver(self, notification: Notification) -> None:
         data = notification.to_dict()
-        mirror = self.core.bridge_mirror(self.instance_id)
+        mirror = self.core.inventory(self.instance_id)
         names = {ieee: mirror.name_of(ieee) or ieee for ieee in notification.devices}
         self.hass.bus.async_fire(
             EVENT_NOTIFICATION,

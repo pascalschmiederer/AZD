@@ -7,3 +7,12 @@ pytest-timeout
 # The panel is registered through Home Assistant's frontend component; its library is what a
 # real Home Assistant installs for it (the version its manifest names).
 home-assistant-frontend==20261028.4
+# The ZHA tests run the real ZHA of this version on a made-up radio (zha_radio.py): what the
+# manifests of zha, usb and homeassistant_hardware name.
+zha==2.4.2
+zha-quirks==2.4.1
+aiousbwatcher==1.1.2
+serialx==1.15.1
+universal-silabs-flasher==1.3.0
+ha-silabs-firmware-client==0.4.0
+pygbl==1.2.0

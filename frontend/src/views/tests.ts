@@ -22,7 +22,7 @@ import { cssProps } from "../components/css-props.ts";
 import { appLink } from "../components/links.ts";
 import { SafeElement } from "../components/safe-element.ts";
 import { banner, inputChecked } from "../components/ui.ts";
-import type { AppContext } from "../context.ts";
+import { type AppContext, instancesWith } from "../context.ts";
 import { mdiAccessPoint, mdiInformationOutline, mdiPlay, mdiSleep, mdiSpeedometer } from "../icons.ts";
 import type { Route } from "../router.ts";
 import { shared } from "../styles.ts";
@@ -393,7 +393,7 @@ export class AzdTests extends SafeElement {
     ];
 
     private instanceId(): string {
-        return this.ctx.instanceId ?? this.ctx.store.status.state.data?.instances[0]?.id ?? "";
+        return this.ctx.instanceId ?? instancesWith(this.ctx, "active_tests")[0]?.id ?? "";
     }
 
     private devices(instanceId: string): DeviceEntry[] {
@@ -428,7 +428,7 @@ export class AzdTests extends SafeElement {
         const state = this.watch(store.query<TestStatus>("test/status", { instance_id: instanceId }));
         const status = state.data;
         if (!status) return loadingLine(this.ctx, state.error, { failed: null, reason: "call" });
-        const instances = store.status.state.data?.instances ?? [];
+        const instances = instancesWith(this.ctx, "active_tests");
         const instance =
             !this.ctx.instanceId && instances.length > 1 ? instances.find((i) => i.id === instanceId)?.name : null;
         return html`<p class="muted">

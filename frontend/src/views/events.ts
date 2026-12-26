@@ -25,6 +25,7 @@ export const EVENT_TYPES = [
     "infrastructure_problem",
     "capture_disturbed",
     "z2m_restarted",
+    "zha_restarted",
     "collector_restarted",
     "coordinator_reset",
     "planned_interruption",
@@ -155,6 +156,7 @@ const SUMMARY_RULES = new Map<string, SummaryRule>([
     ["capture_disturbed", incident],
     ["communication_interrupted", incident],
     ["z2m_restarted", ({ i18n }) => i18n.t("event.summary.z2m_restarted")],
+    ["zha_restarted", ({ i18n }) => i18n.t("event.summary.zha_restarted")],
     [
         "coordinator_reset",
         ({ ctx, i18n, d }) =>

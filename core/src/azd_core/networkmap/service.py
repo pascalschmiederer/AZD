@@ -31,7 +31,9 @@ from ..api import (
     Impact,
     command,
 )
+from ..backend import Feature
 from ..bridge_requests import BridgeClosedError, BridgeTimeoutError
+from ..inventory import NetworkInventory
 from ..model import ModelError, normalize_ieee
 from ..operations import (
     PRIORITY_MANUAL,
@@ -71,8 +73,9 @@ from .tables import (
     empty_audit,
     last_seen_ms,
     parse_z2m_map,
+    table_change,
 )
-from .view import DEFAULT_TOP, MAX_TOP, MapInput, build, neighbor_parent_claims
+from .view import DEFAULT_TOP, MAX_TOP, MapInput, build, neighbor_parent_claims, sole_parents
 
 if TYPE_CHECKING:
     from ..runtime import Core
@@ -107,7 +110,7 @@ class NetworkMapService:
         #: Table queries over the collector's query channel (``table_requests``).
         self.collector = CollectorTables(
             core.management._publish,
-            lambda instance_id: self._mirror(instance_id).base_topic,
+            lambda instance_id: self.core.bridge_mirror(instance_id).base_topic,
             self._addresses,
         )
         self._running: dict[str, dict[str, Any]] = {}
@@ -248,6 +251,17 @@ class NetworkMapService:
         coordinator = self._coordinator(instance_id)
         return neighbor_parent_claims(self.tables(instance_id), coordinator).get(ieee, [])
 
+    def sole_parents(self, instance_id: str) -> dict[str, Claim]:
+        """Parent per device where exactly one current table names it as child."""
+        return sole_parents(self.tables(instance_id), self._coordinator(instance_id))
+
+    def table_changes(
+        self, instance_id: str, owner: str, start: int, end: int
+    ) -> list[dict[str, Any]]:
+        """Kept changes of the tables of a router in ``[start, end)``, oldest first."""
+        kept = self.state.of(instance_id).changes.get(owner, [])
+        return [c for c in kept if start <= int(c["at"]) < end]
+
     def route_claims(self, instance_id: str, destination: str) -> list[Claim]:
         """Next hop towards ``destination`` from the coordinator's routing table.
 
@@ -258,6 +272,8 @@ class NetworkMapService:
         table = self.tables(instance_id).get(coordinator) if coordinator else None
         if table is None or table.routes_status != STATUS_OK or table.routes_at is None:
             return []
+        if not table.routes_exact:
+            return []  # Without a time it cannot be weighed against dated statements.
         rows = [
             {
                 "destination": r.get("destination_ieee"),
@@ -315,6 +331,7 @@ class NetworkMapService:
             if table.routes_status != STATUS_OK and before is not None and before.routes:
                 table.routes = before.routes  # keep the older routing table with its time
                 table.routes_at = before.routes_at
+                table.routes_exact = before.routes_exact
             inst.tables[owner] = table
         if audit is not None:
             inst.audit = dict(audit)
@@ -323,6 +340,28 @@ class NetworkMapService:
             # from the real neighbours; nodes placed by hand stay.
             inst.keep_positions(lambda v: bool(v[2]))
         self._save_soon()
+
+    def take_tables(
+        self, instance_id: str, tables: Mapping[str, Table], devices: set[str] | None
+    ) -> None:
+        """Tables the backend read by itself (ZHA). With ``devices`` the kept tables of
+        routers that are gone are dropped. What changed since the last tables is kept
+        for the device history."""
+        inst = self.state.of(instance_id)
+        gone = [] if devices is None else [i for i in inst.tables if i not in devices]
+        for owner in gone:
+            del inst.tables[owner]
+            inst.changes.pop(owner, None)
+        if not tables and not gone:
+            return
+        for owner, table in tables.items():
+            before = inst.tables.get(owner)
+            change = table_change(before, table) if before is not None else None
+            if change is not None:
+                inst.add_change(owner, change)
+        self._apply(instance_id, tables, None)
+        self.core.routing.on_table_parents(instance_id, self.sole_parents(instance_id))
+        self._push(instance_id, "table")
 
     # -- observed maps ----------------------------------------------------------
 
@@ -364,8 +403,8 @@ class NetworkMapService:
 
     # -- inputs ---------------------------------------------------------------------
 
-    def _mirror(self, instance_id: str) -> Any:
-        return self.core.bridge_mirror(instance_id)
+    def _mirror(self, instance_id: str) -> NetworkInventory:
+        return self.core.inventory(instance_id)
 
     def _coordinator(self, instance_id: str) -> str | None:
         mirror = self._mirror(instance_id)
@@ -646,6 +685,8 @@ class NetworkMapService:
         core = self.core
         if core.mode.value == "replay":
             raise ApiUnavailableError("replay: the map scan is blocked")
+        if not core.has_feature(instance_id, Feature.MAP_SCAN):
+            raise ApiUnavailableError("AZD does not scan this network; its backend does")
         transport = core.transport_for(instance_id)
         if transport is None:
             raise ApiUnavailableError("the instance has no MQTT connection")

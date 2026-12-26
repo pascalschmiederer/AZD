@@ -17,6 +17,7 @@ import type { BindingTarget, DeviceBindings, DeviceDetail, InstanceStatus } from
 import { appLink, onPlainClick, subtabs } from "../components/links.ts";
 import { SafeElement } from "../components/safe-element.ts";
 import { banner } from "../components/ui.ts";
+import { hasFeature, isZha } from "../context.ts";
 import type { SourceState } from "../data/source.ts";
 import {
     mdiAlert,
@@ -252,7 +253,7 @@ export class AzdDevice extends SafeElement {
                 tab("history", "device.tab.history", mdiHistory),
                 tab("manage", "device.tab.manage", mdiCogOutline),
             ])}
-            ${this.tab === "manage" ? this.renderManage(d) : this.tab === "history" ? this.renderHistory(d) : this.renderDiagnosis(d)}
+            ${this.tab === "manage" ? this.renderManage(d, instance) : this.tab === "history" ? this.renderHistory(d) : this.renderDiagnosis(d, instance)}
         `;
     }
 
@@ -314,18 +315,35 @@ export class AzdDevice extends SafeElement {
     }
 
     /** Only what the diagnosis needs: verdict and the course of the key metrics. */
-    private renderDiagnosis(d: DeviceDetail): TemplateResult {
+    private renderDiagnosis(d: DeviceDetail, instance: InstanceStatus | undefined): TemplateResult {
         // The core rates the coordinator in its own stop, not as a device.
         if (this.isCoordinator(d)) return this.coordinatorHint(this.ctx.i18n.t("device.tab.diagnosis"));
+        if (instance?.zha?.extended === false) {
+            // Neither signal values nor routes without the option: say so once.
+            return html`<div class="stack">
+                <azd-diagnosis-summary .ctx=${this.ctx} .rev=${this.rev} instanceId=${this.instanceId} ieee=${this.ieee}></azd-diagnosis-summary>
+                <azd-card data-zha-basic .heading=${this.ctx.i18n.t("zha.extended")}
+                    ><p>${this.ctx.i18n.t("zha.basic_hint")}</p></azd-card
+                >
+            </div>`;
+        }
         return html`<div class="stack">
             <azd-diagnosis-summary .ctx=${this.ctx} .rev=${this.rev} instanceId=${this.instanceId} ieee=${this.ieee}></azd-diagnosis-summary>
-            <azd-metric-device .ctx=${this.ctx} .rev=${this.rev} instanceId=${this.instanceId} ieee=${this.ieee}></azd-metric-device>
+            <azd-metric-device
+                .ctx=${this.ctx}
+                .rev=${this.rev}
+                instanceId=${this.instanceId}
+                ieee=${this.ieee}
+                ?signals=${!hasFeature(instance, "response_times")}
+            ></azd-metric-device>
             <azd-device-route .ctx=${this.ctx} .rev=${this.rev} instanceId=${this.instanceId} ieee=${this.ieee}></azd-device-route>
         </div>`;
     }
 
-    private renderManage(d: DeviceDetail): TemplateResult {
+    private renderManage(d: DeviceDetail, instance: InstanceStatus | undefined): TemplateResult {
         const { i18n } = this.ctx;
+        // ZHA: nothing is sent to a device, and groups and bindings are not read.
+        const zha = isZha(instance);
         const chips: TemplateResult[] = [];
         const area = this.value(d, "area") as string | null;
         if (area) chips.push(chip("info", i18n.t("device.chip.area", { value: area })));
@@ -334,26 +352,34 @@ export class AzdDevice extends SafeElement {
         if (!d.in_inventory) chips.push(chip("warn", i18n.t("device.chip.not_in_inventory")));
         const type = this.value(d, "type") as string | null;
         return html`${chips.length ? html`<div class="chips manage-chips">${chips}</div>` : nothing}
-            <azd-device-actions
-                .ctx=${this.ctx}
-                .rev=${this.rev}
-                .instanceId=${this.instanceId}
-                .ieee=${this.ieee}
-                .device=${{
-                    name: this.value(d, "name") as string | null,
-                    type,
-                    battery: this.value(d, "power_source") === "Battery",
-                    readable: d.readable && [...d.readable, ...(d.direct_readable ?? [])],
-                }}
-            ></azd-device-actions>
+            ${
+                hasFeature(instance, "device_read")
+                    ? html`<azd-device-actions
+                          .ctx=${this.ctx}
+                          .rev=${this.rev}
+                          .instanceId=${this.instanceId}
+                          .ieee=${this.ieee}
+                          .device=${{
+                              name: this.value(d, "name") as string | null,
+                              type,
+                              battery: this.value(d, "power_source") === "Battery",
+                              readable: d.readable && [...d.readable, ...(d.direct_readable ?? [])],
+                          }}
+                      ></azd-device-actions>`
+                    : nothing
+            }
             <div class="grid">
-                <div class="col-7">
-                    <azd-card .heading=${i18n.t("device.bindings.title")}>${this.renderBindings()}</azd-card>
-                </div>
+                ${
+                    zha
+                        ? nothing
+                        : html`<div class="col-7">
+                              <azd-card .heading=${i18n.t("device.bindings.title")}>${this.renderBindings()}</azd-card>
+                          </div>`
+                }
                 <div class="col-5">
                     <azd-card .heading=${i18n.t("device.details.title")}>${this.renderFields(d)}</azd-card>
                     <azd-card .heading=${i18n.t("device.addresses.title")}>${this.renderAddresses(d)}</azd-card>
-                    <azd-card .heading=${i18n.t("device.groups.title")}>${this.renderGroups(d)}</azd-card>
+                    ${zha ? nothing : html`<azd-card .heading=${i18n.t("device.groups.title")}>${this.renderGroups(d)}</azd-card>`}
                 </div>
             </div>`;
     }

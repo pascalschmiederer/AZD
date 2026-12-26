@@ -60,7 +60,7 @@ class InfrastructureService:
         instance_id = instance_param(self.core.config, params)
         st = self.monitor.state(instance_id)
         info = st.info
-        mirror = self.core.bridge_mirror(instance_id)
+        mirror = self.core.inventory(instance_id)
         stale_ms = self.monitor.settings.health_stale_min * 60_000
         now = self.core.services.clock.now_ms()
         return {

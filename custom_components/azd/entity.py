@@ -1,8 +1,8 @@
 """Common base of the AZD entities.
 
 Network entities belong to one service device per entry ("AZD <instance>"). Device
-entities are attached to the Home Assistant device that Zigbee2MQTT created for the
-same IEEE address (identifier ``zigbee2mqtt_<ieee>`` of the MQTT integration); without
+entities are attached to the Home Assistant device that Zigbee2MQTT or ZHA created for the
+same IEEE address (``hub.device_identifier``); without
 one, they get an own device below the service device. Unique ids are built from the
 instance id and the IEEE address, so they survive renaming and address changes, and
 two instances never share one.
@@ -28,7 +28,7 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from .azd_core.api import ApiEvent
 from .azd_core.runtime import Core
 from .const import DOMAIN
-from .hub import instance_name
+from .hub import device_identifier, instance_name, is_zha
 from .values import AzdValues, entity_devices
 
 MANUFACTURER = "Advanced Zigbee Diagnostics"
@@ -44,9 +44,11 @@ def network_device(entry: ConfigEntry[Any]) -> DeviceInfo:
     )
 
 
-def _z2m_device(registry: dr.DeviceRegistry, ieee: str) -> dr.DeviceEntry | None:
-    """The device the MQTT integration created for a Zigbee2MQTT device, if exactly one."""
-    found = registry.async_get_devices(identifiers={("mqtt", f"zigbee2mqtt_{ieee}")})
+def _backend_device(
+    registry: dr.DeviceRegistry, entry: ConfigEntry[Any], ieee: str
+) -> dr.DeviceEntry | None:
+    """The device the MQTT integration (Zigbee2MQTT) or ZHA created, if exactly one."""
+    found = registry.async_get_devices(identifiers={device_identifier(ieee, is_zha(entry))})
     return found[0] if len(found) == 1 else None
 
 
@@ -61,13 +63,13 @@ def zigbee_device(
     name: str | None,
     fallback: str,
 ) -> DeviceInfo | dr.DeviceEntry:
-    """The Zigbee2MQTT device in HA, else an own device below the service device.
+    """The device of Zigbee2MQTT or ZHA in HA, else an own device below the service device.
 
     ``name`` is the current Zigbee2MQTT name (``None`` before the inventory arrived): it
     renames an own device. Without it an existing own device keeps its name (the stored
     ``fallback`` from the time of the choice may be outdated); a new one gets ``fallback``.
     """
-    found = _z2m_device(registry, ieee)
+    found = _backend_device(registry, entry, ieee)
     if found is not None:
         return found
     service = registry.async_get_or_create(
@@ -134,14 +136,14 @@ class OwnDevices:
         """Rename own devices after Zigbee2MQTT, move entities to a new Z2M device."""
         devices = dr.async_get(self.hass)
         entities = er.async_get(self.hass)
-        mirror = self.core.bridge_mirror(self.instance_id)
+        mirror = self.core.inventory(self.instance_id)
         for ieee in ieees if ieees is not None else entity_devices(self.entry):
             own = devices.async_get_device_by_identifier(
                 _own_identifier(self.entry, ieee), self.entry.entry_id
             )
             if own is None:
                 continue
-            target = _z2m_device(devices, ieee)
+            target = _backend_device(devices, self.entry, ieee)
             if target is not None:
                 for item in er.async_entries_for_device(
                     entities, own.id, include_disabled_entities=True

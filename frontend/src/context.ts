@@ -26,6 +26,39 @@ export function chosenInstances(ctx: AppContext): InstanceStatus[] {
     return ctx.instanceId ? all.filter((i) => i.id === ctx.instanceId) : all;
 }
 
+/** Parts of AZD that depend on where the data comes from (``Feature`` of the core). */
+export type Feature =
+    | "active_tests"
+    | "backend_log"
+    | "backend_management"
+    | "collector"
+    | "device_read"
+    | "energy_scan"
+    | "export"
+    | "map_scan"
+    | "response_times"
+    | "zerostack";
+
+/** Whether AZD offers ``feature`` for the instance; an older core says nothing and has all. */
+export function hasFeature(instance: InstanceStatus | undefined, feature: Feature): boolean {
+    return instance?.features?.includes(feature) ?? true;
+}
+
+export function isZha(instance: InstanceStatus | undefined): boolean {
+    return instance?.backend === "zha";
+}
+
+/** All configured instances AZD offers ``feature`` for. */
+export function instancesWith(ctx: AppContext, feature: Feature): InstanceStatus[] {
+    return (ctx.store.status.state.data?.instances ?? []).filter((i) => hasFeature(i, feature));
+}
+
+/** The context with the texts that fit the source of ``instance``. */
+export function contextFor(ctx: AppContext, instance: InstanceStatus | undefined): AppContext {
+    if (!isZha(instance)) return ctx;
+    return Object.create(ctx, { i18n: { value: ctx.i18n.forZha(), enumerable: true } }) as AppContext;
+}
+
 // biome-ignore format: the address is rewritten on export and must keep its layout
 const DOCS_URL =
     "https://github.com/pascalschmiederer/AZD/blob/main/docs/";

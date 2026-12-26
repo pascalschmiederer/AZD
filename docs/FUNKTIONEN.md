@@ -13,6 +13,7 @@
 - **Sending only on click:** In normal operation AZD sends nothing to Zigbee2MQTT or the devices. Anything that uses the radio or interrupts Zigbee2MQTT is started by an administrator only; consequential actions ask first in a dedicated dialog. AZD shows a change only once Zigbee2MQTT has confirmed it.
 - **What Zigbee2MQTT already does stays there:** Renaming, removing, reconfiguring, re-interviewing, changing bindings, reporting and groups, pairing devices, control, sensor values, device settings and firmware updates are done in the Zigbee2MQTT interface. AZD only displays bindings, reporting and groups.
 - **Permissions:** All logged-in Home Assistant users see the interface. Changes, tests, queries of devices, export and the Zigbee2MQTT log are for administrators only; the server refuses such commands for everyone else.
+- **ZHA networks (experimental):** AZD only reads there. Everything on this page that measures response times, sends, or belongs to Zigbee2MQTT is not available for them and is hidden: [ZHA.md](ZHA.md).
 
 ## Layout of the interface
 
@@ -82,7 +83,7 @@ An empty field shows which value it inherits from where (default → global → 
 
 ### Performance
 
-The page **"Performance"** shows how fast answers arrive over which way. It only evaluates existing data and sends nothing. Period: 1 h, 24 h, 48 h, 7 d or 14 d; it applies to this page only. Beyond 48 hours the values come from hourly counts (at most 5 % off), and comparisons after a route change only cover the last 48 hours. The counts are kept as long as the 5-minute values (14 days by default) and start with the update to 1.0.0-beta.15.
+The page **"Performance"** shows how fast answers arrive over which way. It only evaluates existing data and sends nothing. Period: 1 h, 24 h, 7 d or 14 d; it applies to this page only. Beyond 48 hours the values come from hourly counts (at most 5 % off), and comparisons after a route change only cover the last 48 hours. The counts are kept as long as the 5-minute values (14 days by default) and start with the update to 1.0.0-beta.15.
 
 - **Devices with several ways back:** share, answers, median and p95 per way back, and whether another way was faster than the most used one. The way back is the last hop of the answer, so it is observed; the way there is not known. Below 10 answers per way back it says "too little data".
 - **By hops** and **by last hop** over all devices. The second table doesn't compare the routers themselves, because different devices use each of them.

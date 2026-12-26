@@ -17,6 +17,7 @@ import pytest
 
 from azd_core.adapters.replay import RecordedMessage
 from azd_core.api import ApiRequest, CommandKind, Impact
+from azd_core.backend import Backend, Feature
 from azd_core.diagnosis import rules
 from azd_core.diagnosis.engine import DiagnosisEngine, longest_run
 from azd_core.diagnosis.health import NetworkHealth
@@ -137,7 +138,37 @@ def test_every_device_gets_exactly_one_category() -> None:
     ok = _rate(_device(answers=[30.0] * 10, lqi=200, lqi_n=10))
     assert ok["category"] == "ok"
     assert ok["flags"] == []
-    assert {c.value for c in Category} == {"ok", "watch", "warning", "critical", "insufficient"}
+    known = {"ok", "watch", "warning", "critical", "insufficient"}
+    # "limited" only exists for a backend that cannot measure answers.
+    assert {c.value for c in Category} == known | {"limited"}
+
+
+def test_without_measurable_answers_a_device_is_never_ok() -> None:
+    online = ("online", T1)
+    heard = _device(lqi=200, lqi_n=10, answers_measurable=False)
+    assert _rate(heard)["category"] == "limited"
+    # Known to be there is enough: a passive backend may have nothing else.
+    silent = _rate(_device(availability=online, answers_measurable=False))
+    assert (silent["category"], silent["level"], silent["answers_measurable"]) == (
+        "limited",
+        "normal",
+        False,
+    )
+    # Nothing known at all, or an unknown availability, is still too little data.
+    assert _rate(_device(answers_measurable=False))["category"] == "insufficient"
+    unknown = _device(availability=("unknown", None), answers_measurable=False)
+    assert _rate(unknown)["category"] == "insufficient"
+    offline = _device(availability=("offline", T0), answers_measurable=False)
+    assert _rate(offline)["category"] in ("warning", "critical")
+    settling = {"since": T0, "cause": "z2m_online", "remaining_ms": 1, "samples": 0}
+    waiting = _device(availability=online, settling=settling, answers_measurable=False)
+    assert _rate(waiting)["category"] == "insufficient"
+
+
+def test_with_measurable_answers_nothing_changes() -> None:
+    rating = _rate(_device(availability=("online", T1)))
+    assert rating["category"] == "insufficient"
+    assert "answers_measurable" not in rating
 
 
 def test_below_min_samples_is_insufficient_never_fine() -> None:
@@ -711,6 +742,30 @@ def test_route_search_is_named_and_does_not_lower_the_rating(tmp_path: Path) -> 
     above = asyncio.run(run(6501))
     assert "route_search" not in above["notes"]
     assert "slow" in above["flags"]
+
+
+@pytest.mark.parametrize("measurable", [True, False])
+def test_backend_without_response_times_is_rated_as_limited(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, measurable: bool
+) -> None:
+    """The feature list of the backend decides; Zigbee2MQTT never shows ``limited``."""
+    if not measurable:
+        reduced = {Backend.ZIGBEE2MQTT: frozenset(Feature) - {Feature.RESPONSE_TIMES}}
+        monkeypatch.setattr("azd_core.runtime.FEATURES", reduced)
+    path, _ids = _case("netzzustand", tmp_path)
+
+    async def run() -> dict[str, Any]:
+        session = await _replay(path)
+        result = await _call(session, "diagnostics/evaluate", instance_id=REPLAY_INSTANCE_ID)
+        await session.core.stop()
+        return dict(result)
+
+    result = asyncio.run(run())
+    assert ("limited" in result["counts"]) is not measurable
+    if not measurable:
+        assert result["counts"]["ok"] == 0
+        assert result["counts"]["limited"] > 0
+    assert sum(result["counts"].values()) == len(result["devices"])
 
 
 def test_pairing_failure_from_bridge_events(tmp_path: Path) -> None:

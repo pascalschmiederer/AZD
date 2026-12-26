@@ -1,8 +1,14 @@
 // Answers of the diagnosis engine and the diagnostic profiles, as
 // docs/API.md describes them. The core rates every device; the frontend only shows it.
 
-export type Category = "critical" | "warning" | "watch" | "insufficient" | "ok";
-export const CATEGORIES: readonly Category[] = ["critical", "warning", "watch", "insufficient", "ok"];
+/** `limited`: nothing conspicuous, but the backend cannot measure answers (instead of `ok`). */
+export type Category = "critical" | "warning" | "watch" | "insufficient" | "limited" | "ok";
+export const CATEGORIES: readonly Category[] = ["critical", "warning", "watch", "insufficient", "limited", "ok"];
+/** Categories to choose from: `limited` only where some instance can have it. */
+export function categoryChoices(instances: readonly { features?: readonly string[] }[]): Category[] {
+    const limited = instances.some((i) => i.features && !i.features.includes("response_times"));
+    return CATEGORIES.filter((c) => c !== "limited" || limited);
+}
 
 export type Severity = "critical" | "warning" | "watch" | "info";
 
@@ -42,6 +48,8 @@ export interface DeviceRating {
     unrated: Array<{ aspect: string; reason: string }>;
     recommendations: Array<{ code: string; basis: Record<string, unknown>; start: number; end: number }>;
     evidence: { n: number; min_samples: number };
+    /** Only there (false) when the backend cannot measure answers at all. */
+    answers_measurable?: false;
     settling: { since: number; cause: string; remaining_ms: number; samples: number; min_samples: number } | null;
     /** Set while settling after a restart: the rating shown is the one from before it. */
     before_restart?: { restart_at: number; cause: string; start: number; end: number } | null;
@@ -50,7 +58,8 @@ export interface DeviceRating {
     end: number;
 }
 
-export type Counts = Record<Category, number>;
+/** `limited` is only there for an instance without measurable answers. */
+export type Counts = Record<Exclude<Category, "limited">, number> & { limited?: number };
 
 export interface Evaluation {
     instance_id: string;
