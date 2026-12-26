@@ -2403,7 +2403,7 @@ function tablePage(body, lqi) {
 __name(tablePage, "tablePage");
 
 // src/version.ts
-var VERSION = "1.0.0-beta.14";
+var VERSION = "1.0.0-beta.15";
 
 // src/index.ts
 var EVENTS_TOPIC = "bridge/azd/events";
@@ -2419,6 +2419,7 @@ var DATA_CONFIRM_TIMEOUT = 9999;
 var PROC_STALE_MS = 1e4;
 var SENT_TTL_MS = 3e4;
 var SENT_MAX = 8;
+var MAX_OPEN = 32;
 function canListen(value) {
   const e = value;
   return e !== null && typeof e === "object" && typeof e.on === "function" && (typeof e.removeListener === "function" || typeof e.off === "function");
@@ -2465,6 +2466,8 @@ var AzdCollector = class {
   #confirms = false;
   /** Our own cluster requests per NWK, to tell their answers from the device's own frames. */
   #sent = /* @__PURE__ */ new Map();
+  /** Requests waiting for their answer, per NWK. */
+  #open = /* @__PURE__ */ new Map();
   /** Report frames waiting for Zigbee2MQTT to publish the device state: IEEE -> monotonic time. */
   #pending = /* @__PURE__ */ new Map();
   #prefix = "";
@@ -2960,6 +2963,7 @@ var AzdCollector = class {
     this.#current = null;
     this.#pending.clear();
     this.#sent.clear();
+    this.#open.clear();
   }
   #beginRequest(args) {
     const frame = args[3] !== null && typeof args[3] === "object" ? args[3] : null;
@@ -2970,11 +2974,46 @@ var AzdCollector = class {
       calls: 0,
       firstAt: null,
       prev: frame === null ? void 0 : this.#frames.get(frame),
-      confirms: []
+      confirms: [],
+      nwk: nwkOf(args[1]),
+      cluster: frame?.cluster?.ID,
+      tsn: intIn(
+        frame?.header?.transactionSequenceNumber,
+        0,
+        255
+      ),
+      answer: null
     };
     if (frame !== null) this.#frames.set(frame, request);
-    this.#noteSent(nwkOf(args[1]), frame);
+    this.#noteSent(request.nwk, frame);
+    this.#openRequest(request);
     return request;
+  }
+  /** Wait for the frame that answers `request`; #finishRequest ends that. */
+  #openRequest(request) {
+    if (request.nwk === null || request.tsn === null) return;
+    let waiting = this.#open.get(request.nwk);
+    if (waiting === void 0) {
+      if (this.#open.size >= MAX_ADDRESSES) return;
+      waiting = /* @__PURE__ */ new Set();
+      this.#open.set(request.nwk, waiting);
+    }
+    if (waiting.size < MAX_OPEN) waiting.add(request);
+  }
+  #closeRequest(request) {
+    if (request.nwk === null) return;
+    const waiting = this.#open.get(request.nwk);
+    if (waiting?.delete(request) && waiting.size === 0) this.#open.delete(request.nwk);
+  }
+  /** Keep the way of a frame that answers a waiting request (herdsman resolves right after). */
+  #noteAnswer(p) {
+    if (p.wasBroadcast || p.zcl === null || p.macSrc === null || p.radius === null) return;
+    const waiting = this.#open.get(p.srcAddr);
+    if (waiting === void 0) return;
+    for (const request of waiting) {
+      if (request.tsn === p.zcl.tsn && request.cluster === p.clusterId)
+        request.answer = { last_hop: p.macSrc, radius: p.radius };
+    }
   }
   /** Remember a cluster request of ours: the device's answer carries OUR TSN, not its own. */
   #noteSent(nwk, frame) {
@@ -3037,6 +3076,7 @@ var AzdCollector = class {
   }
   #finishRequest(request, value, error, failed) {
     if (request === null) return;
+    this.#closeRequest(request);
     if (request.frame !== null && this.#frames.get(request.frame) === request) {
       if (request.prev) this.#frames.set(request.frame, request.prev);
       else this.#frames.delete(request.frame);
@@ -3053,6 +3093,7 @@ var AzdCollector = class {
     if (request.firstAt !== null) event.queue_ms = ms(request.firstAt - request.start);
     if (this.#attempts && request.calls > 0) event.retries = Math.min(request.calls - 1, 255);
     if (request.confirms.length > 0) event.confirms = request.confirms;
+    if (outcome === "ok" && request.answer !== null) Object.assign(event, request.answer);
     this.#emit(event);
   }
   // ------------------------------------------------------------------ raw stream
@@ -3131,6 +3172,7 @@ var AzdCollector = class {
   /** A received cluster frame (Z-Stack byte stream or EmberZNet callback), `t` wall and `mono` monotonic time. */
   #frameRx(p, rssi, t, mono) {
     if (p.srcAddr === 0) return;
+    this.#noteAnswer(p);
     const ieee = this.#ieeeByNwk.get(p.srcAddr) ?? null;
     const own = countable(p) && !this.#isOurAnswer(p);
     this.#emit({

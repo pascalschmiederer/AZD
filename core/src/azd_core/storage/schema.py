@@ -314,6 +314,41 @@ def _v7(db: sqlite3.Connection) -> None:
     db.execute("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)", (ZS_HOURS_UNTIL, until))
 
 
+def _v8(db: sqlite3.Connection) -> None:
+    """Response times per way back (``storage/ways_db.py``): answers per hour, device, last
+    hop, hop count and fine duration class, and how often the last hop changed.
+
+    The hour leads the key like in ``zs_buckets``. ``hop_id`` and ``hops`` are 0 when they
+    are not known. Older answers are not filled in: ``purged_ways`` says from when on the
+    ways are stored.
+    """
+    db.executescript(
+        """
+        CREATE TABLE way_times (
+            hour INTEGER NOT NULL,
+            device_id INTEGER NOT NULL,
+            hop_id INTEGER NOT NULL,
+            hops INTEGER NOT NULL,
+            class INTEGER NOT NULL,
+            count INTEGER NOT NULL,
+            PRIMARY KEY (hour, device_id, hop_id, hops, class)
+        ) WITHOUT ROWID;
+        CREATE TABLE way_changes (
+            hour INTEGER NOT NULL,
+            device_id INTEGER NOT NULL,
+            count INTEGER NOT NULL,
+            PRIMARY KEY (hour, device_id)
+        ) WITHOUT ROWID;
+        """
+    )
+    newest = db.execute("SELECT max(at) FROM observations").fetchone()[0]
+    if newest is not None:
+        db.execute(
+            "INSERT OR REPLACE INTO meta (key, value) VALUES ('purged_ways', ?)",
+            (int(newest) + 1,),
+        )
+
+
 #: Migration ``i`` lifts a database from version ``i`` to ``i + 1``.
 MIGRATIONS: tuple[Callable[[sqlite3.Connection], None], ...] = (
     _v1,
@@ -323,6 +358,7 @@ MIGRATIONS: tuple[Callable[[sqlite3.Connection], None], ...] = (
     _v5,
     _v6,
     _v7,
+    _v8,
 )
 DB_SCHEMA_VERSION = len(MIGRATIONS)
 

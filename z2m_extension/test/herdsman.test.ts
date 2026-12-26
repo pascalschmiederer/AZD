@@ -137,6 +137,7 @@ for (const hv of VERSIONS) {
         assert.equal(done.retries, 0);
         assert.equal(typeof done.rtt_ms, "number");
         assert.equal(typeof done.queue_ms, "number");
+        assert.deepEqual([done.last_hop, done.radius], [NWK_R, 28], "the frame of the answer");
         const frames = h.mqtt.events("frame_rx").map(({ t, ...rest }) => rest);
         assert.deepEqual(frames, [
             { type: "frame_rx", nwk: NWK_A, ieee: IEEE_A, lqi: 96, last_hop: NWK_R, radius: 28, broadcast: false },

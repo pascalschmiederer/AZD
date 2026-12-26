@@ -13,6 +13,7 @@ width (docs/DATENMODELL.md, "Kennzahlen"). Pure functions without I/O.
 
 from __future__ import annotations
 
+import math
 from bisect import bisect_left
 from collections.abc import Mapping
 
@@ -86,3 +87,41 @@ def percentile(hist: Mapping[int, int], q: float, maximum: float | None) -> floa
             return low + (max(high, low) - low) * ((rank - seen) / count)
         seen += count
     return float(maximum) if maximum is not None else None
+
+
+#: Width of a fine duration class: each upper bound is 5 % above the one before. Used where
+#: medians are compared with each other, which the classes above are too wide for.
+FINE_STEP = 1.05
+_FINE_LOG = math.log(FINE_STEP)
+
+
+def fine_class(value: float) -> int:
+    """Fine class of a duration in ms: class 0 up to 1 ms, class ``i`` up to 1.05^i ms."""
+    return 0 if value <= 1 else math.ceil(math.log(value) / _FINE_LOG)
+
+
+def fine_quantile(hist: Mapping[int, int], q: float) -> float:
+    """The ``q`` quantile of a histogram of fine classes, at most 5 % off the exact one.
+
+    Linear between two neighbours like the exact quantile: with few values a p95 can lie
+    between two that are far apart.
+    """
+    total = sum(hist.values())
+    if not total:
+        raise ValueError("empty histogram")
+    pos = (total - 1) * q
+    low = int(pos)
+    below = _fine_value(hist, low)
+    return below + (_fine_value(hist, min(low + 1, total - 1)) - below) * (pos - low)
+
+
+def _fine_value(hist: Mapping[int, int], rank: int) -> float:
+    """The value of rank ``rank`` (from 0), the values of a class spread evenly over it."""
+    seen = 0
+    for index in sorted(hist):
+        count = hist[index]
+        if rank < seen + count:
+            low, high = (0.0, 1.0) if index == 0 else (FINE_STEP ** (index - 1), FINE_STEP**index)
+            return low + (high - low) * (rank - seen + 0.5) / count
+        seen += count
+    raise ValueError("rank beyond the histogram")

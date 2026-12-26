@@ -96,6 +96,9 @@ class RequestDone:
     retries: int | None
     #: One entry per data request of this request, in order (Z-Stack only).
     confirms: tuple[Confirm, ...] = ()
+    #: Last hop and radius of the frame that carried the answer (newer collectors, Z-Stack).
+    last_hop: int | None = None
+    radius: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -461,6 +464,8 @@ def _parse_request_done(t: int, raw: dict[str, Any]) -> CollectorEvent:
         queue_ms=_opt_ms(raw, "queue_ms"),
         retries=_opt_int(raw, "retries", 0, 255),
         confirms=_confirms(raw),
+        last_hop=_opt_int(raw, "last_hop", 0, 0xFFFF),
+        radius=_opt_int(raw, "radius", 0, 255),
     )
 
 

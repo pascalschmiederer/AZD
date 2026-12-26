@@ -17,6 +17,7 @@ from azd_core.routing.performance import (
     changes_of_way,
     comparison,
     quantile,
+    times_of,
     timing,
     ways_of,
 )
@@ -63,7 +64,7 @@ def test_quantiles_are_exact_and_need_ten_answers() -> None:
     [(120.0, "usual_is_fastest", 0.0), (91.0, "about_equal", 9.0), (90.0, "other_is_faster", 10.0)],
 )
 def test_comparison_against_the_most_used_way(other: float, result: str, gain: float) -> None:
-    ways = ways_of(_answers(("0xa", 20, 100.0), ("0xb", 10, other), ("0xc", 9, 1.0)))
+    ways = ways_of(times_of(_answers(("0xa", 20, 100.0), ("0xb", 10, other), ("0xc", 9, 1.0))))
     assert [w["last_hop"] for w in ways] == ["0xa", "0xb", "0xc"]
     assert ways[2]["p50"] is None  # too few: no number, and never the fastest
     assert sum(w["share"] for w in ways) == pytest.approx(1)
@@ -73,7 +74,7 @@ def test_comparison_against_the_most_used_way(other: float, result: str, gain: f
 
 
 def test_one_way_with_enough_answers_is_no_comparison() -> None:
-    assert comparison(ways_of(_answers(("0xa", 20, 100.0), ("0xb", 9, 10.0)))) is None
+    assert comparison(ways_of(times_of(_answers(("0xa", 20, 100.0), ("0xb", 9, 10.0))))) is None
 
 
 def test_changes_compare_only_undisturbed_runs() -> None:
@@ -184,14 +185,14 @@ def test_only_periods_with_raw_values(make_core: CoreFactory) -> None:
     async def scenario(net: Net) -> Any:
         ok = [
             await net.call("routing/performance", period=p)
-            for p in ("1h", "24h", performance.LONG_PERIOD)
+            for p in ("1h", "24h", performance.RAW_PERIOD)
         ]
         now = net.clock.now_ms()
         refused = []
         for params in (
-            {"period": "7d"},
+            {"period": "30d"},
             {"period": "48h", "from": 1, "to": 2},
-            {"from": now - 3 * 86_400_000, "to": now},
+            {"from": now - 15 * 86_400_000, "to": now},
             {"ieee": E1},
         ):
             answer = await net.core.api.handle(
@@ -203,5 +204,5 @@ def test_only_periods_with_raw_values(make_core: CoreFactory) -> None:
 
     ok, refused = _run(make_core, scenario)
     assert [r["state"] for r in ok] == ["no_data"] * 3
-    assert ok[2]["end"] - ok[2]["start"] == performance.MAX_RANGE_MS
+    assert ok[2]["end"] - ok[2]["start"] == performance.RAW_RANGE_MS
     assert [str(code) for code in refused] == ["invalid_request"] * 4

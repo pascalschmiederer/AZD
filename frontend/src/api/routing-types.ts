@@ -298,8 +298,8 @@ export interface RoutersResult {
     critical_dependencies: CriticalDependency[];
 }
 
-/** routing/performance: periods single values reach back to. */
-export const PERFORMANCE_PERIODS = ["1h", "24h", "48h"] as const;
+/** routing/performance: single answers up to 48 h, hourly counts per way beyond. */
+export const PERFORMANCE_PERIODS = ["1h", "24h", "48h", "7d", "14d"] as const;
 export type PerformancePeriod = (typeof PERFORMANCE_PERIODS)[number];
 
 /** Response times in ms; null below ``settings.min_answers`` answers. */
@@ -344,6 +344,8 @@ export interface PerformanceResult {
     generated_at: number;
     complete: boolean;
     gaps: Array<{ reason: string; from: number | null; to: number | null }>;
+    /** `hourly`: medians and p95 from hourly counts, at most 5 % off. */
+    basis: "raw" | "hourly";
     state: "ok" | "not_supported" | "no_data";
     reason: string | null;
     settings: { min_answers: number };
@@ -354,7 +356,8 @@ export interface PerformanceResult {
     devices_too_few: number;
     hops: Array<Timing & { hops: number; estimated: boolean }>;
     last_hops: Array<Timing & { last_hop: RouteNode; devices: number }>;
-    changes: { count: number; devices: number; timed: number; items: WayChange[] };
+    /** `count` covers the period, `timed` and `items` only from `timed_from` on. */
+    changes: { count: number; devices: number; timed_from: number; timed: number; items: WayChange[] };
     route_searches: {
         count: number;
         /** Of `count`: silent times of devices whose profile says "regularly unpowered". */

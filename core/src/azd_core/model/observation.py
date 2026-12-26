@@ -65,6 +65,9 @@ class Observation:
     method: str
     quality: Quality = Quality.GOOD
     unavailable_reason: str | None = None
+    #: Only at the response time of an answer: last hop (label as in ``last_hop``) and hop
+    #: count of the frame that carried it. Stored summed per hour, not with the raw value.
+    way: tuple[str, int | None] | None = None
 
     def __post_init__(self) -> None:
         validate_epoch_ms(self.at)

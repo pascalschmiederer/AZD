@@ -293,7 +293,7 @@ export class AzdPerformance extends SafeElement {
         return html`${this.renderKpis(r)}
             ${
                 deleted - r.start > RETENTION_SLACK_MS
-                    ? html`<p class="muted small">${i18n.t("perf.data_from", { time: i18n.dateTime(deleted) })}</p>`
+                    ? html`<p class="muted small">${i18n.t(r.basis === "raw" ? "perf.data_from" : "perf.stored_from", { time: i18n.dateTime(deleted) })}</p>`
                     : nothing
             }
             ${
@@ -515,7 +515,7 @@ export class AzdPerformance extends SafeElement {
                 min,
                 count: i18n.number(r.changes.count),
                 timed: i18n.number(r.changes.timed),
-            })}</p>
+            })}${r.changes.timed_from > r.start ? ` ${i18n.t("perf.changes.recent")}` : ""}</p>
             ${
                 r.changes.items.length === 0
                     ? html`<p class="muted">${i18n.t("perf.changes.none", { min })}</p>`

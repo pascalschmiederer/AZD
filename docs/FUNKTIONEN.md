@@ -82,7 +82,7 @@ An empty field shows which value it inherits from where (default → global → 
 
 ### Performance
 
-The page **"Performance"** shows how fast answers arrive over which way. It only evaluates existing data and sends nothing. Period: 1 h, 24 h or 48 h, because single values are kept for 2 days at most; it applies to this page only.
+The page **"Performance"** shows how fast answers arrive over which way. It only evaluates existing data and sends nothing. Period: 1 h, 24 h, 48 h, 7 d or 14 d; it applies to this page only. Beyond 48 hours the values come from hourly counts (at most 5 % off), and comparisons after a route change only cover the last 48 hours. The counts are kept as long as the 5-minute values (14 days by default) and start with the update to 1.0.0-beta.15.
 
 - **Devices with several ways back:** share, answers, median and p95 per way back, and whether another way was faster than the most used one. The way back is the last hop of the answer, so it is observed; the way there is not known. Below 10 answers per way back it says "too little data".
 - **By hops** and **by last hop** over all devices. The second table doesn't compare the routers themselves, because different devices use each of them.

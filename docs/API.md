@@ -591,7 +591,7 @@ The background rating runs every `evaluate_every_min` minutes. If the level of a
 |---|---|---|
 | `routing/routers` | `instance_id` (required); `period` (`1h`, `24h`, `7d`, `14d`, default `24h`) **or** `from`/`to` (UTC ms, at most 35 days); no `ieee` | routers with the devices whose frames reached the coordinator via them, see below |
 | `routing/device` | `instance_id`, `ieee` (required); `period` (as above, plus `2h` for the short path view) **or** `from`/`to`; without a period 24 h, with very frequent route changes automatically 2 h | path, parent, hops, last hop and history of a device, see below |
-| `routing/performance` | `instance_id` (required); `period` (`1h`, `24h`, `48h`, default `24h`) **or** `from`/`to` (at most 2 days); no `ieee` | response time by way back, hops and route changes, see below |
+| `routing/performance` | `instance_id` (required); `period` (`1h`, `24h`, `48h`, `7d`, `14d`, default `24h`) **or** `from`/`to` (at most 14 days); no `ieee` | response time by way back, hops and route changes, see below |
 
 Errors: `invalid_request` for an invalid period or `ieee` (for `routing/routers` any `ieee`); `not_found` for an unknown instance or a device that neither the inventory nor the routing state knows; `unavailable` while the storage is not ready.
 
@@ -635,7 +635,8 @@ Rules of the assignment: [DATENMODELL.md](DATENMODELL.md#response-time-by-way-ba
 
 | Field | Content |
 |---|---|
-| `instance_id`, `period`, `start`, `end`, `generated_at`, `complete`, `gaps[]` | as above; gaps of the raw values |
+| `instance_id`, `period`, `start`, `end`, `generated_at`, `complete`, `gaps[]` | as above; gaps of the stored values |
+| `basis` | `raw`: from single answers (up to 48 hours); `hourly`: from hourly counts per way, median and p95 at most 5 % off |
 | `state`, `reason` | `ok`; `not_supported` (capability `hops` of the collector `unsupported`, e.g. EmberZNet); `no_data` (no answer with a last hop). Response time and route discoveries are given even then |
 | `response_time` | all answers in the period |
 | `answers` | `{total, with_last_hop, devices}`: answers, those with a known way back, devices with answers |
@@ -643,7 +644,7 @@ Rules of the assignment: [DATENMODELL.md](DATENMODELL.md#response-time-by-way-ba
 | `devices_single_way`, `devices_too_few` | devices with exactly one way back; devices with too few answers for a comparison |
 | `hops[]` | `{hops, estimated, n, p50, p95}` |
 | `last_hops[]` | `{last_hop, devices, n, p50, p95}` over all devices; no comparison of the routers, because different devices use each of them |
-| `changes` | `{count, devices, timed, items[]}`: all changes, devices concerned, those with a comparison; `items` (`{at, ieee, name, from, to, before_ms, after_ms}`) the newest 20 with a comparison |
+| `changes` | `{count, devices, timed_from, timed, items[]}`: all changes, devices concerned, start of the comparisons (at most the last 48 hours), those with a comparison; `items` (`{at, ieee, name, from, to, before_ms, after_ms}`) the newest 20 with a comparison |
 | `route_searches` | `{count, unpowered, devices[]}` with `{ieee, name, count, silent, regularly_unpowered, last}`: confirms with `NWK_NO_ROUTE`; `silent` of them in times without a sign of life (15 min or more), `unpowered` their sum for devices with `regularly_unpowered`; searches the firmware does not report are missing |
 
 `last_hop`, `from` and `to` are nodes as in `routing/device`; `kind` `direct` means heard directly.

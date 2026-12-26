@@ -56,6 +56,7 @@ from .aggregate import (
 )
 from .instance_db import InstanceTables
 from .schema import DB_SCHEMA_VERSION, RAW_SLICE_MS, StorageError, check_version, migrate
+from .ways_db import PURGED_WAYS, WayTables
 from .zerostack_db import PURGED_ZS, ZeroStackTables
 
 _LOGGER = logging.getLogger(__name__)
@@ -76,15 +77,18 @@ _HOUR_MS = 3_600_000
 #: view, 7 days of hourly values for the 7-day view), then the rest of the rollups and
 #: the events. Only if all that is not enough, the last 6 hours of raw data are cut
 #: (the limit always holds). The ZeroStack history (``zs``) keeps its last 24 hours as
-#: long as rollups beyond their minimum can go, and goes before the events.
+#: long as rollups beyond their minimum can go, and goes before the events; so do the
+#: response times per way back (``ways``).
 SHRINK_ORDER: tuple[tuple[str, int], ...] = (
     ("raw", 6 * _HOUR_MS),
     ("5m", 24 * _HOUR_MS),
     ("1h", 7 * 24 * _HOUR_MS),
     ("zs", 24 * _HOUR_MS),
+    ("ways", 48 * _HOUR_MS),
     ("5m", 0),
     ("1h", 0),
     ("zs", 0),
+    ("ways", 0),
     ("events", 0),
     ("raw", 0),
 )
@@ -279,7 +283,7 @@ def _is_corruption(err: sqlite3.DatabaseError) -> bool:
     return (code & 0xFF) in _CORRUPT_CODES
 
 
-class Database(ZeroStackTables, InstanceTables):
+class Database(ZeroStackTables, WayTables, InstanceTables):
     """One SQLite file with WAL, transactions and the AZD schema."""
 
     def __init__(self, path: Path) -> None:
@@ -296,6 +300,7 @@ class Database(ZeroStackTables, InstanceTables):
         self._open: _OpenRollups = {r.bucket_ms: {} for r in _ROLLUPS}
         self._open_count = 0
         self._markers: dict[Resolution, int | None] = dict.fromkeys(_ROLLUPS)
+        self._last_way: dict[int, int] = {}
         #: Times the open intervals exceeded ``OPEN_ROLLUP_LIMIT`` and were written early.
         self.open_rollup_spills = 0
         #: Rollup rows rebuilt from raw observations at the last start (after a crash).
@@ -561,6 +566,7 @@ class Database(ZeroStackTables, InstanceTables):
             plan = self._plan_rollups(contributions, now)
             new_rollups = self._write_rollups(plan.write)
             self._write_markers(plan.markers)
+            last_ways = self._write_ways(observations)
             new_events = self._write_events(events)
             if zerostack:
                 self._write_zerostack(zerostack, now)
@@ -571,6 +577,7 @@ class Database(ZeroStackTables, InstanceTables):
             self._load_caches()
             raise
         self._apply_plan(plan)
+        self._last_way.update(last_ways)
         # Committed: a failure from here on must not make the caller write the batch again.
         try:
             counts = self._counts
@@ -752,6 +759,8 @@ class Database(ZeroStackTables, InstanceTables):
 
     def _drop_open_devices(self, device_ids: set[int]) -> None:
         """Forget the open intervals of deleted devices (their rows are gone)."""
+        for device_id in device_ids:
+            self._last_way.pop(device_id, None)
         for by_bucket in self._open.values():
             for bucket in list(by_bucket):
                 by_device = by_bucket[bucket]
@@ -1142,6 +1151,8 @@ class Database(ZeroStackTables, InstanceTables):
             return 0 if row[0] is None else self._delete_raw_up_to(int(row[0]))
         if data == "zs":
             return self.delete_zerostack_before(limit)
+        if data == "ways":
+            return self.delete_ways_before(limit)
         if data == "events":
             oldest_event = db.execute("SELECT min(at) FROM events").fetchone()[0]
             if oldest_event is None or oldest_event >= limit:
@@ -1274,7 +1285,12 @@ class Database(ZeroStackTables, InstanceTables):
             "size_bytes": size,
             "used_bytes": self.used_bytes(),
             "rows": counts,
-            "oldest": {"raw": oldest_raw, "events": oldest_event, "zs": self.oldest_zerostack()},
+            "oldest": {
+                "raw": oldest_raw,
+                "events": oldest_event,
+                "zs": self.oldest_zerostack(),
+                "ways": self.oldest_ways(),
+            },
             "open_rollups": self.open_rollups(),
             "purged_before": {
                 "raw": self._purged.get("purged_raw", 0),
@@ -1282,6 +1298,7 @@ class Database(ZeroStackTables, InstanceTables):
                 "1h": self._purged.get("purged_1h", 0),
                 "events": self._purged.get("purged_events", 0),
                 "zs": self._purged.get(PURGED_ZS, 0),
+                "ways": self._purged.get(PURGED_WAYS, 0),
             },
         }
 

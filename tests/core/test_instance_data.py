@@ -12,6 +12,7 @@ from __future__ import annotations
 import asyncio
 import json
 import sqlite3
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -61,7 +62,10 @@ def _rows_of(instance_id: str, ieee: str, n: int = 3) -> dict[str, Any]:
         at = T0 + i * 60_000
         observations += [
             _obs(key, ObservationKind.LINK_QUALITY, at, 100 + i, Unit.LQI),
-            _obs(key, ObservationKind.ROUND_TRIP_TIME, at, 40 + i, Unit.MILLISECONDS),
+            replace(
+                _obs(key, ObservationKind.ROUND_TRIP_TIME, at, 40 + i, Unit.MILLISECONDS),
+                way=("self", 1) if i % 2 else ("nwk:0x1234", 2),
+            ),
             _obs(key, ObservationKind.LAST_HOP, at, "self", Unit.RAW),
         ]
     event = DiagnosticEvent(

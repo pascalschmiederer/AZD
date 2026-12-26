@@ -24,6 +24,7 @@ from .model import (
 )
 
 if TYPE_CHECKING:
+    from .storage.ways_db import WayRows
     from .zerostack.history import ZsBucket, ZsQuery, ZsRows
 
 
@@ -228,6 +229,10 @@ class Storage(Protocol):
 
     async def query_stats(self, query: StatsQuery) -> StatsResult:
         """Return statistics of one instance for a time range."""
+        ...
+
+    async def query_ways(self, instance_id: str, start: EpochMs, end: EpochMs) -> WayRows:
+        """Response times of one instance per way back, summed per hour."""
         ...
 
     def stats(self) -> dict[str, Any]:

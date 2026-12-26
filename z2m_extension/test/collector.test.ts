@@ -326,6 +326,95 @@ test("requests: answer time, queue time, retries and failure kinds", async () =>
     await h.collector.stop();
 });
 
+/** A request as herdsman builds it: cluster and transaction number are what an answer repeats. */
+const request = (tsn: number, cluster = 6): object => ({
+    cluster: { ID: cluster },
+    header: { transactionSequenceNumber: tsn, frameControl: { frameType: 0 } },
+});
+
+test("an answered request names the last hop of the frame that carried its answer", async () => {
+    const h = await started();
+    const adapter = h.adapter as ZStackAdapter;
+    const frame = (tsn: number, hop: number, radius: number, extra = {}): void => {
+        const options = { payload: [0x18, tsn, 0x01], trailer: [hop, radius] as [number, number], ...extra };
+        adapter.znp.transport.emit("data", Buffer.from(incoming(NWK_A, options)));
+    };
+    adapter.script = async () => {
+        frame(5, NWK_R, 28);
+        // Not the answer: other transaction, other cluster, a broadcast, no last hop.
+        frame(6, 0x7777, 20);
+        frame(5, 0x7777, 20, { cluster: 0x0402 });
+        frame(5, 0x7777, 20, { broadcast: true });
+        frame(5, 0x7777, 20, { trailer: null });
+        return { data: [] };
+    };
+    await send(h, request(5));
+    // A repeated answer: the last one before herdsman resolves counts.
+    adapter.script = async () => {
+        frame(7, 0x7777, 27);
+        frame(7, NWK_A, 30);
+        return { data: [] };
+    };
+    await send(h, request(7));
+    // Late answers belong to nothing: neither to the failed request nor to the next one.
+    adapter.script = async () => {
+        throw new Error("Timeout - 6699 - 1 - 10 - 6 - 11 after 10000ms");
+    };
+    await send(h, request(8)).catch(() => undefined);
+    frame(8, NWK_R, 28);
+    adapter.script = async () => ({ data: [] });
+    await send(h, request(9));
+    // The answer came, but herdsman reported a failure: no way for a request without a time.
+    adapter.script = async () => {
+        frame(10, NWK_R, 28);
+        throw new Error("Data request failed with error: 'NWK_NO_ROUTE' (205)");
+    };
+    await send(h, request(10)).catch(() => undefined);
+    await h.clock.advance(5_000);
+    assert.deepEqual(
+        h.mqtt.events("request_done").map((e) => [e.outcome, e.last_hop, e.radius]),
+        [
+            ["ok", NWK_R, 28],
+            ["ok", NWK_A, 30],
+            ["timeout", undefined, undefined],
+            ["ok", undefined, undefined],
+            ["no_route", undefined, undefined],
+        ],
+    );
+    checkOutput(h);
+    await h.collector.stop();
+});
+
+test("requests to one device at the same time keep their own last hop", async () => {
+    const h = await started();
+    const adapter = h.adapter as ZStackAdapter;
+    const answers = new Map<number, () => void>();
+    adapter.script = (args) =>
+        new Promise((resolve) => {
+            const tsn = (args[3] as { header: { transactionSequenceNumber: number } }).header.transactionSequenceNumber;
+            answers.set(tsn, () => resolve({ data: [] }));
+        });
+    const both = [send(h, request(1)), send(h, request(2))];
+    await flush();
+    for (const [tsn, hop] of [
+        [2, NWK_R],
+        [1, 0x5555],
+    ] as const) {
+        const payload = [0x18, tsn, 0x01];
+        adapter.znp.transport.emit("data", Buffer.from(incoming(NWK_A, { payload, trailer: [hop, 29] })));
+        answers.get(tsn)?.();
+        await flush();
+    }
+    await Promise.all(both);
+    await h.clock.advance(5_000);
+    assert.deepEqual(
+        h.mqtt.events("request_done").map((e) => e.last_hop),
+        [NWK_R, 0x5555],
+    );
+    checkOutput(h);
+    await h.collector.stop();
+});
+
 test("frames get their IEEE from the collector's own address table", async () => {
     const h = await started();
     const transport = (h.adapter as ZStackAdapter).znp.transport;

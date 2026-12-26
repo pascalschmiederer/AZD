@@ -47,6 +47,7 @@ from ..zerostack.history import ZsBucket, ZsQuery, ZsRows
 from .aggregate import HOUR_MS, check_query
 from .database import Database
 from .schema import StorageError
+from .ways_db import WayRows
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -866,6 +867,9 @@ class SqliteStorage:
             zs_cutoff = now - s.rollup_5m_retention_days * DAY_MS
             while await self._step(deadline, self._db.delete_zerostack_before, zs_cutoff):
                 pass
+            # So are the response times per way back.
+            while await self._step(deadline, self._db.delete_ways_before, zs_cutoff):
+                pass
             event_cutoff = now - s.event_retention_days * DAY_MS
             while await self._step(
                 deadline, self._db.delete_events_before, event_cutoff, DELETE_CHUNK
@@ -907,6 +911,12 @@ class SqliteStorage:
         self._require_open()
         await self.flush()
         return await self._call(self._db.query_zerostack, query)
+
+    async def query_ways(self, instance_id: str, start: EpochMs, end: EpochMs) -> WayRows:
+        """Response times per way back (buffered answers are written first)."""
+        self._require_open()
+        await self.flush()
+        return await self._call(self._db.query_ways, instance_id, start, end)
 
     def redact(self, text: str | None) -> str | None:
         """``text`` without the folder of the database (``system/status`` is readable

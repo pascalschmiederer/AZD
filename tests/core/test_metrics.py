@@ -784,7 +784,7 @@ def test_older_rollups_without_histogram_are_marked_incomplete(tmp_path: Path) -
             await storage.close()
 
     result = asyncio.run(work())
-    assert storage.migrated_to == [4, 5, 6, 7]
+    assert storage.migrated_to == [4, 5, 6, 7, 8]
     metric = _metrics(result)["response_time"]
     assert metric["n"] == 26
     assert metric["histogram_count"] == 6
@@ -1063,7 +1063,7 @@ def test_migration_fills_histograms_from_the_raw_values(tmp_path: Path) -> None:
             "92.0, 12, 40)",
             (resolution, T0),
         )
-    assert migrate(db) == [4, 5, 6, 7]
+    assert migrate(db) == [4, 5, 6, 7, 8]
     rows = sorted(db.execute("SELECT resolution, class, count FROM rollup_hist").fetchall())
     db.close()
     assert rows == [(300_000, 2, 1), (300_000, 4, 2), (3_600_000, 2, 1), (3_600_000, 4, 2)]

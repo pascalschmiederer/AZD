@@ -1167,6 +1167,8 @@ CONTRACT_FIELDS = {
     "RequestDone.queue_ms": "exported",
     "RequestDone.retries": "exported",
     "RequestDone.confirms": "exported",
+    "RequestDone.last_hop": "pseudonymized",
+    "RequestDone.radius": "exported",
     "RouteRecord.t": "time",
     "RouteRecord.nwk": "pseudonymized",
     "RouteRecord.relays": "pseudonymized",

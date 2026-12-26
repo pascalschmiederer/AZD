@@ -77,7 +77,9 @@
               "rtt_ms": { "anyOf": [{ "$ref": "#/$defs/ms" }, { "type": "null" }] },
               "queue_ms": { "anyOf": [{ "$ref": "#/$defs/ms" }, { "type": "null" }] },
               "retries": { "type": ["integer", "null"], "minimum": 0, "maximum": 255 },
-              "confirms": { "type": "array", "maxItems": 16, "items": { "$ref": "#/$defs/confirm" }, "description": "One entry per data request of this request, in order (Z-Stack only)." }
+              "confirms": { "type": "array", "maxItems": 16, "items": { "$ref": "#/$defs/confirm" }, "description": "One entry per data request of this request, in order (Z-Stack only)." },
+              "last_hop": { "anyOf": [{ "$ref": "#/$defs/nwk" }, { "type": "null" }], "description": "Last hop of the frame that carried the answer; only with outcome ok (Z-Stack only)." },
+              "radius": { "type": ["integer", "null"], "minimum": 0, "maximum": 255, "description": "NWK radius left on arrival of that frame." }
             }
           }
         },

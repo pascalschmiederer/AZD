@@ -6,6 +6,19 @@ All notable changes to AZD for users. The format follows [Keep a Changelog](http
 
 ## [Unreleased]
 
+## [1.0.0-beta.15] - 2026-12-26
+
+### Added
+
+- **Performance:** periods of 7 and 14 days. AZD now stores how fast each device answered over which way back. These values start with this update, so the longer periods fill up over the coming days. Comparisons after a route change still cover the last 48 hours only.
+- **Collector:** reports the last hop together with each answer (Z-Stack). Update the collector once; until then AZD assigns the way back by the time of arrival as before.
+- **Documentation:** a page on [why AZD was developed](docs/WARUM_AZD.md).
+
+### Changed
+
+- **Documentation:** the known limitations now say that AZD works only with Zigbee2MQTT, not with ZHA.
+- **Database:** the update extends the history database. Versions up to 1.0.0-beta.14 cannot open it any more; to go back, restore the backup from before the update.
+
 ## [1.0.0-beta.14] - 2026-12-26
 
 ### Added

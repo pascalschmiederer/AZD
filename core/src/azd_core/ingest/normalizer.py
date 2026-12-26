@@ -81,6 +81,9 @@ COORDINATOR_TIMEOUT = "coordinator_timeout"
 _EMBER_COUNTERS = ("ash_error_counts", "ncp_errors", "network_status_counts")
 #: Upper bound of distinct ASH counter names in ``ash_error_counts``.
 MAX_ASH_NAMES = 64
+#: An answer without its own last hop belongs to a frame at most this long before it (the
+#: collector stamps it 1 to 2 ms after the frame).
+ANSWER_FRAME_MS = 20
 
 _RESET_REASONS = {0x00: "power_up", 0x01: "external", 0x02: "watchdog"}
 
@@ -205,6 +208,9 @@ class Normalizer:
         # IEEE address on the wire -> its key: one key per device instead of one per
         # event (fewer objects for the garbage collector, no UUID check per event).
         self._keys: dict[str, DeviceKey] = {}
+        # Device -> last frame with a last hop: time, way (``None``: two frames at nearly
+        # the same time name different last hops).
+        self._frames: dict[DeviceKey, tuple[int, tuple[str, int | None] | None]] = {}
 
     def ingest(self, message: InboundMessage) -> IngestResult:
         """Process one MQTT message carrying a collector batch."""
@@ -441,6 +447,7 @@ class Normalizer:
             self._sequence(key, frame.src_ep, frame.zcl_tsn, frame.t, result)
         if frame.last_hop is None or frame.broadcast:
             return
+        self._remember_frame(key, frame.last_hop, frame.radius, frame.t)
         if frame.last_hop == frame.nwk:
             add(
                 self._obs(
@@ -467,6 +474,7 @@ class Normalizer:
             return
         relay = self.identities.resolve(self.instance_id, frame.last_hop, frame.t)
         label = relay.ieee if relay else f"nwk:0x{frame.last_hop:04x}"
+        hops = self._hops(frame.radius)
         add(
             self._obs(
                 key,
@@ -479,21 +487,54 @@ class Normalizer:
                 Quality.GOOD if relay else Quality.LIMITED,
             )
         )
-        if frame.radius is not None:
-            hops = self._settings.assumed_initial_radius - frame.radius + 1
-            if hops >= 2:
-                add(
-                    self._obs(
-                        key,
-                        ObservationKind.HOP_COUNT,
-                        frame.t,
-                        hops,
-                        Unit.HOPS,
-                        Provenance.ESTIMATED,
-                        "radius_assumed_initial",
-                        Quality.LIMITED,
-                    )
+        if hops is not None:
+            add(
+                self._obs(
+                    key,
+                    ObservationKind.HOP_COUNT,
+                    frame.t,
+                    hops,
+                    Unit.HOPS,
+                    Provenance.ESTIMATED,
+                    "radius_assumed_initial",
+                    Quality.LIMITED,
                 )
+            )
+
+    def _hops(self, radius: int | None) -> int | None:
+        """Hops of a frame that came over a router, estimated from its radius."""
+        if radius is None:
+            return None
+        hops = self._settings.assumed_initial_radius - radius + 1
+        return hops if hops >= 2 else None
+
+    def _way(
+        self, key: DeviceKey, last_hop: int, radius: int | None, at: int
+    ) -> tuple[str, int | None]:
+        """Last hop label and hop count of a frame of ``key``."""
+        relay = self.identities.resolve(self.instance_id, last_hop, at)
+        if relay == key:
+            return "self", 1
+        return relay.ieee if relay else f"nwk:0x{last_hop:04x}", self._hops(radius)
+
+    def _remember_frame(self, key: DeviceKey, last_hop: int, radius: int | None, at: int) -> None:
+        way: tuple[str, int | None] | None = self._way(key, last_hop, radius, at)
+        before = self._frames.get(key)
+        if before is not None and way is not None and abs(at - before[0]) <= ANSWER_FRAME_MS:
+            other = before[1]
+            if other is None or other[0] != way[0]:
+                way = None
+        if key not in self._frames and len(self._frames) >= _KEY_CACHE_LIMIT:
+            self._frames.clear()
+        self._frames[key] = (at, way)
+
+    def _way_of_answer(self, key: DeviceKey, req: RequestDone) -> tuple[str, int | None] | None:
+        """The way an answer came back: named by the collector, else by the frame right
+        before the answer (older collectors)."""
+        if req.last_hop is not None:
+            return self._way(key, req.last_hop, req.radius, req.t)
+        at, way = self._frames.get(key, (0, None))
+        return way if 0 <= req.t - at <= ANSWER_FRAME_MS else None
 
     def _request(self, req: RequestDone, result: IngestResult) -> None:
         key = self._key(req.ieee)
@@ -522,7 +563,7 @@ class Normalizer:
         )
         if req.outcome is RequestOutcome.OK and req.rtt_ms is not None:
             add(
-                self._obs(
+                Observation(
                     key,
                     ObservationKind.ROUND_TRIP_TIME,
                     req.t,
@@ -530,6 +571,7 @@ class Normalizer:
                     Unit.MILLISECONDS,
                     Provenance.MEASURED,
                     "collector_request_timer",
+                    way=self._way_of_answer(key, req),
                 )
             )
         elif req.outcome is not RequestOutcome.OK:

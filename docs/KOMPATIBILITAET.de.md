@@ -5,6 +5,8 @@
 **Was:** Welche Funktion von AZD mit welchem Coordinator-Adapter und welcher Installationsart von Zigbee2MQTT und MQTT läuft und wie gut das belegt ist.
 **Warum:** Was AZD messen kann, hängt vom Adapter ab. Auf echter Hardware geprüft ist bisher nur ein Z-Stack-Coordinator mit ZeroStack-Firmware; alles andere ist gegen den Quellcode von Zigbee2MQTT und zigbee-herdsman geprüft oder gar nicht unterstützt.
 
+AZD funktioniert momentan nur mit Zigbee2MQTT, nicht mit ZHA.
+
 ## Stand je Eintrag
 
 - **auf Hardware geprüft:** an einem echten Coordinator in einer echten Installation ausprobiert (Version und Datum in der Tabelle).

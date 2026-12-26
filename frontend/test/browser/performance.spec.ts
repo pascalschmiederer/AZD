@@ -72,16 +72,26 @@ test("own navigation entry; ways of a device with the faster one named, too few 
     await expect(page).toHaveURL(/\/azd\/devices\//);
 });
 
-test("period: only as far as single values reach, others keep their own", async ({ page }) => {
+test("period: up to 14 days, comparisons only for the last two; others keep their own", async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 1000 });
     await page.goto("/azd/performance?mode=ha");
     const periods = page.getByRole("group", { name: "Zeitraum" }).getByRole("button");
-    await expect(periods).toHaveText(["1 h", "24 h", "48 h"]);
+    await expect(periods).toHaveText(["1 h", "24 h", "48 h", "7 d", "14 d"]);
     await expect(page.getByText("Einzelwerte erst ab")).toHaveCount(0);
     await periods.nth(2).click();
     await expect(page.getByText(/Einzelwerte erst ab \d/).first()).toBeVisible();
     const last = await server(page, (s) => s.routing.asked.filter((a) => a.command === "routing/performance").at(-1));
     expect(last?.params.period).toBe("48h");
+    await expect(part(page, "changes")).not.toContainText("nur für die letzten 48 Stunden");
+    await periods.nth(3).click();
+    await expect(part(page, "changes")).toContainText("Vergleiche gibt es nur für die letzten 48 Stunden.");
+    await expect(page.getByText("erst ab")).toHaveCount(0);
+    await periods.nth(4).click();
+    await expect(page.getByText(/Rückwege sind erst ab \d.* gespeichert/).first()).toBeVisible();
+    const longest = await server(page, (s) =>
+        s.routing.asked.filter((a) => a.command === "routing/performance").at(-1),
+    );
+    expect(longest?.params.period).toBe("14d");
     await page.locator("aside").getByRole("link", { name: "Übersicht" }).click();
     await expect(page.getByRole("group", { name: "Zeitraum" }).getByRole("button", { name: "24 h" })).toHaveAttribute(
         "aria-pressed",

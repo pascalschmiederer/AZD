@@ -6,6 +6,8 @@
 
 **Wissen, was im Zigbee-Netz los ist.** AZD ist eine Integration für Home Assistant und Zigbee2MQTT. Sie zeigt, welche Geräte wirklich Probleme haben, warum, und ob die Ursache beim Gerät, bei einem Router oder beim Coordinator liegt. Statt einer Flut von Warnungen gibt es eine klare Bewertung mit dem Grund in einem Satz.
 
+Warum es AZD gibt: [Die Idee dahinter](docs/WARUM_AZD.de.md).
+
 ![Übersicht](docs/bilder/uebersicht-de.png)
 
 ## Auf einen Blick
@@ -14,7 +16,7 @@
 - **Übersicht:** Auf einen Blick, ob alles läuft, welche Geräte Ärger machen und seit wann das Netz ruhig ist („Stabil seit“). Dazu Antwortzeiten, Anfragen ohne Antwort und der Zustand von MQTT, Zigbee2MQTT und Coordinator.
 - **Diagnose je Gerät:** Kritisch, Warnung, Beobachten oder unauffällig, immer mit Grund, etwa „Antwortet nicht · 9 von 12 ohne Antwort“. Die Grenzwerte dazu stehen unter „Details und Grenzwerte“. Batteriegeräte, schlafende Geräte und Steckdosen werden nach eigenen Profilen bewertet. Lampen hinter einem Wandschalter bekommen das Profil „Lampe am Wandschalter“ und gelten ohne Strom dann nicht als Störung.
 - **Router und Engpässe:** Über welche Router die Geräte senden, welche Router zu viele Geräte tragen und welche Geräte an einem einzigen Router hängen.
-- **Performance:** Wie schnell jedes Gerät über welchen Rückweg antwortet, dazu Antwortzeiten nach Hops, vor und nach Routenwechseln. Bis zu 48 Stunden zurück, rein aus vorhandenen Daten; der Vergleich nach Rückweg braucht einen Z-Stack-Coordinator.
+- **Performance:** Wie schnell jedes Gerät über welchen Rückweg antwortet, dazu Antwortzeiten nach Hops, vor und nach Routenwechseln. Bis zu 14 Tage zurück, rein aus vorhandenen Daten; der Vergleich nach Rückweg braucht einen Z-Stack-Coordinator.
 - **Netzwerkkarte:** Eine bewegliche Karte mit Coordinator, Routern und End Devices, beobachteten Routen, schwachen Verbindungen und früheren Routen.
 - **Funkanalyse:** Energy Scan aller 16 Zigbee-Kanäle mit WLAN-Überlappung und gespeicherten Messungen zum Vergleichen.
 - **Tests auf Knopfdruck:** Ein Gerät, alle Router oder ein Batteriegerät beim Aufwachen gezielt abfragen, mit Antwortzeit und Fehlercode.
@@ -83,7 +85,7 @@ Gezielte Abfragen mit dem Ergebnis je Gerät oder Router.
 ### Vorher
 
 - Home Assistant 2026.11 oder neuer (getestet mit 2026.11 und 2026.12), mit HACS 2.x
-- Zigbee2MQTT 2.x am selben MQTT-Broker wie die MQTT-Integration von Home Assistant
+- Zigbee2MQTT 2.x (ZHA wird momentan nicht unterstützt) am selben MQTT-Broker wie die MQTT-Integration von Home Assistant
 - Nur für den Sammler: externe Erweiterungen in Zigbee2MQTT erlaubt (`advanced.enable_external_js: true`). Bei Neuinstallationen ab Zigbee2MQTT 2.11.0 ist das standardmäßig aus. Die Basisdiagnose (Antwortzeiten, LQI, Verfügbarkeit) läuft auch ohne.
 - Eine frische Sicherung von Home Assistant und Zigbee2MQTT. Die Installation des Sammlers ändert ein laufendes Zigbee2MQTT.
 
@@ -158,6 +160,7 @@ Bewertet AZD etwas falsch oder zeigt einen Fehler, hilft ein pseudonymisierter E
 
 AZD ist eine Beta. Manches taucht in der Oberfläche auf, hängt aber vom Coordinator ab oder konnte noch nicht an echter Hardware geprüft werden. Welche Werte deine Umgebung liefert, steht unter **Einstellungen → Info** als Fähigkeiten je Instanz.
 
+- **Nur Zigbee2MQTT, nicht ZHA:** AZD funktioniert momentan nur mit Zigbee2MQTT. Netze, die Home Assistant über ZHA betreibt, werden nicht unterstützt.
 - **Geprüfte Hardware:** Bisher lief AZD an echter Hardware nur mit einem Z-Stack-Coordinator mit ZeroStack-Firmware (Home Assistant 2026.12, Zigbee2MQTT 2.14). Alles andere ist nur durch automatische Tests abgedeckt. Bei Z-Stack erscheinen Last Hop und Hop-Zahl nur, wenn die Firmware sie mitschickt.
 - **EmberZNet (z. B. Sonoff ZBDongle-E, SkyConnect):** Vom Sammler unterstützt (RSSI je Nachricht, Sendestatus, Fehler der seriellen Verbindung), aber nur gegen den Ember-Code von Zigbee2MQTT (zigbee-herdsman) getestet, nicht mit einem echten Ember-Coordinator. EmberZNet meldet keinen Last Hop und keine Hop-Zahl; „Route zum Coordinator“ und „Router“ zeigen diese Teile deshalb als „nicht unterstützt“, und auf der Seite „Performance“ fehlt der Vergleich nach Rückweg. Die Reihenfolge der Router in Routen, die ein Ember-Coordinator meldet, ist nach der Zigbee-Spezifikation angenommen und nicht bestätigt. Der Diagnose-Export enthält die Ember-eigenen Ereignisse noch nicht.
 - **Andere Adapter (deCONZ, ZiGate, ZBOSS, …):** Nur Antwortzeiten und LQI. Route, Router-Nutzung, Sendestatus und RSSI erscheinen als „nicht unterstützt“. Nicht an Hardware getestet.
@@ -169,6 +172,7 @@ Was je Adapter und Funktion auf Hardware geprüft, nur gegen den Quellcode gepr�
 
 ## Mehr dazu
 
+- [Warum ich AZD entwickelt habe](docs/WARUM_AZD.de.md)
 - [Alle Funktionen im Einzelnen](docs/FUNKTIONEN.de.md)
 - [Installation und Einrichtung](docs/INSTALLATION_HA.de.md)
 - [Sammler von Hand installieren](docs/SAMMLER_INSTALLATION.de.md)

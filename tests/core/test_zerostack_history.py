@@ -331,7 +331,7 @@ def test_an_older_database_gets_the_tables_and_keeps_its_data(tmp_path: Path) ->
         return storage.migrated_to, len(events), len(rows.series)
 
     migrated, events, buckets = asyncio.run(run())
-    assert migrated == [6, 7]
+    assert migrated == [6, 7, 8]
     assert events == 1
     assert buckets == 24
 
@@ -566,7 +566,7 @@ def test_a_version_6_file_gets_hourly_sums_of_its_history(tmp_path: Path) -> Non
         return storage.migrated_to, stored, expected
 
     migrated, stored, expected = asyncio.run(run())
-    assert migrated == [7]
+    assert migrated == [7, 8]
     assert stored == expected
     assert stored["instance"]["dropped"] == 0
     with sqlite3.connect(path) as db:

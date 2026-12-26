@@ -591,7 +591,7 @@ Die Hintergrundbewertung läuft alle `evaluate_every_min` Minuten. Ändert sich 
 |---|---|---|
 | `routing/routers` | `instance_id` (Pflicht); `period` (`1h`, `24h`, `7d`, `14d`, Standard `24h`) **oder** `from`/`to` (UTC-ms, höchstens 35 Tage); kein `ieee` | Router mit den Geräten, deren Frames über sie beim Coordinator ankamen, siehe unten |
 | `routing/device` | `instance_id`, `ieee` (Pflicht); `period` (wie oben, zusätzlich `2h` für die kurze Pfadansicht) **oder** `from`/`to`; ohne Zeitraum 24 h, bei sehr häufigen Routenwechseln automatisch 2 h | Pfad, Parent, Hops, letzter Hop und Verlauf eines Geräts, siehe unten |
-| `routing/performance` | `instance_id` (Pflicht); `period` (`1h`, `24h`, `48h`, Standard `24h`) **oder** `from`/`to` (höchstens 2 Tage); kein `ieee` | Antwortzeit nach Rückweg, Hops und Routenwechsel, siehe unten |
+| `routing/performance` | `instance_id` (Pflicht); `period` (`1h`, `24h`, `48h`, `7d`, `14d`, Standard `24h`) **oder** `from`/`to` (höchstens 14 Tage); kein `ieee` | Antwortzeit nach Rückweg, Hops und Routenwechsel, siehe unten |
 
 Fehler: `invalid_request` bei ungültigem Zeitraum oder `ieee` (bei `routing/routers` jede `ieee`); `not_found` bei unbekannter Instanz oder einem Gerät, das weder Inventar noch Routing-Zustand kennen; `unavailable`, solange der Speicher nicht bereit ist.
 
@@ -635,7 +635,8 @@ Regeln der Zuordnung: [DATENMODELL.md](DATENMODELL.de.md#antwortzeit-nach-rückw
 
 | Feld | Inhalt |
 |---|---|
-| `instance_id`, `period`, `start`, `end`, `generated_at`, `complete`, `gaps[]` | wie oben; Lücken der Rohwerte |
+| `instance_id`, `period`, `start`, `end`, `generated_at`, `complete`, `gaps[]` | wie oben; Lücken der gespeicherten Werte |
+| `basis` | `raw`: aus Einzelantworten (bis 48 Stunden); `hourly`: aus Stundenwerten je Weg, Median und p95 höchstens 5 % daneben |
 | `state`, `reason` | `ok`; `not_supported` (Fähigkeit `hops` des Sammlers `unsupported`, z. B. EmberZNet); `no_data` (keine Antwort mit Last Hop). Antwortzeit und Route Discoveries stehen auch dann da |
 | `response_time` | alle Antworten im Zeitraum |
 | `answers` | `{total, with_last_hop, devices}`: Antworten, davon mit bekanntem Rückweg, Geräte mit Antworten |
@@ -643,7 +644,7 @@ Regeln der Zuordnung: [DATENMODELL.md](DATENMODELL.de.md#antwortzeit-nach-rückw
 | `devices_single_way`, `devices_too_few` | Geräte mit genau einem Rückweg; Geräte mit zu wenigen Antworten für einen Vergleich |
 | `hops[]` | `{hops, estimated, n, p50, p95}` |
 | `last_hops[]` | `{last_hop, devices, n, p50, p95}` über alle Geräte; kein Vergleich der Router, weil an jedem andere Geräte hängen |
-| `changes` | `{count, devices, timed, items[]}`: alle Wechsel, betroffene Geräte, davon mit Vergleich; `items` (`{at, ieee, name, from, to, before_ms, after_ms}`) die neuesten 20 mit Vergleich |
+| `changes` | `{count, devices, timed_from, timed, items[]}`: alle Wechsel, betroffene Geräte, Beginn der Vergleiche (höchstens die letzten 48 Stunden), davon mit Vergleich; `items` (`{at, ieee, name, from, to, before_ms, after_ms}`) die neuesten 20 mit Vergleich |
 | `route_searches` | `{count, unpowered, devices[]}` mit `{ieee, name, count, silent, regularly_unpowered, last}`: Bestätigungen mit `NWK_NO_ROUTE`; `silent` davon in Zeiten ohne Lebenszeichen (ab 15 min), `unpowered` die Summe davon bei Geräten mit `regularly_unpowered`; Suchen, die die Firmware nicht meldet, fehlen |
 
 `last_hop`, `from` und `to` sind Knoten wie bei `routing/device`; `kind` `direct` heißt direkt gehört.

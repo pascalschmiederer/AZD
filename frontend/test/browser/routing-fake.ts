@@ -135,8 +135,12 @@ export class FakeRouting {
             start,
             end,
             generated_at: now,
-            complete: period !== "48h",
-            gaps: period === "48h" ? [{ reason: "retention", from: start, to: start + 9 * HOUR }] : [],
+            complete: period !== "48h" && period !== "14d",
+            gaps:
+                period === "48h" || period === "14d"
+                    ? [{ reason: "retention", from: start, to: start + 9 * HOUR }]
+                    : [],
+            basis: end - start > 48 * HOUR ? "hourly" : "raw",
             state,
             reason: null,
             settings: { min_answers: 10 },
@@ -216,6 +220,7 @@ export class FakeRouting {
             changes: {
                 count: state === "ok" ? 113 : 0,
                 devices: state === "ok" ? 17 : 0,
+                timed_from: Math.max(start, end - 48 * HOUR),
                 timed: full ? 2 : 0,
                 items: full ? [change(1, 40, direct, b, 39.4, 57.4), change(0, 230, a, b, 120.9, 90.1)] : [],
             },

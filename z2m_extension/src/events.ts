@@ -43,6 +43,9 @@ export interface RequestDone {
     queue_ms?: number;
     retries?: number;
     confirms?: Confirm[];
+    /** Last hop and radius of the frame that carried the answer (only `ok`, as in `frame_rx`). */
+    last_hop?: number;
+    radius?: number;
 }
 
 export interface RouteRecord {

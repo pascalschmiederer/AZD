@@ -6,6 +6,19 @@ Alle wichtigen Änderungen an AZD für Nutzer. Das Format folgt [Keep a Changelo
 
 ## [Unveröffentlicht]
 
+## [1.0.0-beta.15] - 2026-12-26
+
+### Neu
+
+- **Performance:** Zeiträume 7 und 14 Tage. AZD speichert jetzt, wie schnell jedes Gerät über welchen Rückweg geantwortet hat. Diese Werte beginnen mit diesem Update, die längeren Zeiträume füllen sich also in den nächsten Tagen. Vergleiche nach einem Routenwechsel gibt es weiter nur für die letzten 48 Stunden.
+- **Sammler:** Meldet den Last Hop direkt mit jeder Antwort (Z-Stack). Den Sammler dafür einmal aktualisieren; bis dahin ordnet AZD den Rückweg wie bisher über die Ankunftszeit zu.
+- **Dokumentation:** Eine Seite dazu, [warum AZD entwickelt wurde](docs/WARUM_AZD.de.md).
+
+### Geändert
+
+- **Dokumentation:** Die bekannten Einschränkungen nennen jetzt, dass AZD nur mit Zigbee2MQTT funktioniert, nicht mit ZHA.
+- **Datenbank:** Das Update erweitert die Verlaufsdatenbank. Versionen bis 1.0.0-beta.14 können sie danach nicht mehr öffnen; für den Weg zurück die Sicherung von vor dem Update wiederherstellen.
+
 ## [1.0.0-beta.14] - 2026-12-26
 
 ### Neu

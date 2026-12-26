@@ -327,6 +327,8 @@ def _register_batch(batch: CollectorBatch, pseudo: Pseudonymizer) -> None:
                 pseudo.add_nwk(event.last_hop)
         elif isinstance(event, RequestDone):
             pseudo.add_device(event.ieee)
+            if event.last_hop is not None:
+                pseudo.add_nwk(event.last_hop)
         elif isinstance(event, RouteRecord):
             pseudo.add_nwk(event.nwk)
             for relay in event.relays:
@@ -636,9 +638,11 @@ def _render_request(
         "ieee": ctx.pseudo.device(event.ieee).ieee,
         "outcome": event.outcome.value,
     }
-    for key in ("rtt_ms", "queue_ms", "retries"):
+    for key in ("rtt_ms", "queue_ms", "retries", "radius"):
         if getattr(event, key) is not None:
             item[key] = getattr(event, key)
+    if event.last_hop is not None:
+        item["last_hop"] = ctx.pseudo.nwk(event.last_hop)
     if event.confirms:
         item["confirms"] = [_render_confirm(c) for c in event.confirms]
     events.append(item)

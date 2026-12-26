@@ -1,6 +1,6 @@
 # Funktionen von AZD
 
-[English](FUNKTIONEN.de.md) | **Deutsch**
+[English](FUNKTIONEN.md) | **Deutsch**
 
 **Was:** Beschreibung aller Funktionen von Advanced Zigbee Diagnostics (AZD) aus Sicht der Bedienung, gegliedert nach den Seiten der Oberfläche.
 **Warum:** Die README bleibt kurz; wer wissen will, was AZD im Einzelnen kann und wo es zu finden ist, liest hier weiter. Installation und Einrichtung: [INSTALLATION_HA.md](INSTALLATION_HA.de.md).
@@ -82,7 +82,7 @@ Ein leeres Feld zeigt, welchen Wert es von wo erbt (Standard → global → Inst
 
 ### Performance
 
-Die Seite **„Performance“** zeigt, wie schnell Antworten über welchen Weg ankommen. Sie wertet nur vorhandene Daten aus und sendet nichts. Zeitraum: 1 h, 24 h oder 48 h, weil Einzelwerte höchstens 2 Tage gespeichert sind; er gilt nur für diese Seite.
+Die Seite **„Performance“** zeigt, wie schnell Antworten über welchen Weg ankommen. Sie wertet nur vorhandene Daten aus und sendet nichts. Zeitraum: 1 h, 24 h, 48 h, 7 d oder 14 d; er gilt nur für diese Seite. Über 48 Stunden hinaus stammen die Werte aus Stundenwerten (höchstens 5 % daneben), und Vergleiche nach einem Routenwechsel gibt es nur für die letzten 48 Stunden. Die Stundenwerte bleiben so lange wie die 5-Minuten-Werte (Standard 14 Tage) und beginnen mit dem Update auf 1.0.0-beta.15.
 
 - **Geräte mit mehreren Rückwegen:** Anteil, Antworten, Median und p95 je Rückweg und ob ein anderer Weg schneller war als der meistgenutzte. Der Rückweg ist der Last Hop der Antwort, also beobachtet; der Hinweg ist nicht bekannt. Unter 10 Antworten je Rückweg steht „zu wenig Daten“.
 - **Nach Hops** und **nach Last Hop** über alle Geräte. Die zweite Tabelle vergleicht nicht die Router selbst, weil an jedem andere Geräte hängen.

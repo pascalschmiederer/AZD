@@ -14,13 +14,13 @@ from __future__ import annotations
 import copy
 import heapq
 import itertools
-from collections import deque
+from collections import Counter, deque
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import replace
 from typing import Any
 
 from ..config import StorageSettings
-from ..metrics.histogram import HISTOGRAM_UNITS
+from ..metrics.histogram import HISTOGRAM_UNITS, fine_class
 from ..model import (
     DeviceKey,
     DeviceSnapshot,
@@ -53,6 +53,7 @@ from ..storage.aggregate import (
     page_series,
     slice_ms,
 )
+from ..storage.ways_db import HOUR_MS, WayRow, WayRows, is_answer
 from ..zerostack.history import ZsBucket, ZsQuery, ZsRows, select_rows
 from .replay_stored import StoredAggregate
 
@@ -167,6 +168,27 @@ class MemoryStorage:
     async def query_zerostack(self, query: ZsQuery) -> ZsRows:
         """Stored ZeroStack buckets, same layout as the database."""
         return select_rows(self.zerostack.values(), query, self.zerostack_purged_before)
+
+    async def query_ways(self, instance_id: str, start: EpochMs, end: EpochMs) -> WayRows:
+        """The ways of the buffered answers, same layout as the database."""
+        out = WayRows(purged_before=self.purged_before)
+        counts: Counter[tuple[str, str | None, int | None, int]] = Counter()
+        last: dict[str, str] = {}
+        for obs in self.observations:
+            if obs.device.instance_id != instance_id or not is_answer(obs):
+                continue
+            if not start - start % HOUR_MS <= obs.at < end:
+                continue
+            assert isinstance(obs.value, int | float)
+            ieee = obs.device.ieee
+            hop, hops = obs.way or (None, None)
+            counts[ieee, hop, hops, fine_class(obs.value)] += 1
+            if hop is not None:
+                if last.get(ieee, hop) != hop:
+                    out.changes[ieee] = out.changes.get(ieee, 0) + 1
+                last[ieee] = hop
+        out.rows = [WayRow(*key, count) for key, count in counts.items()]
+        return out
 
     async def save_devices(self, devices: Sequence[DeviceSnapshot]) -> None:
         """Keep the newest state of every device."""

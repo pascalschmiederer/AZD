@@ -34,6 +34,8 @@ INSTANCE_DELETES: tuple[tuple[str, str], ...] = (
     ("zs_buckets", f"DELETE FROM zs_buckets WHERE device_id IN ({_DEVICES})"),
     ("zs_hours", f"DELETE FROM zs_hours WHERE device_id IN ({_DEVICES})"),
     ("zs_instance", "DELETE FROM zs_instance WHERE instance_id = ?"),
+    ("way_times", f"DELETE FROM way_times WHERE device_id IN ({_DEVICES})"),
+    ("way_changes", f"DELETE FROM way_changes WHERE device_id IN ({_DEVICES})"),
     ("addresses", f"DELETE FROM addresses WHERE device_id IN ({_DEVICES})"),
     (
         "event_devices",
