@@ -24,6 +24,7 @@ In Home Assistant AZD appears as the sidebar entry **Zigbee Diagnostics** (`/azd
 | Devices | Device list, groups, bindings, device page |
 | Diagnosis | Overall verdict and devices by rating; stops "Devices", "Relays/routers" and "Coordinator to HA" |
 | Routers | Direct entry to the stop "Relays/routers" |
+| Performance | Response time by way back, hops and route changes |
 | Network map | Coordinator, routers and end devices with their links |
 | Radio analysis | Energy scan and channel recommendation |
 | Tests | Active tests of devices and routers |
@@ -77,6 +78,17 @@ An empty field shows which value it inherits from where (default → global → 
 
 - **Stop "Relays/routers"** (own navigation entry "Routers"): per router the devices that send through it, with share, dependency, bottleneck and critical dependency. The reference is the set of devices with path data. Routers without observed traffic are listed separately and never as "does not route". An end device with only one parent is a hint, not a finding.
 - **Section "Route" on the device page:** the whole route device → parent → relay → coordinator with source, age and reliability per segment. Without a route record unknown hops are shown instead of invented relays; a parent that is only estimated appears as "suspected". Below: the history of relay chains as a timeline, the last hop at the coordinator per minute, tiles for chains, changes, hops and longest phase, and the latest changes. With frequent changes the view switches to 2 h and says why.
+
+### Performance
+
+The page **"Performance"** shows how fast answers arrive over which way. It only evaluates existing data and sends nothing. Period: 1 h, 24 h or 48 h, because single values are kept for 2 days at most; it applies to this page only.
+
+- **Devices with several ways back:** share, answers, median and p95 per way back, and whether another way was faster than the most used one. The way back is the last hop of the answer, so it is observed; the way there is not known. Below 10 answers per way back it says "too little data".
+- **By hops** and **by last hop** over all devices. The second table doesn't compare the routers themselves, because different devices use each of them.
+- **Response time after route changes:** median before and after, if the device stayed on the same way for 10 answers on both sides.
+- **Route discoveries** per device, as far as the coordinator reports them.
+
+Only Z-Stack coordinators report the way back; for others (e.g. EmberZNet) the page gives the reason.
 
 ### Coordinator to HA
 

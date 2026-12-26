@@ -123,7 +123,7 @@ def _read_params(command: str) -> list[dict[str, Any]]:
     if command.startswith("diagnostics/"):
         return [{"instance_id": INSTANCE_ID}, {"instance_id": INSTANCE_ID, "ieee": IEEE}]
     # router usage and the path of one device.
-    if command == "routing/routers":
+    if command in {"routing/routers", "routing/performance"}:
         return [{"instance_id": INSTANCE_ID}]
     if command == "routing/device":
         return [{"instance_id": INSTANCE_ID, "ieee": IEEE}]

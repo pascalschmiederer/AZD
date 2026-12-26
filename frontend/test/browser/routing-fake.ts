@@ -4,13 +4,15 @@
 // change; device 7: no route record (last hop only, parent unknown); device 10: parent
 // presumed from an estimated hop count; router 6: frequent changes (view jumps to 2 h)
 // and the only critical finding. ?routing=unsupported: collector without last hops;
-// ?routing=empty: no path data; ?routing=failing: every routing command fails.
+// ?routing=empty: no path data; ?routing=few: answers, but nothing to compare;
+// ?routing=failing: every routing command fails.
 
 import type {
     ChainEntry,
     DeviceRouting,
     DirectionLink,
     PathSegment,
+    PerformanceResult,
     RouteChange,
     RouteNode,
     RouterDevice,
@@ -23,13 +25,14 @@ import type { DeviceEntry } from "../../src/api/types.ts";
 import { ApiCallError } from "../../src/api/types.ts";
 import { COORDINATOR, HOME, ieee } from "./fixtures.ts";
 
-export const ROUTING_COMMANDS = new Set(["routing/routers", "routing/device"]);
+export const ROUTING_COMMANDS = new Set(["routing/routers", "routing/device", "routing/performance"]);
 const MIN = 60_000;
 const HOUR = 60 * MIN;
 const SPAN: Record<string, number> = {
     "1h": HOUR,
     "2h": 2 * HOUR,
     "24h": 24 * HOUR,
+    "48h": 48 * HOUR,
     "7d": 7 * 24 * HOUR,
     "14d": 14 * 24 * HOUR,
 };
@@ -63,6 +66,7 @@ export class FakeRouting {
         };
         try {
             if (command === "routing/routers") return this.routers(params, devices, node, now);
+            if (command === "routing/performance") return this.performance(params, devices, node, now);
             const target = String(params.ieee ?? "");
             if (!names.has(target)) throw new ApiCallError("not_found", `unknown device ${target}`);
             return this.device(params, target, names.get(target) as DeviceEntry, node, now);
@@ -74,6 +78,149 @@ export class FakeRouting {
     private range(params: Record<string, unknown>, now: number, auto = false): [number, number, string] {
         const label = typeof params.period === "string" ? params.period : auto ? "2h" : "24h";
         return [now - (SPAN[label] ?? 24 * HOUR), now, label];
+    }
+
+    /** Four devices with several ways; the numbers follow a recording of a real network. */
+    private performance(
+        params: Record<string, unknown>,
+        devices: DeviceEntry[],
+        node: (id: string) => RouteNode,
+        now: number,
+    ): PerformanceResult {
+        const [start, end, period] = this.range(params, now);
+        const state = this.mode === "unsupported" ? "not_supported" : this.mode === "empty" ? "no_data" : "ok";
+        const full = this.mode === "" && state === "ok";
+        const direct: RouteNode = { id: "self", ieee: null, name: null, kind: "direct" };
+        const routers = devices.filter((d) => d.type === "Router").map((d) => node(d.ieee));
+        const [a, b, c] = routers as [RouteNode, RouteNode, RouteNode];
+        const unknown: RouteNode = { id: "nwk:0x7ff1", ieee: null, name: null, kind: "unresolved" };
+        const t = (n: number, p50: number | null = null, p95: number | null = null) => ({ n, p50, p95 });
+        const others = devices.filter((d) => d.type !== "Router");
+        type Row = [RouteNode, number, number?, number?];
+        const device = (
+            i: number,
+            rows: Row[],
+            result: "usual_is_fastest" | "about_equal" | "other_is_faster",
+            best: RouteNode,
+            gain_ms: number,
+        ) => {
+            const total = rows.reduce((sum, [, n]) => sum + n, 0);
+            return {
+                ieee: others[i]?.ieee ?? "",
+                name: others[i]?.name ?? null,
+                ways: rows.map(([last_hop, n, p50, p95]) => ({ last_hop, share: n / total, ...t(n, p50, p95) })),
+                comparison: { result, last_hop: best, gain_ms },
+            };
+        };
+        const change = (i: number, minutes: number, from: RouteNode, to: RouteNode, before: number, after: number) => ({
+            at: now - minutes * MIN,
+            ieee: others[i]?.ieee ?? "",
+            name: others[i]?.name ?? null,
+            from,
+            to,
+            before_ms: before,
+            after_ms: after,
+        });
+        const search = (i: number, count: number, minutes: number) => ({
+            ieee: others[i]?.ieee ?? "",
+            name: others[i]?.name ?? null,
+            count,
+            last: now - minutes * MIN,
+        });
+        return {
+            instance_id: String(params.instance_id),
+            period: period as PerformanceResult["period"],
+            start,
+            end,
+            generated_at: now,
+            complete: period !== "48h",
+            gaps: period === "48h" ? [{ reason: "retention", from: start, to: start + 9 * HOUR }] : [],
+            state,
+            reason: null,
+            settings: { min_answers: 10 },
+            response_time: state === "no_data" ? t(0) : t(653, 55.8, 179.7),
+            answers: {
+                total: state === "no_data" ? 0 : 653,
+                with_last_hop: state === "ok" ? 652 : 0,
+                devices: state === "no_data" ? 0 : 29,
+            },
+            devices: full
+                ? [
+                      device(
+                          0,
+                          [
+                              [a, 94, 120.9, 13129.5],
+                              [b, 22, 90.1, 233.9],
+                              [unknown, 4],
+                          ],
+                          "other_is_faster",
+                          b,
+                          30.8,
+                      ),
+                      device(
+                          1,
+                          [
+                              [direct, 66, 39.3, 52.5],
+                              [b, 44, 57, 81.4],
+                              [c, 15, 51.2, 70.8],
+                          ],
+                          "usual_is_fastest",
+                          direct,
+                          0,
+                      ),
+                      device(
+                          2,
+                          [
+                              [a, 78, 64.4, 94.1],
+                              [b, 48, 60.8, 139.8],
+                          ],
+                          "about_equal",
+                          b,
+                          3.6,
+                      ),
+                      device(
+                          3,
+                          [
+                              [direct, 106, 35.7, 49],
+                              [b, 12, 51.1, 61.1],
+                              [c, 8],
+                          ],
+                          "usual_is_fastest",
+                          direct,
+                          0,
+                      ),
+                  ]
+                : [],
+            devices_single_way: full ? 8 : 0,
+            devices_too_few: full ? 17 : state === "ok" ? 29 : 0,
+            hops:
+                state === "ok"
+                    ? [
+                          { hops: 1, estimated: false, ...t(220, 36.1, 68) },
+                          { hops: 2, estimated: true, ...t(247, 60, 138.1) },
+                          { hops: 3, estimated: true, ...t(179, 108.5, 1520.9) },
+                          { hops: 4, estimated: true, ...t(6) },
+                      ]
+                    : [],
+            last_hops:
+                state === "ok"
+                    ? [
+                          { last_hop: direct, devices: 10, ...t(226, 36.2, 66.3) },
+                          { last_hop: a, devices: 20, ...t(201, 61.3, 144) },
+                          { last_hop: b, devices: 11, ...t(127, 111.1, 1240) },
+                          { last_hop: unknown, devices: 4, ...t(9) },
+                      ]
+                    : [],
+            changes: {
+                count: state === "ok" ? 113 : 0,
+                devices: state === "ok" ? 17 : 0,
+                timed: full ? 2 : 0,
+                items: full ? [change(1, 40, direct, b, 39.4, 57.4), change(0, 230, a, b, 120.9, 90.1)] : [],
+            },
+            route_searches: full
+                ? { count: 19, devices: [search(0, 11, 30), search(2, 8, 700)] }
+                : { count: 0, devices: [] },
+        };
     }
 
     private routers(

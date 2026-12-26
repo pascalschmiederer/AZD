@@ -14,6 +14,7 @@
 - **Overview:** See at a glance whether everything is running, which devices are acting up and how long the network has been calm ("Stable for"). Plus response times, unanswered requests and the state of MQTT, Zigbee2MQTT and the coordinator.
 - **Diagnosis per device:** Critical, warning, worth a look or fine, always with a reason, for example "Not answering · 9 of 12 unanswered". The limits behind it are under "Details and limits". Battery devices, sleeping devices and plugs are rated by their own profiles.
 - **Routers and bottlenecks:** Which routers the devices send through, which routers carry too many devices, and which devices hang on a single router.
+- **Performance:** How fast each device answers over which way back, plus response times by hops and before and after route changes. Up to 48 hours back, purely from data already recorded; the comparison by way back needs a Z-Stack coordinator.
 - **Network map:** A moving map with coordinator, routers and end devices, observed routes, weak links and earlier routes.
 - **Radio analysis:** Energy scan of all 16 Zigbee channels with Wi-Fi overlap and stored measurements to compare.
 - **Tests at the push of a button:** Query one device, all routers, or a battery device when it wakes up, with response time and error code.

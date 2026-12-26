@@ -585,12 +585,13 @@ The background rating runs every `evaluate_every_min` minutes. If the level of a
 
 ## Routing analysis
 
-**What:** Hops, last hop, router usage, path to the coordinator and parent per device, calculated from the collector's observations (`last_hop`, `hop_count`, `route_record`, `join_parent`, `no_route_confirm_time`) and the bridge mirror ([`routing/`](../core/src/azd_core/routing/)). Rules, source precedence and metrics are described in [DATENMODELL.md](DATENMODELL.md#routing-analysis). Both commands are `query`, `read`, `impact = none`, send nothing and also work in replay. Neighbour and routing tables come from the network map (see below); without a stored table, fields that would need one are shown as `unknown` with the reason `needs_neighbor_or_routing_table`.
+**What:** Hops, last hop, router usage, path to the coordinator and parent per device, calculated from the collector's observations (`last_hop`, `hop_count`, `route_record`, `join_parent`, `no_route_confirm_time`) and the bridge mirror ([`routing/`](../core/src/azd_core/routing/)). Rules, source precedence and metrics are described in [DATENMODELL.md](DATENMODELL.md#routing-analysis). All commands are `query`, `read`, `impact = none`, send nothing and also work in replay. Neighbour and routing tables come from the network map (see below); without a stored table, fields that would need one are shown as `unknown` with the reason `needs_neighbor_or_routing_table`.
 
 | Name | Parameters | Result |
 |---|---|---|
 | `routing/routers` | `instance_id` (required); `period` (`1h`, `24h`, `7d`, `14d`, default `24h`) **or** `from`/`to` (UTC ms, at most 35 days); no `ieee` | routers with the devices whose frames reached the coordinator via them, see below |
 | `routing/device` | `instance_id`, `ieee` (required); `period` (as above, plus `2h` for the short path view) **or** `from`/`to`; without a period 24 h, with very frequent route changes automatically 2 h | path, parent, hops, last hop and history of a device, see below |
+| `routing/performance` | `instance_id` (required); `period` (`1h`, `24h`, `48h`, default `24h`) **or** `from`/`to` (at most 2 days); no `ieee` | response time by way back, hops and route changes, see below |
 
 Errors: `invalid_request` for an invalid period or `ieee` (for `routing/routers` any `ieee`); `not_found` for an unknown instance or a device that neither the inventory nor the routing state knows; `unavailable` while the storage is not ready.
 
@@ -627,6 +628,25 @@ Errors: `invalid_request` for an invalid period or `ieee` (for `routing/routers`
 | `history` | `chains[]` (`{relays, nodes, hops, first, last, duration_ms, records, periods, frames, frames_matching, share, rare, current, spans[], record_times[]}`; `spans` = periods `{start, end}` in which the chain applied, `record_times` = times of its route records, each at most the newest 200; `current` = chain at the end of the period), `rare_count`, `covered_ms`, `unknown_before` (ms from the start of the period to the first known chain; `null` without a chain), `last_hops[]` (`{value, node, count, first, last, minutes[]}` per last hop with the minutes in which frames arrived, at most the newest 200 – the rows of the view without a route record), `stripe[]` (`{state, start, end}` with `match`, `deviates`, `no_route`, `no_data`), `minutes_with_frames`, `minutes_deviating`, `deviating_pct`, `banner` (more than 20 % of the minutes deviate), `changes[]` (`{at, from, to, hops_from, hops_to}`, newest first, at most 50), `complete`, `raw_from` |
 | `route_searches` | `{count, provenance, source}`: confirmations with `NWK_NO_ROUTE` for requests to this device |
 | `relay_cleaning` | as for `routing/routers` |
+
+### Result `routing/performance`
+
+Rules of the assignment: [DATENMODELL.md](DATENMODELL.md#response-time-by-way-back). All timings have the form `{n, p50, p95}` in ms; `p50` and `p95` are `null` below `settings.min_answers` answers.
+
+| Field | Content |
+|---|---|
+| `instance_id`, `period`, `start`, `end`, `generated_at`, `complete`, `gaps[]` | as above; gaps of the raw values |
+| `state`, `reason` | `ok`; `not_supported` (capability `hops` of the collector `unsupported`, e.g. EmberZNet); `no_data` (no answer with a last hop). Response time and route discoveries are given even then |
+| `response_time` | all answers in the period |
+| `answers` | `{total, with_last_hop, devices}`: answers, those with a known way back, devices with answers |
+| `devices[]` | devices with at least two comparable ways back, largest gain first: `ieee`, `name`, `ways[]` (`{last_hop, share, n, p50, p95}`, most used first), `comparison` `{result, last_hop, gain_ms}` with `result` `other_is_faster`, `about_equal` or `usual_is_fastest` |
+| `devices_single_way`, `devices_too_few` | devices with exactly one way back; devices with too few answers for a comparison |
+| `hops[]` | `{hops, estimated, n, p50, p95}` |
+| `last_hops[]` | `{last_hop, devices, n, p50, p95}` over all devices; no comparison of the routers, because different devices use each of them |
+| `changes` | `{count, devices, timed, items[]}`: all changes, devices concerned, those with a comparison; `items` (`{at, ieee, name, from, to, before_ms, after_ms}`) the newest 20 with a comparison |
+| `route_searches` | `{count, devices[]}` with `{ieee, name, count, last}`: confirms with `NWK_NO_ROUTE`; searches the firmware does not report are missing |
+
+`last_hop`, `from` and `to` are nodes as in `routing/device`; `kind` `direct` means heard directly.
 
 The diagnosis engine uses the same values: `route_unstable`, `route_flapping`, `path_varies`, `slow_route`, `behind_weak_relay` and `far` only from measured hops ([DATENMODELL.md](DATENMODELL.md#reasons)).
 

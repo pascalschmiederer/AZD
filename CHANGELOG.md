@@ -6,6 +6,12 @@ All notable changes to AZD for users. The format follows [Keep a Changelog](http
 
 ## [Unreleased]
 
+## [1.0.0-beta.13] - 2026-12-26
+
+### Added
+
+- **New page "Performance":** it shows how fast devices answer over which way: per device and way back, by hops, before and after route changes, plus the route discoveries. Period up to 48 hours, purely from existing data. The comparison by way back needs a Z-Stack coordinator.
+
 ## [1.0.0-beta.12] - 2026-12-26
 
 ### Changed

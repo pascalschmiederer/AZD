@@ -770,6 +770,18 @@ Per instance and device AZD keeps the last route (`relays`, `at`, `first_seen`, 
 | radius witness window | 2 s, at least 3 witnesses, 3:1 | new |
 | short path view | 2 h | choice of the project |
 
+### Response time by way back
+
+[`routing/performance.py`](../core/src/azd_core/routing/performance.py) joins two stored raw values of a device: the answer to a request (`round_trip_time`) and the frame that carried it (`last_hop`). The collector stamps the answer 1 to 2 ms after its frame. Rules:
+
+- A frame belongs to an answer if it arrived at most 20 ms before or 5 ms after it. If there is none, or several frames name different last hops, the way back of that answer stays unknown; it is never estimated.
+- Only the last hop of the way back is known. The way there is unknown, and the time covers the way there, the device and the way back.
+- Median and p95 are computed from the single values (not from classes) and appear from 10 answers on; below that they are `null`.
+- Ways are compared within one device only: the fastest way back against the most used one, both with at least 10 answers. Below a 10 % difference of the median they count as equally fast.
+- A change is a last hop other than that of the previous answer with a known way back. The up to 10 answers right before and after are compared, as long as the way back stayed the same; if one side has fewer than 10, the change is only counted.
+- More than one hop is estimated from the radius (`estimated`).
+- Raw values reach back 2 days at most; the command refuses longer periods.
+
 ### Routing metrics
 
 Every metric of the routing analysis; a test keeps the table equal to the catalog in [`routing/catalog.py`](../core/src/azd_core/routing/catalog.py).
@@ -791,6 +803,9 @@ Every metric of the routing analysis; a test keeps the table equal to the catalo
 | `last_hop_agreement` | agreement of last hop and route per minute | last hop, route record | `history.stripe`, `deviating_pct`, `banner` |
 | `route_changes` | route changes, maximum per sliding hour, flapping | route record | `history.changes`; reasons `route_unstable`, `route_flapping` |
 | `route_searches` | confirmations with `NWK_NO_ROUTE` for requests to the device | send confirmation | `route_searches.count` |
+| `way_response_time` | response time per way back (last hop of the answer), per hop count and per last hop over all devices | request and its frame | `routing/performance` `devices[].ways[]`, `hops[]`, `last_hops[]` |
+| `way_comparison` | fastest way back of a device against the most used one | request and its frame | `routing/performance` `devices[].comparison` |
+| `way_changes` | changes of the last hop between answers, response time before and after | request and its frame | `routing/performance` `changes` |
 | `relay_cleaning` | cleaning counters of the relay lists | route record | `relay_cleaning` |
 
 ## Network map

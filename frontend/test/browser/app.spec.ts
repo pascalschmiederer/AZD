@@ -353,6 +353,7 @@ test("phones: bottom bar with four views and 'Mehr'; the sheet closes with Esc, 
     await more.click();
     await expect(sheet).toBeVisible();
     await expect(sheet.getByRole("link")).toHaveText([
+        "Performance",
         "Netzwerkkarte",
         "Funkanalyse",
         "Tests",
@@ -413,6 +414,7 @@ test("wide screens: side navigation, no bottom bar", async ({ page }) => {
         "Geräte",
         "Router",
         "Diagnose",
+        "Performance",
         "Netzwerkkarte",
         "Funkanalyse",
         "Tests",

@@ -4,6 +4,7 @@
 import { css, html, LitElement, nothing, type PropertyValues, type TemplateResult } from "lit";
 import type { LinkState } from "../api/client.ts";
 import type { MetricPeriod } from "../api/metrics-types.ts";
+import { PERFORMANCE_PERIODS, type PerformancePeriod } from "../api/routing-types.ts";
 import type { TaskList } from "../api/types.ts";
 import type { AppContext } from "../context.ts";
 import { Store } from "../data/store.ts";
@@ -25,6 +26,7 @@ import {
     mdiStethoscope,
     mdiTextBoxOutline,
     mdiTimelineTextOutline,
+    mdiTimerOutline,
     mdiViewDashboardOutline,
 } from "../icons.ts";
 import { CACHE_PREFIX, type Platform } from "../platform/platform.ts";
@@ -54,6 +56,7 @@ export class AzdApp extends LitElement {
         instanceId: { state: true },
         refreshing: { state: true },
         period: { state: true },
+        performancePeriod: { state: true },
     };
     platform!: Platform;
     narrow = false;
@@ -65,6 +68,8 @@ export class AzdApp extends LitElement {
     refreshing = false;
     /** Period of the page, shown in the header next to "Aktualisieren" (one control). */
     period: MetricPeriod = "24h";
+    /** Period of the page "Performance", which only reaches as far back as raw values. */
+    performancePeriod: PerformancePeriod = "24h";
 
     private store: Store | null = null;
     private attachedTo: Platform | null = null;
@@ -629,6 +634,7 @@ export class AzdApp extends LitElement {
             // Router page = stop "Router" of the diagnosis with an own entry.
             { route: { view: "diagnosis", stop: "routers" }, key: "nav.routers", icon: mdiRouterWireless },
             { route: { view: "diagnosis", stop: "devices" }, key: "nav.diagnosis", icon: mdiStethoscope },
+            { route: { view: "performance" }, key: "nav.performance", icon: mdiTimerOutline },
             { route: { view: "map" }, key: "nav.map", icon: mdiMapMarkerPath },
             { route: { view: "radio" }, key: "nav.radio", icon: mdiSineWave },
             // Active tests: device, network, wake-up and end-to-end tests.
@@ -694,7 +700,7 @@ export class AzdApp extends LitElement {
                     }
                     <h1>${title}</h1>
                     ${this.renderTaskChip(i18n)}
-                    ${PERIOD_VIEWS.includes(this.route.view) ? periodSelect(i18n, this.period, (p) => this.choosePeriod_(p)) : nothing}
+                    ${this.renderPeriod(i18n, true)}
                     <div class="tools">
                         ${
                             instances.length > 1 &&
@@ -703,6 +709,7 @@ export class AzdApp extends LitElement {
                                 "devices",
                                 "diagnosis",
                                 "profiles",
+                                "performance",
                                 "radio",
                                 "map",
                                 "events",
@@ -722,11 +729,7 @@ export class AzdApp extends LitElement {
                                   </select>`
                                 : nothing
                         }
-                        ${
-                            PERIOD_VIEWS.includes(this.route.view)
-                                ? periodPicker(i18n, this.period, (p) => this.choosePeriod_(p))
-                                : nothing
-                        }
+                        ${this.renderPeriod(i18n, false)}
                     </div>
                     <button
                         class="btn secondary refresh"
@@ -818,6 +821,21 @@ export class AzdApp extends LitElement {
             </dialog>`;
     }
 
+    /** Period control of the page: buttons, or one compact select for phones. */
+    private renderPeriod(i18n: Translator, compact: boolean): TemplateResult | typeof nothing {
+        if (this.route.view === "performance") {
+            const choose = (p: PerformancePeriod) => {
+                this.performancePeriod = p;
+            };
+            return compact
+                ? periodSelect(i18n, this.performancePeriod, choose, PERFORMANCE_PERIODS)
+                : periodPicker(i18n, this.performancePeriod, choose, PERFORMANCE_PERIODS);
+        }
+        if (!PERIOD_VIEWS.includes(this.route.view)) return nothing;
+        const choose = (p: MetricPeriod) => this.choosePeriod_(p);
+        return compact ? periodSelect(i18n, this.period, choose) : periodPicker(i18n, this.period, choose);
+    }
+
     /** Chip of the running task on every page; leads to "Aufgaben". */
     private renderTaskChip(i18n: Translator): TemplateResult | typeof nothing {
         const tasks = this.store?.query<TaskList>("task/list").state.data?.tasks ?? [];
@@ -900,6 +918,14 @@ export class AzdApp extends LitElement {
         }
         if (route.view === "map") {
             return html`<azd-network-map data-view .ctx=${ctx} .rev=${this.rev} .route=${route}></azd-network-map>`;
+        }
+        if (route.view === "performance") {
+            return html`<azd-performance
+                data-view
+                .ctx=${ctx}
+                .rev=${this.rev}
+                .period=${this.performancePeriod}
+            ></azd-performance>`;
         }
         if (route.view === "radio") {
             return html`<azd-radio data-view .ctx=${ctx} .rev=${this.rev}></azd-radio>`;

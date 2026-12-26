@@ -770,6 +770,18 @@ Je Instanz und Gerät hält AZD die letzte Route (`relays`, `at`, `first_seen`, 
 | Zeugenfenster Radius | 2 s, mindestens 3 Zeugen, 3:1 | neu |
 | kurze Pfadansicht | 2 h | Festlegung des Projekts |
 
+### Antwortzeit nach Rückweg
+
+[`routing/performance.py`](../core/src/azd_core/routing/performance.py) verknüpft zwei gespeicherte Rohwerte eines Geräts: die Antwort auf eine Anfrage (`round_trip_time`) und den Frame, der sie brachte (`last_hop`). Der Sammler stempelt die Antwort 1 bis 2 ms nach ihrem Frame. Regeln:
+
+- Zu einer Antwort gehört ein Frame, der höchstens 20 ms davor oder 5 ms danach ankam. Fehlt er oder nennen mehrere Frames verschiedene Last Hops, bleibt der Rückweg der Antwort unbekannt; er wird nie geschätzt.
+- Bekannt ist nur der Last Hop des Rückwegs. Der Hinweg ist unbekannt, und die Zeit enthält Hinweg, Gerät und Rückweg.
+- Median und p95 sind aus den Einzelwerten gerechnet (nicht aus Klassen) und erscheinen erst ab 10 Antworten; darunter stehen sie auf `null`.
+- Verglichen wird nur innerhalb eines Geräts: der schnellste Rückweg gegen den meistgenutzten, beide mit mindestens 10 Antworten. Unter 10 % Unterschied im Median gelten sie als gleich schnell.
+- Ein Wechsel ist ein anderer Last Hop als bei der vorigen Antwort mit bekanntem Rückweg. Verglichen werden die bis zu 10 Antworten direkt davor und danach, solange der Rückweg gleich blieb; hat eine Seite weniger als 10, wird der Wechsel nur gezählt.
+- Mehr als ein Hop ist aus dem Radius geschätzt (`estimated`).
+- Rohwerte reichen höchstens 2 Tage zurück; längere Zeiträume lehnt der Befehl ab.
+
 ### Routing-Kennzahlen
 
 Jede Kennzahl der Routing-Analyse; ein Test hält die Tabelle gleich dem Katalog in [`routing/catalog.py`](../core/src/azd_core/routing/catalog.py).
@@ -791,6 +803,9 @@ Jede Kennzahl der Routing-Analyse; ein Test hält die Tabelle gleich dem Katalog
 | `last_hop_agreement` | Übereinstimmung letzter Hop und Route je Minute | letzter Hop, Route Record | `history.stripe`, `deviating_pct`, `banner` |
 | `route_changes` | Routenwechsel, Höchstwert je gleitender Stunde, Flattern | Route Record | `history.changes`; Gründe `route_unstable`, `route_flapping` |
 | `route_searches` | Bestätigungen mit `NWK_NO_ROUTE` für Anfragen an das Gerät | Sendebestätigung | `route_searches.count` |
+| `way_response_time` | Antwortzeit je Rückweg (Last Hop der Antwort), je Hop-Zahl und je Last Hop über alle Geräte | Anfrage und ihr Frame | `routing/performance` `devices[].ways[]`, `hops[]`, `last_hops[]` |
+| `way_comparison` | schnellster Rückweg eines Geräts gegen den meistgenutzten | Anfrage und ihr Frame | `routing/performance` `devices[].comparison` |
+| `way_changes` | Wechsel des Last Hops zwischen Antworten, Antwortzeit davor und danach | Anfrage und ihr Frame | `routing/performance` `changes` |
 | `relay_cleaning` | Bereinigungszähler der Relaislisten | Route Record | `relay_cleaning` |
 
 ## Netzwerkkarte

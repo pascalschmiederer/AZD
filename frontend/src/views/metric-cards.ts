@@ -64,13 +64,14 @@ export const METRICS_REFRESH_MS: Record<MetricPeriod, number> = {
  * The one period control of a page (segmented buttons, the same everywhere): it sets the
  * period for the whole page and every view.
  */
-export function periodPicker(
+export function periodPicker<P extends string = MetricPeriod>(
     i18n: Translator,
-    current: MetricPeriod,
-    choose: (period: MetricPeriod) => void,
+    current: P,
+    choose: (period: P) => void,
+    periods: readonly P[] = METRIC_PERIODS as readonly string[] as readonly P[],
 ): TemplateResult {
     return html`<div class="periods" role="group" aria-label=${i18n.t("metrics.period")}>
-        ${METRIC_PERIODS.map(
+        ${periods.map(
             (p) => html`<button
                 type="button"
                 data-period=${p}
@@ -85,17 +86,18 @@ export function periodPicker(
 }
 
 /** The same choice as one compact native select, for the header on phones. */
-export function periodSelect(
+export function periodSelect<P extends string = MetricPeriod>(
     i18n: Translator,
-    current: MetricPeriod,
-    choose: (period: MetricPeriod) => void,
+    current: P,
+    choose: (period: P) => void,
+    periods: readonly P[] = METRIC_PERIODS as readonly string[] as readonly P[],
 ): TemplateResult {
     return html`<select
         class="plain period-select"
         aria-label=${i18n.t("metrics.period")}
-        @change=${(e: Event) => choose((e.target as HTMLSelectElement).value as MetricPeriod)}
+        @change=${(e: Event) => choose((e.target as HTMLSelectElement).value as P)}
     >
-        ${METRIC_PERIODS.map(
+        ${periods.map(
             (p) => html`<option value=${p} ?selected=${p === current}>${i18n.t(`metrics.period.button.${p}`)}</option>`,
         )}
     </select>`;

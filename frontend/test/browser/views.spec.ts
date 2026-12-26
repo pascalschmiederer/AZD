@@ -21,6 +21,7 @@ const VIEWS: ReadonlyArray<{ path: string; name: string }> = [
     { path: "/diagnosis/routers", name: "router" },
     { path: "/diagnosis/coordinator", name: "coordinator" },
     { path: "/diagnosis/profiles", name: "profile" },
+    { path: "/performance", name: "performance" },
     { path: "/map", name: "karte" },
     { path: "/radio", name: "funk" },
     { path: "/events", name: "ereignisse" },

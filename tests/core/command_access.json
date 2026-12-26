@@ -339,6 +339,11 @@
   "read",
   "none"
  ],
+ "routing/performance": [
+  "query",
+  "read",
+  "none"
+ ],
  "routing/routers": [
   "query",
   "read",

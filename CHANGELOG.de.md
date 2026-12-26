@@ -6,6 +6,12 @@ Alle wichtigen Änderungen an AZD für Nutzer. Das Format folgt [Keep a Changelo
 
 ## [Unveröffentlicht]
 
+## [1.0.0-beta.13] - 2026-12-26
+
+### Neu
+
+- **Neue Seite „Performance“:** Sie zeigt, wie schnell Geräte über welchen Weg antworten: je Gerät und Rückweg, nach Hops, vor und nach Routenwechseln, dazu die Route Discoveries. Zeitraum bis 48 Stunden, rein aus vorhandenen Daten. Der Vergleich nach Rückweg braucht einen Z-Stack-Coordinator.
+
 ## [1.0.0-beta.12] - 2026-12-26
 
 ### Geändert

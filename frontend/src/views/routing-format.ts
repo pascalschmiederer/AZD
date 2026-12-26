@@ -28,6 +28,7 @@ export function lqiBars(level: LqiLevel | null | undefined): number {
 /** Name of a node of a path; never a raw address while a name is known. */
 export function nodeName(i18n: Translator, node: RouteNode | null | undefined): string {
     if (!node) return i18n.t("route.node.unknown");
+    if (node.kind === "direct") return i18n.t("perf.direct");
     if (node.kind === "coordinator") return i18n.t("route.node.coordinator");
     if (node.kind === "unresolved") return i18n.t("route.node.unresolved", { address: node.id.replace(/^nwk:/, "") });
     return deviceName(i18n, node.name, node.ieee ?? node.id);

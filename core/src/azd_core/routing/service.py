@@ -2,8 +2,9 @@
 
 ``routing/routers`` lists the routers with the devices whose frames reached the
 coordinator through them; ``routing/device`` gives one device's path to
-the coordinator with parent, hops, last hops and history.
-Both are read-only and send nothing (``Impact.NONE``). Neighbour and routing tables
+the coordinator with parent, hops, last hops and history; ``routing/performance``
+(``performance.py``) the response times by last hop.
+All are read-only and send nothing (``Impact.NONE``). Neighbour and routing tables
 come from the map scan and the routing table query; until then the sections only
 they could know are ``unknown``.
 """
@@ -42,6 +43,7 @@ from .chains import (
     radius_confirmed,
 )
 from .history import HistoryInput, chain_history
+from .performance import performance_command
 from .precedence import ROLES, Claim, Rank, Reliability, Resolved, resolve, resolve_parent
 from .state import MAX_CHANGES, STATE_FILE, RoutingState
 from .usage import DependencyLimits, DeviceHops, router_usage
@@ -164,12 +166,12 @@ class RoutingService:
 
     # -- helpers --------------------------------------------------------------------
 
-    def _name(self, instance_id: str, label: str | None) -> str | None:
+    def name_of(self, instance_id: str, label: str | None) -> str | None:
         if label is None or label in (SELF, COORDINATOR) or is_unresolved(label):
             return None
         return self.core.bridge_mirror(instance_id).name_of(label)
 
-    def _node(self, instance_id: str, label: str, device: str) -> dict[str, Any]:
+    def node(self, instance_id: str, label: str, device: str) -> dict[str, Any]:
         if label == COORDINATOR:
             return {
                 "id": COORDINATOR,
@@ -185,7 +187,7 @@ class RoutingService:
         return {
             "id": label,
             "ieee": label,
-            "name": self._name(instance_id, label),
+            "name": self.name_of(instance_id, label),
             "kind": kind,
             "role": role,
         }
@@ -297,8 +299,8 @@ class RoutingService:
         routes = [
             {
                 "at": int(c["at"]),
-                "from": [self._node(instance_id, r, ieee) for r in c["from"]],
-                "to": [self._node(instance_id, r, ieee) for r in c["to"]],
+                "from": [self.node(instance_id, r, ieee) for r in c["from"]],
+                "to": [self.node(instance_id, r, ieee) for r in c["to"]],
                 "hops_from": len(c["from"]) + 1,
                 "hops_to": len(c["to"]) + 1,
             }
@@ -314,10 +316,10 @@ class RoutingService:
                     parents.append(
                         {
                             "at": at,
-                            "parent": self._node(instance_id, str(entry["parent"]), ieee),
+                            "parent": self.node(instance_id, str(entry["parent"]), ieee),
                             "previous": None
                             if previous is None
-                            else self._node(instance_id, previous, ieee),
+                            else self.node(instance_id, previous, ieee),
                             "sources": list(entry.get("sources") or [entry["source"]]),
                         }
                     )
@@ -328,7 +330,7 @@ class RoutingService:
         joins = [
             {
                 "at": int(p["at"]),
-                "parent": self._node(instance_id, str(p["value"]), ieee),
+                "parent": self.node(instance_id, str(p["value"]), ieee),
             }
             for p in points
             if isinstance(p.get("value"), str)
@@ -373,7 +375,7 @@ class RoutingService:
             router_ids,
             limits,
             end,
-            lambda ieee: self._name(instance_id, ieee),
+            lambda ieee: self.name_of(instance_id, ieee),
             lambda ieee: self._role(instance_id, ieee),
         )
         for router in usage["routers"]:
@@ -437,7 +439,7 @@ class RoutingService:
         usage["routers"] = [
             {
                 "ieee": r,
-                "name": self._name(instance_id, r),
+                "name": self.name_of(instance_id, r),
                 "role": "router",
                 "devices": None,
                 "observed": None,
@@ -588,7 +590,7 @@ class RoutingService:
         return {
             "instance_id": instance_id,
             "ieee": ieee,
-            "name": self._name(instance_id, ieee),
+            "name": self.name_of(instance_id, ieee),
             "role": role,
             "generated_at": now,
             "live": live,
@@ -633,7 +635,7 @@ class RoutingService:
         rows: list[dict[str, Any]] = [
             {
                 "value": value,
-                "name": self._name(instance_id, value),
+                "name": self.name_of(instance_id, value),
                 "kind": "self"
                 if value == SELF
                 else ("unresolved" if is_unresolved(value) else "relay"),
@@ -702,16 +704,16 @@ class RoutingService:
             )
         )
         for chain in history["chains"]:
-            chain["nodes"] = [self._node(instance_id, r, ieee) for r in chain["relays"]]
+            chain["nodes"] = [self.node(instance_id, r, ieee) for r in chain["relays"]]
         for row in history["last_hops"]:
             # "self": the device handed its frames over itself (direct).
             hop = ieee if row["value"] == SELF else row["value"]
-            row["node"] = self._node(instance_id, hop, ieee)
+            row["node"] = self.node(instance_id, hop, ieee)
         changes = [
             {
                 "at": c["at"],
-                "from": [self._node(instance_id, r, ieee) for r in c["from"]],
-                "to": [self._node(instance_id, r, ieee) for r in c["to"]],
+                "from": [self.node(instance_id, r, ieee) for r in c["from"]],
+                "to": [self.node(instance_id, r, ieee) for r in c["to"]],
                 "hops_from": len(c["from"]) + 1,
                 "hops_to": len(c["to"]) + 1,
             }
@@ -732,7 +734,7 @@ class RoutingService:
             return None
         return {
             "value": latest_hop["value"],
-            "name": self._name(instance_id, latest_hop["value"]),
+            "name": self.name_of(instance_id, latest_hop["value"]),
             "observed_at": latest_hop["at"],
             "age_ms": now - int(latest_hop["at"]),
         }
@@ -750,7 +752,7 @@ class RoutingService:
         if route is None:
             return None
         return {
-            "relays": [self._node(instance_id, r, ieee) for r in route["relays"]],
+            "relays": [self.node(instance_id, r, ieee) for r in route["relays"]],
             "hops": route_chain.hops,  # type: ignore[union-attr]
             "observed_at": route["at"],
             "first_seen": route["first_seen"],
@@ -860,14 +862,14 @@ class RoutingService:
         value = out["value"]
         out.update(
             applicable=True,
-            node=None if value is None else self._node(instance_id, value, ieee),
+            node=None if value is None else self.node(instance_id, value, ieee),
             age_ms=None if out["observed_at"] is None else now - int(out["observed_at"]),
             # Child entries of the newest neighbour tables.
             child_entries=self._child_entries(instance_id, children),
             history=[
                 {
                     **p,
-                    "node": self._node(instance_id, p["parent"], ieee),
+                    "node": self.node(instance_id, p["parent"], ieee),
                 }
                 for p in reversed(stored.parents if stored is not None else [])
             ],
@@ -884,7 +886,7 @@ class RoutingService:
                 claim = Claim(Rank.LAST_HOP, suspected[0], suspected[1], estimated=True)
                 out.update(
                     value=suspected[0],
-                    node=self._node(instance_id, suspected[0], ieee),
+                    node=self.node(instance_id, suspected[0], ieee),
                     source="last_hop",
                     observed_at=suspected[1],
                     age_ms=now - suspected[1],
@@ -922,8 +924,8 @@ class RoutingService:
         return {
             "from": a,
             "to": b,
-            "from_node": self._node(instance_id, a, device),
-            "to_node": self._node(instance_id, b, device),
+            "from_node": self.node(instance_id, a, device),
+            "to_node": self.node(instance_id, b, device),
             "source": source,
             "observed_at": observed,
             "age_ms": None if observed is None else now - int(observed),
@@ -1433,7 +1435,7 @@ async def _device(core: Core, service: RoutingService, params: Mapping[str, Any]
 
 
 def register_routing_commands(core: Core) -> RoutingService:
-    """Register ``routing/routers`` and ``routing/device`` (read, no effect on the network)."""
+    """Register the ``routing/*`` commands (read, no effect on the network)."""
     service = RoutingService(core)
     core.api.register_all(
         command(
@@ -1447,6 +1449,12 @@ def register_routing_commands(core: Core) -> RoutingService:
             "read",
             "Path of one device to the coordinator with parent, hops, sources and history.",
             partial(_device, core, service),
+        ),
+        command(
+            "routing/performance",
+            "read",
+            "Response times by the last hop of the answers, hops and route changes.",
+            partial(performance_command, core, service),
         ),
     )
     return service

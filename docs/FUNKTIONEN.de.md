@@ -24,6 +24,7 @@ In Home Assistant erscheint AZD als Seitenleisteneintrag **Zigbee-Diagnose** (`/
 | Geräte | Geräteliste, Gruppen, Bindings, Gerätedetail |
 | Diagnose | Gesamturteil und Geräte nach Bewertung; Stopps „Geräte“, „Router“ und „Coordinator bis HA“ |
 | Router | Direkteinstieg in den Stopp „Router“ |
+| Performance | Antwortzeit nach Rückweg, Hops und Routenwechsel |
 | Netzwerkkarte | Coordinator, Router und End Devices mit Verbindungen |
 | Funkanalyse | Energy Scan und Kanalempfehlung |
 | Tests | Aktive Tests von Geräten und Routern |
@@ -77,6 +78,17 @@ Ein leeres Feld zeigt, welchen Wert es von wo erbt (Standard → global → Inst
 
 - **Stopp „Router“** (eigener Navigationseintrag „Router“): je Router die Geräte, die über ihn senden, mit Anteil, Abhängigkeit, Engpass und kritischer Abhängigkeit. Bezugsgröße sind die Geräte mit Routendaten. Router ohne beobachteten Verkehr stehen getrennt und nie als „routet nicht“. Hängt ein End Device nur an einem Parent, ist das ein Hinweis, kein Befund.
 - **Abschnitt „Route zum Coordinator“ im Gerätedetail:** die ganze Route Gerät → Parent → Router → Coordinator mit Quelle, Alter und Verlässlichkeit je Abschnitt. Ohne Route Record stehen unbekannte Hops statt erfundener Router; ein nur geschätzter Parent erscheint als „vermutet“. Darunter der Verlauf der Routen als Zeitleiste, der Last Hop am Coordinator je Minute, Kacheln zu Routen, Wechseln, Hops und längster Phase sowie die letzten Wechsel. Bei häufigen Wechseln springt die Ansicht mit Begründung auf 2 h.
+
+### Performance
+
+Die Seite **„Performance“** zeigt, wie schnell Antworten über welchen Weg ankommen. Sie wertet nur vorhandene Daten aus und sendet nichts. Zeitraum: 1 h, 24 h oder 48 h, weil Einzelwerte höchstens 2 Tage gespeichert sind; er gilt nur für diese Seite.
+
+- **Geräte mit mehreren Rückwegen:** Anteil, Antworten, Median und p95 je Rückweg und ob ein anderer Weg schneller war als der meistgenutzte. Der Rückweg ist der Last Hop der Antwort, also beobachtet; der Hinweg ist nicht bekannt. Unter 10 Antworten je Rückweg steht „zu wenig Daten“.
+- **Nach Hops** und **nach Last Hop** über alle Geräte. Die zweite Tabelle vergleicht nicht die Router selbst, weil an jedem andere Geräte hängen.
+- **Antwortzeit nach Routenwechsel:** Median davor und danach, wenn das Gerät auf beiden Seiten für 10 Antworten beim selben Weg blieb.
+- **Route Discoveries** je Gerät, soweit der Coordinator sie meldet.
+
+Den Rückweg melden nur Z-Stack-Coordinatoren; bei anderen (z. B. EmberZNet) steht der Grund da.
 
 ### Coordinator bis HA
 

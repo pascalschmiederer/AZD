@@ -14,6 +14,7 @@
 - **Übersicht:** Auf einen Blick, ob alles läuft, welche Geräte Ärger machen und seit wann das Netz ruhig ist („Stabil seit“). Dazu Antwortzeiten, Anfragen ohne Antwort und der Zustand von MQTT, Zigbee2MQTT und Coordinator.
 - **Diagnose je Gerät:** Kritisch, Warnung, Beobachten oder unauffällig, immer mit Grund, etwa „Antwortet nicht · 9 von 12 ohne Antwort“. Die Grenzwerte dazu stehen unter „Details und Grenzwerte“. Batteriegeräte, schlafende Geräte und Steckdosen werden nach eigenen Profilen bewertet.
 - **Router und Engpässe:** Über welche Router die Geräte senden, welche Router zu viele Geräte tragen und welche Geräte an einem einzigen Router hängen.
+- **Performance:** Wie schnell jedes Gerät über welchen Rückweg antwortet, dazu Antwortzeiten nach Hops, vor und nach Routenwechseln. Bis zu 48 Stunden zurück, rein aus vorhandenen Daten; der Vergleich nach Rückweg braucht einen Z-Stack-Coordinator.
 - **Netzwerkkarte:** Eine bewegliche Karte mit Coordinator, Routern und End Devices, beobachteten Routen, schwachen Verbindungen und früheren Routen.
 - **Funkanalyse:** Energy Scan aller 16 Zigbee-Kanäle mit WLAN-Überlappung und gespeicherten Messungen zum Vergleichen.
 - **Tests auf Knopfdruck:** Ein Gerät, alle Router oder ein Batteriegerät beim Aufwachen gezielt abfragen, mit Antwortzeit und Fehlercode.

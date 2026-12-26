@@ -72,8 +72,9 @@ const RATING_COMMANDS: ReadonlySet<string> = new Set([
     // Route changes and joins of one device.
     "device/history",
 ]);
-/** Stored coordinator telemetry: follows the ratings, but at most every 5 minutes. */
-const ZEROSTACK_HISTORY: ReadonlySet<string> = new Set(["zerostack/history"]);
+/** Heavy reads (stored coordinator telemetry, single values of every device): follow the
+ *  ratings, but at most every 5 minutes. */
+const HEAVY_READS: ReadonlySet<string> = new Set(["zerostack/history", "routing/performance"]);
 /** A stored bucket closes every 5 minutes; reading the history more often would mostly
  *  repeat the same answer (over 14 days the heaviest read of the panel). */
 export const HISTORY_REFRESH_MS = 300_000;
@@ -90,6 +91,7 @@ const DEVICE_SELECTION: ReadonlySet<string> = new Set([
     "device/list",
     "stats/summary",
     "routing/routers",
+    "routing/performance",
     "diagnostics/engine",
 ]);
 /** How often the system status is read while the page is visible. */
@@ -243,7 +245,7 @@ export class Store {
             (_data, instanceId) =>
                 this.markDirty([
                     ...this.queriesOf(instanceId, RATING_COMMANDS),
-                    ...this.queriesOf(instanceId, ZEROSTACK_HISTORY).filter((source) => {
+                    ...this.queriesOf(instanceId, HEAVY_READS).filter((source) => {
                         const at = source.state.fetchedAt;
                         return at === undefined || Date.now() - at >= HISTORY_REFRESH_MS;
                     }),

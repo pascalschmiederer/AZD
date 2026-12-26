@@ -14,7 +14,7 @@ export interface RouteNode {
     id: string;
     ieee: string | null;
     name: string | null;
-    kind: "device" | "router" | "relay" | "coordinator" | "unresolved";
+    kind: "device" | "router" | "relay" | "coordinator" | "unresolved" | "direct";
     role?: string | null;
 }
 
@@ -294,4 +294,67 @@ export interface RoutersResult {
     direct_share: number | null;
     bottlenecks: string[];
     critical_dependencies: CriticalDependency[];
+}
+
+/** routing/performance: periods single values reach back to. */
+export const PERFORMANCE_PERIODS = ["1h", "24h", "48h"] as const;
+export type PerformancePeriod = (typeof PERFORMANCE_PERIODS)[number];
+
+/** Response times in ms; null below ``settings.min_answers`` answers. */
+export interface Timing {
+    n: number;
+    p50: number | null;
+    p95: number | null;
+}
+
+/** Answers that came back over one last hop. */
+export interface WayTiming extends Timing {
+    last_hop: RouteNode;
+    share: number;
+}
+
+export interface PerformanceDevice {
+    ieee: string;
+    name: string | null;
+    ways: WayTiming[];
+    comparison: {
+        result: "usual_is_fastest" | "about_equal" | "other_is_faster";
+        last_hop: RouteNode;
+        gain_ms: number;
+    };
+}
+
+export interface WayChange {
+    at: number;
+    ieee: string;
+    name: string | null;
+    from: RouteNode;
+    to: RouteNode;
+    before_ms: number;
+    after_ms: number;
+}
+
+export interface PerformanceResult {
+    instance_id: string;
+    period: PerformancePeriod | null;
+    start: number;
+    end: number;
+    generated_at: number;
+    complete: boolean;
+    gaps: Array<{ reason: string; from: number | null; to: number | null }>;
+    state: "ok" | "not_supported" | "no_data";
+    reason: string | null;
+    settings: { min_answers: number };
+    response_time: Timing;
+    answers: { total: number; with_last_hop: number; devices: number };
+    devices: PerformanceDevice[];
+    devices_single_way: number;
+    devices_too_few: number;
+    hops: Array<Timing & { hops: number; estimated: boolean }>;
+    last_hops: Array<Timing & { last_hop: RouteNode; devices: number }>;
+    changes: { count: number; devices: number; timed: number; items: WayChange[] };
+    route_searches: {
+        count: number;
+        devices: Array<{ ieee: string; name: string | null; count: number; last: number }>;
+    };
 }

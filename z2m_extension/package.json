@@ -1,6 +1,6 @@
 {
   "name": "azd-collector",
-  "version": "1.0.0-beta.12",
+  "version": "1.0.0-beta.13",
   "private": true,
   "description": "Zigbee2MQTT extension of Advanced Zigbee Diagnostics: reports raw radio and request events (collector contract v1).",
   "type": "module",

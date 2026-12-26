@@ -20,5 +20,8 @@ ROUTING_METRICS: dict[str, str] = {
     "last_hop_agreement": "routing/device history.stripe, deviating_pct, banner",
     "route_changes": "routing/device history.changes; diagnostics route_unstable, route_flapping",
     "route_searches": "routing/device route_searches.count",
+    "way_response_time": "routing/performance devices[].ways[], hops[], last_hops[]",
+    "way_comparison": "routing/performance devices[].comparison",
+    "way_changes": "routing/performance changes",
     "relay_cleaning": "routing/routers and routing/device relay_cleaning",
 }

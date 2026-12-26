@@ -25,6 +25,7 @@ import { AzdLogView } from "./views/log-view.ts";
 import { AzdMetricDevice, AzdMetricOverview } from "./views/metric-cards.ts";
 import { AzdNetworkMap } from "./views/network-map.ts";
 import { AzdOverview } from "./views/overview.ts";
+import { AzdPerformance } from "./views/performance.ts";
 import { AzdDiagSettings, AzdProfileEditor } from "./views/profile-editor.ts";
 import { AzdRadio, AzdRadioCard } from "./views/radio.ts";
 import { AzdRouterCard, AzdRouters } from "./views/routers.ts";
@@ -44,6 +45,7 @@ export function defineAll(): void {
     define("azd-router-card", AzdRouterCard);
     define("azd-routers", AzdRouters);
     define("azd-device-route", AzdDeviceRoute);
+    define("azd-performance", AzdPerformance);
     define("azd-radio", AzdRadio);
     define("azd-map-canvas", AzdMapCanvas);
     define("azd-network-map", AzdNetworkMap);

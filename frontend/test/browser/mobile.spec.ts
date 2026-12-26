@@ -17,6 +17,7 @@ const VIEWS: Array<[name: string, path: string]> = [
     ["device", `/azd/devices/${HOME}/${ieee(4)}`],
     ["device-manage", `/azd/devices/${HOME}/${ieee(4)}/manage`],
     ["device-history", `/azd/devices/${HOME}/${ieee(4)}/history`],
+    ["performance", "/azd/performance"],
     ["map", "/azd/map"],
     ["radio", "/azd/radio"],
     ["tasks", "/azd/tasks"],

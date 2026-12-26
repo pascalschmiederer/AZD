@@ -9,6 +9,7 @@ export type ViewId =
     | "device"
     | "diagnosis"
     | "profiles"
+    | "performance"
     | "radio"
     | "map"
     | "events"
@@ -151,6 +152,7 @@ function parseSettings(parts: readonly string[]): Route | null {
 const PATH_PARSERS = new Map<string, PathParser>([
     ["events", single("events")],
     ["log", single("log")],
+    ["performance", single("performance")],
     ["radio", single("radio")],
     ["map", parseMap],
     ["tests", parseTests],
@@ -174,6 +176,7 @@ const ROUTE_PATHS: Record<ViewId, (route: Route, base: string) => string> = {
     overview: (_route, base) => `${base}/`,
     events: (_route, base) => `${base}/events`,
     log: (_route, base) => `${base}/log`,
+    performance: (_route, base) => `${base}/performance`,
     radio: (_route, base) => `${base}/radio`,
     map: (route, base) => {
         if (!route.instanceId) return `${base}/map`;
